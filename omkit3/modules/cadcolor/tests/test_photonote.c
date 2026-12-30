@@ -5,7 +5,13 @@
 #include "../looks.c"
 #include "../recipemix.c"
 #include "../editui.c"
+#include "../colmap.c"
+#include "../film.c"
 #include "../photonote.c"
+
+#include "note_lines.h"
+
+#define OLD_NOTE "Caduceus Portra 400: nLMWrMV)T$D+l]4YsT/g2MRwZVzx0xqH>O)n(yf"
 
 static int failed;
 #define CHECK(c) do { if (!(c)) { printf("%d: %s\n", __LINE__, #c); failed++; } } while (0)
@@ -26,6 +32,7 @@ static void fill(struct pn_note *n, int how)
             f[pn_part[i].at + k * pn_part[i].step] = (signed char)pick(pn_part[i].lo, pn_part[i].hi, h);
     }
     n->slot = (u8)(how == 2 ? rand() % 4 : 3);
+    n->whole = PN_ALL;
     n->film = how == 3 || (how == 2 && rand() % 2) ? 0 : 0xfffffff0u + (u32)how;
     if (how != 3 && (how != 2 || rand() % 2)) {
         n->curve.n = (u8)(how == 2 ? 2 + rand() % 7 : 8);
@@ -36,15 +43,71 @@ static void fill(struct pn_note *n, int how)
     }
     for (int i = 0, m = how == 2 ? rand() % 13 : how == 3 ? 0 : 12; i < m; i++)
         n->name[i] = (char)(how == 2 ? 33 + rand() % 94 : 'W');
+}
+
+/* What a reader from before D240 gives: the note without the rest */
+static void tables_only(struct pn_note *n)
+{
+    for (u32 i = PN_TABLE_PARTS; i < PN_PARTS; i++)
+        for (u32 k = 0; k < pn_part[i].n; k++)
+            ((signed char *)n)[pn_part[i].at + k * pn_part[i].step] = 0;
+    n->whole = PN_TABLES;
+}
+static void no_cells(struct pn_note *n)
+{
     if (n->slot && !n->film)
         memset(n->cells, 0, sizeof(n->cells));
 }
 
-int main(void)
+/* A photo from before D240 (made with that writer): read as it was, and Studio from then reads today's (the bits up to
+ * the rest are the same) */
+static void old_note(void)
 {
+    struct pn_note a, b;
+    char t[PN_MAX + 1];
+    const char *old = OLD_NOTE;
+
+    CHECK(pn_read(old, (u32)strlen(old), &a));
+    CHECK(!strcmp(a.name, "Portra 400") && a.slot == 1 && a.whole == PN_TABLES);
+    CHECK(a.hue[3] == 2 && a.light[11] == -3 && a.tints[1] == 4 && a.blacks == 1 && a.ab == 2 && a.gm == -1 && a.rgb[7] == -10);
+    CHECK(pn_write(&a, t) && !strcmp(t, old));      /* without the rest: the same text to the character */
+    b = a;
+    b.whole = PN_ALL;
+    b.sharp = -1;
+    b.optics[0] = 3;
+    b.cells[0] = 2;
+    CHECK(pn_write(&b, t) > (int)strlen(old) && pn_read(t, (u32)strlen(t), &a) && !memcmp(&a, &b, sizeof(a)));
+}
+
+/* The lines LookLab's own reader and writer are tested against too (tests/bank_test.cjs) */
+static void lines(void)
+{
+    struct pn_note a;
+    char t[PN_MAX + 1];
+
+    for (u32 i = 0; i < sizeof(note_lines) / sizeof(note_lines[0]); i++) {
+        CHECK(pn_read(note_lines[i], (u32)strlen(note_lines[i]), &a) && a.whole == PN_ALL);
+        CHECK(pn_write(&a, t) && !strcmp(t, note_lines[i]));
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) {                         /* lines for note_lines.h: any notes that fit */
+        static struct pn_note m, c;
+        char s[PN_MAX + 1];
+        srand(240);
+        for (int i = 0; i < atoi(argv[1]);) {
+            fill(&m, 2);
+            m.slot = 1;
+            if (pn_write(&m, s) && pn_read(s, (u32)strlen(s), &c) && c.whole == PN_ALL && ++i)
+                puts(s);
+        }
+        return 0;
+    }
     static struct pn_note a, b;
     char t[PN_FIELD + 1], u[PN_FIELD + 1];
-    int longest = 0, n;
+    int longest = 0, n, all = 0, short_of = 0;
 
     for (int i = 0; i < 200000; i++) {
         fill(&a, i < 2 ? i : i == 2 ? 3 : 2);
@@ -58,7 +121,20 @@ int main(void)
             longest = n;
         t[n] = ' ';                         /* as in the field: spaces, then core's flag */
         memcpy(t + 108, " RAWFX=ok", 9);
-        CHECK(pn_read(t, PN_FIELD, &b) && !memcmp(&a, &b, sizeof(a)));
+        CHECK(pn_read(t, PN_MAX, &b));
+        if (b.whole == PN_TABLES)
+            tables_only(&a);
+        if (b.whole != PN_ALL)
+            no_cells(&a);
+        a.whole = b.whole;
+        all += b.whole == PN_ALL;
+        short_of += b.whole != PN_ALL;
+        CHECK(!memcmp(&a, &b, sizeof(a)));
+        {
+            struct recipe r;
+            pn_recipe(&b, &r);
+            CHECK(!recipe_check(&r));
+        }
         if (failed) {
             printf("at %d\n", i);
             return 1;
@@ -66,15 +142,17 @@ int main(void)
         if (i % 50 == 0) {                  /* one character changed: refused, or by the sum's chance never outside a range */
             memcpy(u, t, sizeof(u));
             u[rand() % n] ^= (char)(1 + rand() % 30);
-            if (pn_read(u, PN_FIELD, &b))
+            if (pn_read(u, PN_MAX, &b))
                 CHECK(pn_write(&b, u) > 0);
         }
     }
-    CHECK(longest == PN_MAX);
+    CHECK(longest == PN_MAX && all && short_of);
+    old_note();
+    lines();
     fill(&a, 3);
     a.hue[3] = 2;
     n = pn_write(&a, t);
-    CHECK(n < 24);
+    CHECK(n < 26);
     /* a name with the text's own marks in it */
     strcpy(a.name, "a: b: c");
     n = pn_write(&a, t);

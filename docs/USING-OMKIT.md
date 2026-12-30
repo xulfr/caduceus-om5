@@ -40,6 +40,11 @@ From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS
 copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
+**A recipe from a photo.** From the release after v0.3.0-alpha1, a photo taken with a colour recipe carries it. In LookLab press **Recipe from a photo** and
+choose the JPEG or ORF: the recipe joins your looks. **Copy this look's code** gives a line of text to send to someone, **Paste a code** takes one. Save as
+`RECIPES.TXT` and put it in `OMKIT/CADCOLOR` to have whole recipes, film preset and tone curve included, in Studio; delete it to go back. Apps and
+sites that make a new copy of a photo often drop the recipe, so share the camera's own file. `[CADCOLOR] remember = off` keeps recipes out of new photos.
+
 **One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio
 reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
 is used. A look file in `OMKIT/CADCOLOR` goes before either: delete an old copy there. To choose, put `other_looks = om3`,

@@ -4,8 +4,10 @@
 #include "test_stripflow.c"
 
 static struct omk_file bank_card;               /* the card's LOOKS.BIN */
+static struct omk_file txt_card;                /* and its RECIPES.TXT */
 static omk_file *open_bank(omk_mod *m,const char *name,const char *mode)
 {
+    if(!strcmp(name,"RECIPES.TXT")){txt_card.pos=0;return txt_card.len?&txt_card:NULL;}
     if(strcmp(name,"LOOKS.BIN"))return open_file(m,name,mode);
     if(!bank_card.len)return NULL;
     bank_card.pos=0;return &bank_card;
@@ -165,6 +167,24 @@ static void notes_flow(void)
     }
     CHECK(full);note_on=0;
 }
+/* D242: RECIPES.TXT, LookLab's file for this camera: whole recipes, before every other file; a photo of one says the same line */
+#define NOTE_LINE "bMstzS&A80S&yn-!H5d8qnr"   /* made by LookLab (looklab/photocode.js) */
+static void recipes_flow(void)
+{
+    struct recipe r;
+    const char *line="Caduceus Portra 400: " NOTE_LINE;
+    char text[400];
+    sprintf(text,"# Caduceus for OM-5\r\n%s\r\n\r\nCaduceus Broken: 12345\r\n",line);
+    txt_card.len=(u32)strlen(text);memcpy(txt_card.data,text,txt_card.len);
+    restart();EQ(imported,1);CHECK(bank_recipes && !strcmp(studio_bank,"RECIPES.TXT") && archive_writable);
+    resolve(0,&r);CHECK(!strcmp(r.look.name,"Portra 400"));EQ(r.look.sat[0],2);EQ(r.v[EV_SHARP],-4);EQ(r.x[RX_HALATION],3);
+    EQ(r.x[RX_WB],RXW_KELVIN);EQ(r.x[RX_KELVIN],-15);EQ(r.x[RX_GRAIN_TYPE],7);
+    pending_library=library;CHECK(studio_write(api,NULL,&pending_library));
+    note_on=1;rest();current_profile=OMK_PROF_COLOR(1);studio_apply_job=1;rest();step(NULL);
+    CHECK(!strcmp(bank_note,line));note_on=0;
+    txt_card.len=8;restart();CHECK(strcmp(studio_bank,"RECIPES.TXT"));
+    txt_card.len=0;restart();
+}
 int main(void)
 {
     omk_api fake={.file_open=open_bank,.file_read=read_file,.file_write=write_file,
@@ -188,6 +208,7 @@ int main(void)
     ep7_card();restart();EQ(imported,32);notes_flow();bank_card.len=0;restart();
     folder_flow();
     {om3_make("Pack",20);put(R_LOOKS,o3,sizeof(o3));put(R_CURVES,o3c,sizeof(o3c));root_files[R_FILMS].f.len=0;restart();EQ(imported,19);notes_flow();}
+    recipes_flow();
     free(frame);free(looks);free(bank_recipes);
     if(failed)return 1;
     puts("ok");return 0;

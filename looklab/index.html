@@ -40,6 +40,7 @@
   .check { font-size: .9rem; display: block; margin: .3rem 0; }
   .msg { min-height: 1.5em; font-size: .9rem; color: var(--soft); margin: .7rem 0 0; }
   .msg.bad { color: #c62828; font-weight: 600; }
+  #code { width: 100%; box-sizing: border-box; font: .82rem var(--mono); margin: .6rem 0 .4rem; padding: .5em; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
   .save { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
   @media (max-width: 1100px) { .lab { grid-template-columns: 15rem minmax(0, 1fr); } .lab .edit { grid-column: 1 / -1; } }
   @media (max-width: 700px) { .lab { grid-template-columns: 1fr; } }
@@ -63,6 +64,7 @@
     <label class="hint" for="target">Save for</label>
     <select id="target">
       <option value="om5">OM-5: STUDIO.BIN</option>
+      <option value="recipes">OM-5, whole recipes: RECIPES.TXT</option>
       <option value="om3">OM-3 + OM-5: FILMS.BIN</option>
       <option value="ep7">E-P7 + OM-5: LOOKS.BIN</option>
     </select>
@@ -70,8 +72,19 @@
     <p class="hint">Old flashed builds (up to v0.2.0): rename <code>STUDIO.BIN</code> to <code>LOOKS.BIN</code> and put it in a folder <code>OM5MOD</code> at the top of the card.</p>
     <div class="save">
       <button class="btn" id="savebin" type="button">Save STUDIO.BIN</button>
-      <label class="file">Open a saved file<input id="openbin" type="file" accept=".bin,.BIN"></label>
+      <label class="file">Open a saved file<input id="openbin" type="file" accept=".bin,.BIN,.txt,.TXT"></label>
       <button class="file" id="starter" type="button">Starter looks</button>
+    </div>
+    <h3>Share a recipe</h3>
+    <p class="hint">Photos taken with a Studio recipe carry it. Open one to add its recipe to your looks.</p>
+    <div class="save">
+      <label class="file">Recipe from a photo<input id="fromphoto" type="file" accept="image/jpeg,.jpg,.JPG,.orf,.ORF" multiple></label>
+      <button class="file" id="paste" type="button">Paste a code</button>
+      <button class="file" id="copy" type="button">Copy this look's code</button>
+    </div>
+    <div id="pastebox" hidden>
+      <textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="Recipe code" placeholder="Caduceus Portra 400: …"></textarea>
+      <div class="tools"><button id="pasteadd" type="button">Add the recipe</button></div>
     </div>
     <p class="msg" id="msg" role="status"></p>
   </section>
@@ -91,6 +104,7 @@
 <footer>Sample photos are public domain (<a href="samples/CREDITS.md">credits</a>). Film names say what inspired each look; they are not the film makers' products. Looks and preview adapted from <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman. Caduceus began with <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder; the firmware work builds on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s research</a>. <a href="../#credits">Credits</a>.</footer>
 <script src="preview.js"></script>
 <script src="bank.js"></script>
+<script src="photocode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

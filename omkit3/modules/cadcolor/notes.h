@@ -26,7 +26,8 @@ static int note_make(u32 wanted, const prof_t *p, const char *name, char out[PN_
         ((u8 *)&n)[i] = 0;
     for (i = 0; i < LOOK_NAME && name[i]; i++)
         n.name[i] = name[i];
-    if (!i && !any_set(p) && !p->shot_ab && !p->shot_gm)
+    if (!i && !any_set(p) && !p->shot_ab && !p->shot_gm && !p->look_sharp && !col_any(p->look_x, RX_COUNT) &&
+        !col_any(p->cells, FILM_CELLS))
         return 0;
     n.slot = (u8)(slot_of(wanted) + 1);
     for (i = 0; i < 12; i++) {
@@ -54,6 +55,9 @@ static int note_make(u32 wanted, const prof_t *p, const char *name, char out[PN_
         n.film = p->film;                   /* else the tables have none of it either */
     if (p->curve.n && !rc_check(&p->curve))
         n.curve = p->curve;
+    n.whole = PN_ALL;                       /* D240 */
+    n.sharp = p->look_sharp;
+    pn_x_get(p->look_x, &n);
     return pn_write(&n, out);
 }
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Share a recipe from a photo: new photos carry the whole recipe, and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) opens it from the JPEG or ORF ("Recipe from a photo"),
+  from pasted text ("Paste a code") and copies any look as such a line. `RECIPES.TXT`, a new file LookLab saves for `OMKIT/CADCOLOR`, brings whole recipes back to Studio, film preset
+  and tone curve included. Photos with the earlier note still work. Black and white recipes are not noted in photos. Not camera-tested.
 - A recipe can hold its own ISO for photos, colour and black and white (Studio, the ISO tool). The camera changes to it with the recipe, and your own ISO comes back with the
   next recipe that has none, also after a power-off. The film ISOs in an OM-3's `FILMS.BIN` are read, and LookLab shows, edits and saves them. Once a recipe with an ISO is saved,
   older versions cannot save to that recipe library: keep a copy of `STUDY2A.DAT` and `STUDY2B.DAT`. Not camera-tested.

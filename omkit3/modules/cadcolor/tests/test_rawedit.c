@@ -104,6 +104,15 @@ static void raw_flow(void){
         CHECK(pn_read(comment,(u32)strlen(comment),&q)&&!strncmp(q.name,looks[i].name,LOOK_NAME)&&q.slot==k+1);
         CHECK(!memcmp(q.hue,r.v+EV_HUE,12)&&!memcmp(q.light,r.v+EV_LIGHT,12)&&!memcmp(q.mix,r.v+EV_MIX,6)&&!memcmp(q.tints,r.v+EV_TINTS,6));
         EQ(q.film,film_find(films,films_n,film_id_get(r.x+RX_FILM))>=0?film_id_get(r.x+RX_FILM):0);
+        {   /* D240: the note is the whole recipe */
+            static struct recipe w;
+            if(q.film!=film_id_get(r.x+RX_FILM))film_id_put(r.x+RX_FILM,0);
+            for(int j=RX_BASE;j<=RX_BASE_MIX;j++)r.x[j]=0;     /* not offered: not in the tables, not in the note */
+            pn_recipe(&q,&w);EQ(q.whole,PN_ALL);
+            CHECK(!memcmp(w.v,r.v,EV_COUNT)&&!memcmp(w.x,r.x,RX_COUNT)&&!memcmp(&w.curve,&r.curve,sizeof(r.curve)));
+            CHECK(!memcmp(w.look.sat,r.look.sat,12)&&w.look.contrast==r.look.contrast&&w.look.shadows==r.look.shadows&&
+                  w.look.midtones==r.look.midtones&&w.look.highlights==r.look.highlights);
+        }
         EQ(q.ab,r.look.wb_on?r.look.wb_ab:0);EQ(q.gm,r.look.wb_on?r.look.wb_gm:0);
     }
     current_profile=OMK_PROF_NONE;steps(2);CHECK(!comment[0]&&!raw_text[0]);     /* the camera's own mode */

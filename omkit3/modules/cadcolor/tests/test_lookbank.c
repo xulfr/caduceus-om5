@@ -8,6 +8,9 @@
 #include "../editui.c"
 #include "../looks.c"
 #include "../recipemix.c"
+#include "../colmap.c"
+#include "../film.c"
+#include "../photonote.c"
 #include "../lookbank.c"
 
 static int failed;
@@ -20,8 +23,8 @@ static int failed;
         }                                                                       \
     } while (0)
 
-static void put16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
-static void put32(u8 *p, u32 v) { put16(p, v); put16(p + 2, v >> 16); }
+static void le16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
+static void put32(u8 *p, u32 v) { le16(p, v); le16(p + 2, v >> 16); }
 
 /* One file for the fake core API: file_open gives it for any name */
 struct omk_file { const u8 *data; u32 len, at; };
@@ -58,8 +61,8 @@ static void om3_make(void)
     memset(om3, 0, sizeof(om3));
     memcpy(om3, "OM3P", 4);
     put32(om3 + 4, OM3_LEN);
-    put16(om3 + 12, 1);
-    put16(om3 + 14, OM3_LOOKS);
+    le16(om3 + 12, 1);
+    le16(om3 + 14, OM3_LOOKS);
     om3[32 + 50] = 1;                       /* VigFix in an empty place */
     b[0] = 5, b[11] = (u8)-5, b[12] = 4, b[23] = (u8)-4, b[24] = 5, b[35] = (u8)-5;
     b[36] = 1, b[37] = 3, b[38] = (u8)-2, b[39] = (u8)-3, b[40] = 6, b[41] = 2, b[43] = (u8)-4;
@@ -78,9 +81,9 @@ static void om3_make(void)
 
     memset(curves, 0, sizeof(curves));
     memcpy(curves, "OM3K", 4);
-    put16(curves + 4, 2);
-    put16(curves + 6, BANK_CURVES);
-    put16(curves + 12, OM3_LOOKS);
+    le16(curves + 4, 2);
+    le16(curves + 6, BANK_CURVES);
+    le16(curves + 12, OM3_LOOKS);
     b = curves + 32 + 20;
     put32(b, looks_crc32(om3 + 32 + 64, 64));
     b[4] = 0xf2, b[11] = 0x07;              /* red 0 % +2, 25 % -1; blue white 7 */
@@ -173,6 +176,41 @@ static void iso_test(void)
     CHECK(bank_parse(om3, OM3_LEN, 0, 0, f, BANK_ISO - 1, r, &skipped) == 4 && !r[1].x[RX_ISO]);
 }
 
+/* RECIPES.TXT (D242): 32 of the lines at their longest fit the buffer; what is not a line of ours is counted */
+static void notes_test(void)
+{
+    static u8 buf[BANK_FILE_MAX + 1];
+    static struct pn_note a;
+    struct recipe want;
+    char t[PN_MAX + 1];
+    int skipped, n = 0;
+
+    CHECK(LOOK_MAX * (PN_LINE + 2) <= BANK_FILE_MAX);
+    memset(&a, 0, sizeof(a));
+    strcpy(a.name, "Night @ 9");
+    a.whole = PN_ALL;
+    a.hue[2] = -4;
+    a.cells[FILM_SHADOWS] = 5;
+    a.sharp = -5;
+    a.wb = RXW_SHADE;
+    a.film = 0x12345678;
+    a.gnd[0] = -2;
+    a.curve.n = 2;
+    a.curve.pt[2] = 200;
+    a.curve.pt[3] = 255;
+    CHECK(pn_write(&a, t));
+    for (int i = 0; i < LOOK_MAX + 1; i++)
+        n += sprintf((char *)buf + n, "%s\n", t);
+    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, r, &skipped) == LOOK_MAX && skipped == 1);
+    pn_recipe(&a, &want);
+    strcpy(want.look.name, "Night ? 9");
+    CHECK(!memcmp(&r[0], &want, sizeof(want)) && !memcmp(&r[31], &want, sizeof(want)));
+    CHECK(want.look.shadows == 5 && want.look.sharpness == -2 && want.v[EV_SHARP] == -5 && film_id_get(want.x + RX_FILM) == 0x12345678);
+    n = sprintf((char *)buf, "\xef\xbb\xbf# mine\r\n%s\r\nhello\r\n%.20s\r\n%s", t, t, t);   /* no end of line at the end */
+    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, r, &skipped) == 2 && skipped == 2);
+    CHECK(bank_kind((const u8 *)"Caduceus", 8) == BANK_UNKNOWN && bank_kind((const u8 *)"\xef\xbb\xbf", 4) == BANK_UNKNOWN);
+}
+
 static void films_test(void)
 {
     static u8 buf[BANK_FILE_MAX];
@@ -181,8 +219,8 @@ static void films_test(void)
     om3_make();
     memset(films, 0, sizeof(films));
     memcpy(films, "OMFS", 4);
-    put16(films + 4, 1);
-    put16(films + 6, 3);
+    le16(films + 4, 1);
+    le16(films + 6, 3);
     memcpy(films + 8, "NAMES.BIN", 9);
     put32(films + 20, at);
     put32(films + 24, 600);
@@ -220,15 +258,15 @@ static u32 ep7_seal(int version, u32 n)
     u32 base = 64 + 64 * n;
 
     memcpy(ep7, "EP7B", 4);
-    put16(ep7 + 4, (u32)version);
-    put16(ep7 + 6, 64);
+    le16(ep7 + 4, (u32)version);
+    le16(ep7 + 6, 64);
     put32(ep7 + 8, 1100);
     put32(ep7 + 12, 64 * n);
-    put16(ep7 + 24, n);
-    put16(ep7 + 26, 64);
+    le16(ep7 + 24, n);
+    le16(ep7 + 26, 64);
     if (version == 4) {
         put32(ep7 + 32, looks_crc32(ep7 + base, 16 * n));
-        put16(ep7 + 36, 16);
+        le16(ep7 + 36, 16);
     }
     put32(ep7 + 16, lb_crc2(ep7, 16, ep7 + 20, base - 20));
     return base + (version == 4 ? 16 * n : 0);
@@ -359,6 +397,7 @@ int main(int argc, char **argv)
     om3_test();
     iso_test();
     films_test();
+    notes_test();
     ep7_test();
     mix_test();
     if (!failed)

@@ -1,4 +1,6 @@
-/* The look files of the other Caduceus cameras, as recipes (docs/FORMATS.md "Looks from other cameras"):
+/* Look files whose looks are whole recipes (D242): LookLab's for this camera, RECIPES.TXT - lines of text as a photo carries
+ * them (photonote.h), the first LOOK_MAX good ones; any other line is counted, unless it is empty or starts with # - and
+ * the look files of the other Caduceus cameras (docs/FORMATS.md "Looks from other cameras"):
  *   OM-3 (androidfanman/caduceus-om3): LOOKS.BIN "OM3P", with CURVES.BIN and FILMISO.BIN beside it, or all
  *   in one FILMS.BIN "OMFS"
  *   E-P7 (cakelesscoder/caduceus-ep7): LOOKS.BIN "EP7B", versions 3 and 4
@@ -15,10 +17,10 @@
 #include "recipemix.h"
 
 #define BANK_EP7_LOOKS 32
-#define BANK_FILE_MAX (64 + 80 * BANK_EP7_LOOKS)    /* 2624 bytes: the largest, an E-P7 version 4 file */
+#define BANK_FILE_MAX 4352                          /* RECIPES.TXT: LOOK_MAX lines of PN_LINE and some; an E-P7 file has 2624 */
 #define BANK_CURVES 432                             /* CURVES.BIN */
 #define BANK_ISO 176                                /* FILMISO.BIN (D234) */
-enum bank_kind { BANK_UNKNOWN, BANK_OM5, BANK_OM3, BANK_EP7 };
+enum bank_kind { BANK_UNKNOWN, BANK_OM5, BANK_OM3, BANK_EP7, BANK_NOTES };
 
 /* Whose file it is, by its first bytes */
 int bank_kind(const u8 *buf, u32 len);
