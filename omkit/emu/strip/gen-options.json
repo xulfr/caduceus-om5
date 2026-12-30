@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 0, "item": 0}],
   ["main+1", {"item": 1}],
-  ["up", {"sub": 6, "grid": 0, "can": 409}],
+  ["up", {"sub": 6, "grid": 0, "can": 921}],
   ["up", {"sub": 6, "grid": 0}],
   ["left", {"grid": 0}],
   ["right", {"grid": 1}],
@@ -36,7 +36,7 @@
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
   ["turn:main+3", {"item": 4}],
-  ["up", {"sub": 6, "can": 505}],
+  ["up", {"sub": 6, "can": 1017}],
   ["turn:main+2", {"grid": 2}],
   ["ok", {"sub": 4, "letter": 0}],
   ["menu", {"sub": 6}],

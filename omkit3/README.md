@@ -23,6 +23,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   runs on: Studio reads the OM-3's and the E-P7's look files in `OM3MOD` and `EP7MOD` (D140, D141).
   0062: a module's checksum by the word and its relocations 4 KB at a time: a big module starts sooner (D168).
   0070: the image memory's layout is written before its rebuild is asked for (D201).
+  0080: `core.crop`, photos in XPan, 21:9 and 5:4 (D220-D222); two records of core's store no longer share a key (D225).
+  0081: `core.stills_fx` 4, a border on the photo and in Live View (D223).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control

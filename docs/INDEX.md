@@ -26,6 +26,7 @@
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [ND32 / ND64 marks on the shooting screen: how the Live ND mark is drawn, core patch 0021 (2026-12-06; emulator only)](../research/OM5II-ND-MARKS-2026-12-06.md)
 - [The camera's RAW Data Edit and a recipe in it: shooting parameters, screen, memory layout (2026-12-27; not camera-tested)](../research/OM5II-RAW-EDIT-PROFILES-2026-12-27.md)
+- [Crop modes and a border: the shape byte, the free rows, frame lines, focus, where a border can be painted (2026-12-30; not camera-tested)](../research/OM5II-CROPS-AND-BORDER-2026-12-30.md)
 - [A recipe on a photo's own RAW in Studio: the playback task's messages, its memory beside shooting's, the image heap's layout (2026-12-28; not camera-tested)](../research/OM5II-RAW-PREVIEW-IN-STUDIO-2026-12-27.md)
 - [Old OMKit files after a USB Storage copy: log evidence, the power-off path, how Storage takes the card, the fix (2026-12-22; not camera-tested)](../research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)

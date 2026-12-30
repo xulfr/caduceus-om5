@@ -209,7 +209,7 @@ def looks():
     c = Case('gen-options', 'Up: the options by every key and by touch; New recipe from this, Favourite, Rename, Delete')
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
-    c('up', sub=6, grid=0, can=409)
+    c('up', sub=6, grid=0, can=921)
     c('up', sub=6, grid=0)
     c('left', grid=0)
     c('right', grid=1)
@@ -244,7 +244,7 @@ def looks():
     c('menu', rail=1)
     c('menu', place=0)
     c('main+3', item=4)
-    c('up', sub=6, can=505)
+    c('up', sub=6, can=1017)
     c('main+2', grid=2)
     c('ok', sub=4, letter=0)
     c('menu', sub=6)                                  # back at the options
@@ -268,14 +268,14 @@ def looks():
     c = Case('gen-options-mono', 'The options of a mono recipe: New recipe from this, Rename, Delete')
     c('sub+1', kind=1, item=4)
     c('main+1', item=5)
-    c('up', sub=6, grid=0, can=409)
+    c('up', sub=6, grid=0, can=921)
     c('ok', sub=0)
     c('wait:3000', job=0, place=4, rail=0, dirty=0, message='Your copy: Red Filter 2')
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
     c('wait:3000', item=10)                 # the record is written at a key: the next one shows the save is over
-    c('up', sub=6, can=505, job=0)
+    c('up', sub=6, can=1017, job=0)
     c('main+2', grid=2)
     c('ok', sub=4)
     c('main+1', sub=4)
@@ -671,7 +671,7 @@ def colour_tools():
     yield c
 
     c = colour('effects', 'Effects: every choice, the number of the first three, the trash, touch', 8)
-    frame(c, 8, 1, 1)
+    frame(c, 8, 2, 1)
     c('wait:100', now=0, param=-1)
     c('main+1', now=0, value=0, dirty=0)
     for i in range(1, 7):
@@ -697,6 +697,19 @@ def colour_tools():
     c('on:item,3,0', now=3)
     c('delete', now=0, param=-1)
     c('on:item,1,0', now=1, value=2)
+    c('down', row=1, param=106, value=0)              # the border (D223): one number under the effect
+    c('main+2', value=2, now=1)
+    c('sub-1', value=3)
+    c('left', value=2)
+    c('main-24', value=-5)
+    c('main+24', value=5)
+    c('slide:1,-1,30', row=1, value=-2)
+    c('up', row=0, now=1, value=2)
+    c('delete', now=0)
+    c('down', row=1, value=-2)
+    c('delete', value=0)
+    c('main+1', value=1)
+    c('up', row=0)
     c('menu', rail=1)
     c('delete', message='Reset', now=0)
     c('up', rail=0, now=0, param=-1)
@@ -812,7 +825,7 @@ def mono_tools():
     yield c
 
     c = mono('mono-effects', 'Mono Effects: every choice, the number of the first three, the trash, touch', 6)
-    frame(c, 6, 1, 1)
+    frame(c, 6, 2, 1)
     c('wait:100', now=0, param=-1)
     for i, p, lo, hi in ((1, 6, -5, 5), (2, 12, 1, 5), (3, 13, 1, 5)):
         c('sub+12', now=0)
@@ -829,6 +842,9 @@ def mono_tools():
     for i in range(6, -1, -1):
         c(f'on:item,{i},0', now=i)
     c('on:item,1,0', now=1)
+    c('down', row=1, param=16, value=0)               # the border
+    c('main-2', value=-2, now=1)
+    c('sub-1', value=-1)
     c('menu', rail=1)
     c('delete', message='Reset', now=0)
     leave(c, 6)
@@ -932,13 +948,13 @@ def stock_settings():
         c('menu', rail=1, place=1)
         c('right', place=2, rail=1)
         c('right', place=2)
-        c('up', rail=0, can=388)                     # Undo and Settings
+        c('up', rail=0, can=900)                     # Undo and Settings
         c('on:item,0', grid=0, sub=0)
         c('on:item,0', sub=0)
         c('ok', sub=0)
         c('on:item,2', grid=2)
         c('ok', message='As it was opened')
-        c('wait:900', can=384)
+        c('wait:900', can=896)
         c('menu', rail=1, place=2)
         c('left', place=1)
         c('up', rail=0, value='$' + own)
@@ -966,12 +982,12 @@ def stock_settings():
 
 
 def more():
-    c = colour('more-grid', 'More: the nine items by every key, what cannot be done, the recipe card, MENU', 9)
-    c('wait:100', grid=0, can=411)
-    for i in range(1, 9):
+    c = colour('more-grid', 'More: the ten items by every key, what cannot be done, the recipe card, MENU', 9)
+    c('wait:100', grid=0, can=923)
+    for i in range(1, 10):
         c('sub-1', grid=i)
-    c('sub-1', grid=8)
-    c('right', grid=8)
+    c('sub-1', grid=9)
+    c('right', grid=9)
     c('sub+12', grid=0)
     c('left', grid=0)
     c('right', grid=1)
@@ -1003,6 +1019,29 @@ def more():
     c('down', rail=1, sub=0)
     c('up', rail=0, sub=0)
     c('ok', sub=1)
+    c('s1', visit=0, state='0x108')
+    yield c
+
+    c = colour('more-crop', 'More, Crop (D220): the four shapes by both dials, the arrows, the trash and a finger; kept after OK', 9)
+    c('on:item,9', grid=9)
+    c('ok', sub=9, now=0)
+    c('sub-1', now=1)
+    c('main+1', now=2)
+    c('right', now=3)
+    c('right', now=3)
+    c('left', now=2)
+    c('delete', now=0)
+    c('on:item,1', now=1)
+    c('info', now=1, sub=9)
+    c('up', now=1, sub=9)
+    c('ok', sub=0, place=9)
+    c('ok', sub=9, now=1)
+    c('menu', sub=0)
+    c('ok', sub=9)
+    c('down', rail=1, sub=0)
+    c('up', rail=0, grid=9)
+    c('ok', sub=9, now=1)
+    c('sub+3', now=0)
     c('s1', visit=0, state='0x108')
     yield c
 
@@ -1086,7 +1125,7 @@ def more():
     c = Case('gen-more-undo-fav', 'Undo changes, Favourite on and off, the favourite first in the list')
     c('sub+2', kind=0, item=0)
     c('main+2', item=2)
-    c('tool:9', place=9, can=411)
+    c('tool:9', place=9, can=923)
     c('on:item,4', grid=4)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
