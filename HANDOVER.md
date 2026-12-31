@@ -63,7 +63,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
 - The card itself, with the trained model (its engine check taken out, which OM-Emu cannot run): `studio_raw.mjs` plain, `colour` and `off`, `omkit-camera-card`. The model's own check passed in fenykl's engine emulator.
-- Emulator-tested to: `e401ee5` (the one card with the stand-in detector LIGHT, OM-Emu `main` `7b8ada8`): the 18 strip cases `pick.py` gave since `1214f3b` (all 47 for the combination on the build before
+- Emulator-tested to: `9235a05` (card `210bfdbb`, one recipe file): the 50 strip cases `pick.py` gave since `84830d4` (those the last Base and Copy from change does not reach, on the build before it), `raw_edit.py`,
+  `usb_looks.py`, `studio_raw.mjs`, `omkit-camera-card`, `studio-scp-natural`. The detector's files are unchanged since `e401ee5` (the one card with the stand-in detector LIGHT, OM-Emu `main` `7b8ada8`): the 18 strip cases `pick.py` gave since `1214f3b` (all 47 for the combination on the build before
   patches 0082 and 0083), `find_controls.mjs`, `studio_raw.mjs` plain, `colour` and `off`, `raw_edit.py`, `usb_looks.py`, `focus_stack.py`, `omkit-camera-card`, `omkit-cadkeyt-keys`, `studio-scp-natural`, `-dest`, `-timeout`, and
   OM Kit's `ext`, `good`, `mod`, `modagain`, `modfail`, `prof`, `profback`, `profedit`, `profsafe` with `OMK_STRICT=0` (its strict memory check needs OM Kit's pinned OM-Emu). Not run: `omkit-camera-stillsfx`
   (on OM-Emu's `fix/e148-ipi-stride`). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit. `studio_raw.mjs`, `raw_edit.py`, `focus_stack.py` and `find_controls.mjs` need `OM_FW_DIR` set.
