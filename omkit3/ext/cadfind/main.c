@@ -13,6 +13,7 @@
 #include "view.h"
 #include "find.h"
 #include "model.h"
+#include "probe.h"
 #include "cadbird.h"
 #include "controls.h"
 
@@ -61,14 +62,15 @@ static u32 model_n, saves;
 static int show, test;
 
 /* Core task alone */
-static omk_engine_prog front, net;
+static u32 passed;                          /* the crc of the detector TRIAL.TXT says "passed" for */
+static omk_engine_prog front, net, probe;
 static u32 loaded, told;                    /* the detector in memory (1..), 0 none; the choice a refusal was logged for */
 static void *net_memory;                    /* taken once, for the largest detector of the card: effects and photos fill the rest */
 static u32 net_room;
 
 /* What the task runs: set by the core task while the task rests */
 static find_head head;
-static u32 *front_par, *net_par;
+static u32 *front_par, *net_par, *probe_par;
 static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
 
 /* Between the two, both on CPU 0 */
@@ -78,14 +80,21 @@ static volatile u32 lent;                   /* the network's working memory is a
 static volatile u32 photos;                 /* the dial is at a mode for photos */
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
-enum { CHECK_NONE, CHECK_ASK, CHECK_RIGHT, CHECK_WRONG };
+enum { CHECK_NONE, CHECK_PROBE, CHECK_ASK, CHECK_RIGHT, CHECK_WRONG };
 static volatile u32 check;                  /* the network against its file's own answer, once after it is loaded */
 static volatile struct {
     u32 pictures, passes, seen, eyes, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
     s32 top;
     s16 x, y, w, h;
+    u32 trail[3];                           /* a program that did not end: its result, the entry it was in, the chunk of its list */
 } did;
+
+/* The questions to the engine (probe.h). The core task writes each one's name in the log before the task may ask it, so that the
+ * log has the last one if the camera goes down in it */
+static volatile u32 probe_go, probe_done;   /* the core task: steps allowed; the task: steps answered */
+static volatile u32 probe_bad, probe_us;
+static u32 probe_words[9];
 
 /* The task */
 static front_geom geom;
@@ -166,6 +175,15 @@ static void subject_out(int seen)
     frame_draw(n, f);
 }
 
+/* What a program that did not end left where its result goes (tools/nn/routines.py, MARKS): core reads it at the deadline too */
+static void trail_keep(const omk_engine_res *r)
+{
+    u32 i;
+
+    for (i = 0; i < 3; i++)
+        did.trail[i] = r->words[i];
+}
+
 /* 0 - it ran to its end; 1 - not this time; -1 - never again */
 static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u32 *us)
 {
@@ -183,6 +201,8 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
     did.bad++;
     did.outcome = r.outcome;
     did.result = r.outcome == OMK_ENGINE_OK ? r.words[0] : r.result;
+    if (r.outcome == OMK_ENGINE_LATE)
+        trail_keep(&r);
     /* A program that ran and did not end as it should is not run again. The firmware resets the engine at its deadline, but
      * the camera's own jobs then stood still: three tries in a row froze it or made it restart (the log of 31 December, D275) */
     if ((r.outcome != OMK_ENGINE_REJECTED && r.outcome != OMK_ENGINE_REFUSED) || ++bad_row >= BAD_MAX) {
@@ -190,6 +210,45 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
         return -1;
     }
     return 1;
+}
+
+/* One question. The task */
+static void probe_run(void)
+{
+    const probe_step *s;
+    omk_engine_res r;
+    u32 i;
+
+    if (probe_done >= probe_go)
+        return;                             /* its name is not in the log yet */
+    s = &probe_at[probe_done];
+    probe_fill(picture);
+    probe_par[0] = (u32)(uptr)picture;
+    probe_par[1] = s->at;
+    probe_par[2] = PROBE_SEED;
+    if (eng->run(self, &probe, probe_par, WAIT_MS, &r)) {
+        did.busy++;
+        return;
+    }
+    if (r.outcome != OMK_ENGINE_OK) {
+        did.bad++;
+        did.outcome = r.outcome;
+        did.result = r.result;
+        trail_keep(&r);
+        if ((r.outcome != OMK_ENGINE_REJECTED && r.outcome != OMK_ENGINE_REFUSED) || ++bad_row >= BAD_MAX)
+            stop = 1;
+        return;
+    }
+    bad_row = 0;
+    for (i = 0; i < 9; i++)
+        probe_words[i] = r.words[i];
+    probe_bad = probe_wrong(s, probe_words, picture);
+    probe_us = r.done_us - r.start_us;
+    if (probe_bad & s->need) {
+        check = CHECK_WRONG;
+        stop = 1;
+    }
+    probe_done++;                           /* last: the core task writes the answer, then allows the next */
 }
 
 /* The whole network once on a picture whose answer its file has: whether this camera's engine works it out exactly */
@@ -319,7 +378,9 @@ static void task(void)
             find_sleep(REST_MS);
             continue;
         }
-        if (check == CHECK_ASK)
+        if (check == CHECK_PROBE)
+            probe_run();
+        else if (check == CHECK_ASK)
             self_check();
         else
             pass();
@@ -382,13 +443,13 @@ static const char *net_load(const model_name *m)
     net_par[0] = (u32)(uptr)net_memory;
     net_par[1] = 0;
     front_par[3] = (u32)(uptr)picture;
-    check = find_has_check(&head) ? CHECK_ASK : CHECK_NONE;
+    check = !find_has_check(&head) ? CHECK_NONE : probe.block && passed != head.crc ? CHECK_PROBE : CHECK_ASK;
+    probe_go = probe_done = 0;
     return 0;
 }
 
 /* TRIAL.TXT: whether a detector has passed its check and its first pictures on this camera. The line is on the card before its program runs the
  * first time, so that a start after a freeze or a restart in it finds "trying" and leaves the subject off (D275) */
-static u32 passed;                          /* the crc of the detector the file says "passed" for */
 
 /* 0; -1 the card is busy: ask again. A card that takes no files (its lock) is no reason to wait */
 static int trial_write(const char *word, u32 crc)
@@ -465,7 +526,7 @@ static void change(void)
             LOG(OMK_LOG_WARN, "%s: %s: not used", models[want - 1].file, why);
             told = want;
             net_drop();
-        } else if (check == CHECK_ASK && passed != head.crc && trial_write("trying", head.crc)) {
+        } else if (check != CHECK_NONE && passed != head.crc && trial_write("trying", head.crc)) {
             net_drop();
             return;                         /* the card is busy: the next step asks again */
         } else {
@@ -505,6 +566,35 @@ static void save(void)
     saves--;
 }
 
+/* The answers to the log, and the next question allowed. Core task */
+static void probe_step_log(void)
+{
+    static u32 told_done;
+    const probe_step *s;
+    u32 i;
+
+    if (check != CHECK_PROBE && told_done >= probe_done)
+        return;
+    if (!probe_go)
+        told_done = 0;
+    if (told_done < probe_done) {
+        s = &probe_at[told_done++];
+        LOG(probe_bad & s->need ? OMK_LOG_ERROR : probe_bad ? OMK_LOG_WARN : OMK_LOG_INFO, "engine test %u, %s: %s (%x), %u us", told_done,
+            s->name, !probe_bad ? "right" : probe_bad & s->need ? "WRONG" : "partly wrong", probe_bad, probe_us);
+        for (i = 0; i < 9; i++)
+            if (probe_bad >> i & 1)
+                LOG(OMK_LOG_WARN, "word %u: %x, not %x", i, probe_words[i], s->word[i]);
+        if (!stop && told_done == PROBE_STEPS) {
+            LOG(OMK_LOG_INFO, "engine tests done: the network is asked");
+            check = CHECK_ASK;
+        }
+    }
+    if (check == CHECK_PROBE && !stop && go && probe_go == probe_done && probe_go < PROBE_STEPS) {
+        LOG(OMK_LOG_INFO, "engine test %u of %u, %s: asked", probe_go + 1, PROBE_STEPS, probe_at[probe_go].name);
+        probe_go++;
+    }
+}
+
 static void report(u32 now)
 {
     static u32 last, pictures, passes, seen, eyes, ends, checked;
@@ -512,7 +602,11 @@ static void report(u32 now)
 
     if (stop && !ends) {
         ends = 1;
-        if (check == CHECK_WRONG)
+        if (did.outcome == OMK_ENGINE_LATE)
+            LOG(OMK_LOG_ERROR, "a program did not end: result %x, entry %x, chunk %u", did.trail[0], did.trail[1], did.trail[2]);
+        if (check == CHECK_WRONG && probe_go && probe_done < PROBE_STEPS)
+            LOG(OMK_LOG_ERROR, "an engine test is wrong: nothing until the next start");
+        else if (check == CHECK_WRONG)
             LOG(OMK_LOG_ERROR, "engine check WRONG: %x, not %x: nothing until the next start", did.result, head.check.hash);
         else if (did.outcome == OMK_ENGINE_OK && did.result == FIND_EARLY)
             LOG(OMK_LOG_ERROR, "the engine did not wait for the list: nothing until the next start");
@@ -604,6 +698,7 @@ static void tick(void *ctx)
         LOG(OMK_LOG_ERROR, "somebody else writes in the detector's memory");
     }
     trial_step();
+    probe_step_log();
     report(now);
 }
 
@@ -735,10 +830,14 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
             LOG(OMK_LOG_WARN, "FRONT.DSP: not loaded (%d): nothing runs", rc);
             return 0;
         }
+        rc = eng->load(self, "PROBE.DSP", PROBE_PAR_WORDS * 4u, 64, &probe);
+        if (rc)
+            LOG(OMK_LOG_WARN, "PROBE.DSP: not loaded (%d): the engine is not tested first", rc);
+        probe_par = (u32 *)eng->memory(self, 64);
         list = (u8 *)eng->memory(self, FRONT_BYTES);
         front_par = (u32 *)eng->memory(self, 64);
         net_par = (u32 *)eng->memory(self, 64);
-        if (!list || !front_par || !net_par)
+        if (!list || !front_par || !net_par || !probe_par)
             return 2;
         if (net_reserve())
             LOG(OMK_LOG_WARN, "no memory for a detector: %u bytes", net_room);

@@ -21,6 +21,7 @@ static volatile u32 *model(u32 a)
 #include "../view.h"
 #include "../find.h"
 #include "../model.h"
+#include "../probe.h"
 
 #define fabs(v) ((v) < 0 ? -(v) : (v))
 static int failed;
@@ -331,6 +332,28 @@ static void test_models(void)
     CHECK(model_find(m, 3, "DOG") == 2 && !model_find(m, 3, "-") && !model_find(m, 3, "BIRDS") && !model_find(m, 3, "BIR"));
 }
 
+static void test_probe(void)
+{
+    static u32 block[PROBE_OUT / 4 + 0x80];
+    const volatile u8 *b = (const volatile u8 *)block;
+    u32 w[9], i;
+
+    block[PROBE_OUT / 4] = 1;
+    probe_fill((volatile u8 *)block);
+    CHECK(!block[PROBE_OUT / 4] && !strcmp(probe_at[3].name, "wait"));
+    CHECK(block[0] == probe_at[3].word[1] && block[255] == probe_at[3].word[2]);    /* the emulator read tools/nn/probe.py's */
+    memcpy(w, probe_at[1].word, sizeof(w));
+    CHECK(!probe_wrong(&probe_at[1], w, b));
+    w[2]++;
+    CHECK(probe_wrong(&probe_at[1], w, b) == 4 && !(probe_at[1].need & 4));
+    CHECK(!strcmp(probe_at[4].name, "lanes"));                /* it copies the first vectors */
+    memcpy(w, probe_at[4].word, sizeof(w));
+    CHECK(probe_wrong(&probe_at[4], w, b) == 0xff0000);
+    for (i = 0; i < 0x80; i++)
+        block[PROBE_OUT / 4 + i] = block[i];
+    CHECK(!probe_wrong(&probe_at[4], w, b));
+}
+
 static void test_trial(void)
 {
     char line[TRIAL_BYTES + 1] = "";
@@ -356,6 +379,7 @@ int main(void)
     test_view();
     test_models();
     test_trial();
+    test_probe();
     if (!failed)
         puts("ok");
     return failed != 0;

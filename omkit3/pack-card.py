@@ -17,7 +17,7 @@ tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neit
 detector; its note is omkit3/BIRD-TRIAL.md. Studio stays as --studio says.
 --nnt: a test card for the image engine (omkit3/modules/cadnnt): CADNNT on, with the files tools/nn/camera_test.py made in DIR;
 its note is omkit3/NNT-TRIAL.md.
---find: Subject Detection (omkit3/ext/cadfind): CADFIND on, with FRONT.DSP (tools/nn/front.py) and every detector, NAME.DSP and
+--find: Subject Detection (omkit3/ext/cadfind): CADFIND on, with FRONT.DSP (tools/nn/front.py), PROBE.DSP (tools/nn/probe.py) and every detector, NAME.DSP and
 NAME.BIN, of DIR; CADBIRD beside it, for C-AF on the subject. No detector is chosen until the camera's own controls choose one."""
 import argparse
 from hashlib import sha256
@@ -136,7 +136,7 @@ if args.find:
         ap.error('--find: not with --bird, and DIR needs a detector (NAME.BIN and NAME.DSP)')
     for name in ('CADBIRD', 'CADFIND'):
         files[f'OMKIT/EXT/{name}.OMX'] = built(f'{name}.OMX')
-    for name in ['FRONT.DSP'] + [f'{n}.{k}' for n in detectors for k in ('BIN', 'DSP')]:
+    for name in ['FRONT.DSP', 'PROBE.DSP'] + [f'{n}.{k}' for n in detectors for k in ('BIN', 'DSP')]:
         files[f'OMKIT/CADFIND/{name}'] = (args.find / name).read_bytes()
     ini, n = re.subn(r'(?m)^CADDRV = on$', 'CADDRV = on\nCADBIRD = on\nCADFIND = on', ini)
     if n != 1:

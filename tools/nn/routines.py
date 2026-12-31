@@ -19,9 +19,12 @@ from fenykl.dsp import (A, B, F0, F1, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R
 
 from kernel import Kernel, V, phys
 
-LP = G[31]                                   # the list pointer, a byte address in local memory
+# No address register of ours is number 31 of A, B or G: that is also the idle value of the fields that name one, and no program
+# known to run on the camera reads an address through it (D276)
+LP = G[28]                                   # the list pointer, a byte address in local memory
 NEXT = G[30]
-BASE = B[31]                                 # the blob's address in main memory
+BASE = B[0]                                  # the blob's address in main memory
+MARK, CHUNKS = G[27], G[26]                  # the address of the trail (MARKS), the list's chunks begun
 LAST = B[15]                                 # the value handed to the stream engine last: what a wait has to name (D274)
 SHIFT, LEAK = F1[15], F1[14]
 ZERO_U, ZERO_L3, HALF_L3 = U[15], L3[15], L3[14]
@@ -29,6 +32,7 @@ PARAM = 0x1600                               # local memory: the job's parameter
 WEIGHTS, WEIGHTS_SIZE = 0x0000, 0x1400
 LIST, LIST_CHUNK = 0x1400, 0x400             # two chunks
 RESULT = 0x1f00
+MARKS = RESULT + 4                           # the trail: the entry begun last (its local address), the list's chunks begun
 DONE = 0x4e4e4f4b
 EARLY = 0x4e4e4557                           # the result when the first wait did not wait (`early`)
 # constants of the transfers, set once
@@ -42,7 +46,7 @@ def tail(size):
     """Go to the next entry; this one has `size` words. Nothing but the load uses the ALU bus in the first three words:
     loads the loop began too much of are still arriving there"""
     return [OP.ldw(LP, size), NOP, NOP, to(NEXT, OP), OP.ret(NEXT, rr=R[0]), OP.add_imm(LP, 4 * size) | to(LP, OP),
-            NOP, NOP, NOP]
+            OP.mov(LP) | to(R[1], OP), OP.stw(MARK, 0, rr=R[1]), NOP]      # the trail, for a run that does not end
 
 
 def params(*dsts, first=1):
@@ -91,7 +95,7 @@ def waits(n):
 
 def reserved():
     """What every loop leaves alone"""
-    return (G[1], SHIFT, LEAK, LP, NEXT, BASE, LAST, ZERO_U, ZERO_L3, HALF_L3, *K.values(), *(r for p in KEY_REGS.values() for r in p))
+    return (G[1], SHIFT, LEAK, LP, NEXT, MARK, CHUNKS, BASE, LAST, ZERO_U, ZERO_L3, HALF_L3, *K.values(), *(r for p in KEY_REGS.values() for r in p))
 
 
 def term(k, m, x, w, before, after):
@@ -236,8 +240,8 @@ def depthwise(step, across, rows, half=False):
     pairs = [outs[i:i + 2] for i in range(0, len(outs), 2)]
     seg = 18 + GAP
     count, wp = B[1], (B[2], G[29])
-    rp, rs = [(B[3 + i], A[31 - i]) for i in range(nin)], [B[8 + i] for i in range(nin)]
-    op = [(B[13 + i], A[26 - i]) for i in range(rows)]
+    rp, rs = [(B[3 + i], A[30 - i]) for i in range(nin)], [B[8 + i] for i in range(nin)]
+    op = [(B[13 + i], A[25 - i]) for i in range(rows)]
     k = Kernel(seg * len(pairs), fixed=(*reserved(), count, *rs, *wp, *(r for p in rp + op for r in p)))
     end = seg * (len(pairs) - 1) + 28
     close = countdown(k, count, end)
@@ -329,7 +333,7 @@ def split_rgb0(width):
 
     Entry: input vector, output vector."""
     across = width // 64
-    count, src, dst = B[1], (B[2], A[31]), (B[3], A[30])
+    count, src, dst = B[1], (B[2], A[28]), (B[3], A[30])
     carry = [U[12], U[13], U[14]]
     k = Kernel(26, fixed=(*reserved(), count, *src, *dst, *carry))
     byte = [V(L3) for _ in range(8)]
@@ -368,7 +372,7 @@ def upsample(half):
     """Every pixel twice along the row. half: a map 16 wide in, 32 out (one vector to one); else 32 to 64 (one to two).
 
     Entry: vectors, input vector, output vector."""
-    count, src, dst = B[1], (B[2], A[31]), (B[3], A[30])
+    count, src, dst = B[1], (B[2], A[28]), (B[3], A[30])
     n = 4
     outs = n if half else 2 * n
     k = Kernel(n + outs, fixed=(*reserved(), count, *src, *dst))
@@ -399,6 +403,7 @@ def start(extra=()):
     w = [OP.jump(10, rr=R[4]), li(G[1], 5), NOP, NOP, NOP, OP.halt(), NOP, NOP, NOP, NOP]
     w += [li(LP, PARAM - 4)] + [li(r, v) for v, r in K.items()]
     w += [li(r, v) for name in KEYS for r, v in zip(KEY_REGS[name], KEYS[name]) if r not in K.values()]
+    w += [li(MARK, MARKS), li(CHUNKS, 1), OP.mov(CHUNKS) | to(R[1], OP), OP.stw(MARK, 1, rr=R[1])]
     w += params(BASE, B[3], *extra)
     w += [S3.zero() | li(B[1], LIST_CHUNK // 4), to(ZERO_L3, S3) | li(B[2], LIST_CHUNK // 16),
           S3.save_hi(ZERO_L3) | to(ZERO_U, S3) | li(LAST, LIST), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
@@ -417,7 +422,7 @@ def stop(word=DONE):
 def goto():
     """Entry: the local address the list goes on at"""
     return [OP.ldw(LP, 1), NOP, NOP, to(LP, OP), OP.ldw(LP, 0), NOP, NOP, to(NEXT, OP), OP.ret(NEXT, rr=R[0]),
-            NOP, NOP, NOP, NOP]
+            OP.add_imm(CHUNKS, 1) | to(CHUNKS, OP), OP.mov(CHUNKS) | to(R[1], OP), OP.stw(MARK, 1, rr=R[1]), NOP]
 
 
 class Program:
@@ -464,13 +469,13 @@ class Program:
         return assemble(self.words)
 
 
-def image(program, par_bytes, est_us, name):
+def image(program, par_bytes, est_us, name, result=16):
     """The program as an OMKit image (docs/formats/dsp.md there), with its constants"""
     words, const = program.assemble().words, program.constants()
     body = b''.join(w.to_bytes() + bytes(24) for w in words) + const
 
     def head(crc):
-        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, par_bytes, PARAM, len(const), LIST, 16,
+        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, par_bytes, PARAM, len(const), LIST, result,
                            RESULT, est_us, 1, crc, name.encode(), 1, 100, 0)
     return head(zlib.crc32(head(0) + body)) + body
 
