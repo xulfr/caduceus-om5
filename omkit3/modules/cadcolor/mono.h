@@ -23,29 +23,25 @@ enum mono_control { MC_FILTER, MC_LEVEL, MC_TONING, MC_GRAIN, MC_CONTRAST, MC_SH
                     MC_BORDER,              /* -5..-1 black, 1..5 white (RX_BORDER) */
                     MC_ISO, /* D230: RX_ISO's values */
                     MC_COUNT };
-#define MONO_PAYLOAD_V3 (LOOK_NAME + 1 + MC_BORDER)    /* a record with the effects, no border and no ISO */
-#define MONO_PAYLOAD_V2 (LOOK_NAME + 1 + MONO_CELLS)   /* a record without the effects (23 bytes): they read as 0 */
 
 struct mono_look {
     char name[LOOK_NAME + 1];
     signed char v[MC_COUNT];
+    u32 saved;                              /* the number of the save it was last changed in (recfile.h), 0 never */
 };
 
-/* The mono library as the module holds it, from MONO2A/B.DAT (recfile.h). fav: one byte per list index (presets first). crc: the file's */
+/* The black and white recipes as the module holds them, from RECIPES.TXT (recfile.h). fav: one byte per list index; the
+ * first MONO_PRESETS are the starters, which are only there to be added and have none */
 struct mono_archive {
-    u32 generation, count;
-    signed char home;                       /* the home Monochrome Profile 0..2, -1 none */
+    u32 count;
     u8 fav[MONO_MAX];
     struct mono_look copies[MONO_COPIES];
-    u32 crc;
 };
 
+/* The starters: in the library of a card without recipes, and under Add */
 extern const struct mono_look mono_presets[MONO_PRESETS];
 
 int mono_valid(const struct mono_look *l);
-/* 1 - l has a field after the stock settings, an effect of ours or an ISO (the archive is then written as version 3 or 6,
- * recfile.h) */
-int mono_has_fx(const struct mono_look *l);
 /* A and B mixed, B's share w of MIX_MAX (recipemix.h): the filter with its level and the toning are discrete, taken
  * whole from the larger share (B's when w > 50, a tie A's); grain, Contrast, Sharpness, Shading and the tone points
  * blend by share (mix_value). The name is A's */
@@ -61,19 +57,12 @@ const char *mono_text(int control, int value, char buf[8]);
 /* One step of the dial on a row: the camera's own order for the filter */
 int mono_step(int control, int value, int delta);
 
-/* Newest valid generation; 1 - read (or none on the card: empty, writable), 0 - an unreadable
- * pair: left as it is, read only */
-int mono_read(const omk_api *api, omk_mod *m, struct mono_archive *out);
-/* next must carry the generation and CRC read back from the card; 1 - written and verified */
-int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
-
 /* The visit's state and its keys. Every result that needs the card or the camera is an action for the caller. */
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
-enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE, MO_HOME };
+enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_LEAVE_DRAFT, MA_SLOTS, MA_LEAVE };
-/* The Manage rows (More on a library entry, R5-16 as colour's): Edit, Duplicate, a saved copy's Rename, the favourite,
- * then a saved copy's Delete - or Restore built-in version for one standing in for a preset */
-enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_EDIT, MM_RESTORE, MM_COUNT };
+/* The Manage rows (More on a library entry): Edit, Duplicate, and for a recipe Rename, the favourite, Delete */
+enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_EDIT, MM_COUNT };
 enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_FX, MT_ISO, MT_COUNT };
 enum { MC_BASE=MC_COUNT, MC_MIXB, MC_SHARE, MC_FX_PICK, MC_FX_STRENGTH, MC_EFFECT_OFF };   /* Base's rows: Start from,
                                     Mix with, B's share; Effects' rows: the effect (WE_*), its strength */
@@ -94,21 +83,18 @@ struct mono_ui {
     int rail;                               /* R5-13: on the rail of tools (Left from the first control): Up / Down the tool */
     int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
-    int origin;                             /* R5-16: the preset + 1 the draft's new copy stands in for, 0 none */
     int tone_pt;                            /* D76: Tone curve's point (0 shadows .. 2 highlights) while on Contrast */
     struct mono_look draft;
     char name[LOOK_NAME + 1];
     const char *message;
 };
-/* List index i (presets, then the archive's copies) */
+/* List index i (starters, then the archive's copies) */
 const struct mono_look *mono_at(const struct mono_archive *a, int i);
 void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int applied);
 int mono_manage_rows(const struct mono_ui *ui, const struct mono_archive *a, int rows[MM_COUNT]);
-/* R5-16: a saved copy named as a preset stands in for it (an edit of the preset, saved under its name): list index i's
- * preset + 1 (0 none); the copy standing in for preset p, -1 none */
-int mono_origin(const struct mono_archive *a, int i);
-void mono_new_name(struct mono_ui *ui, const struct mono_archive *a);   /* "Mono NN", standing in for none */
-int mono_stand_in(const struct mono_archive *a, int p);
+void mono_new_name(struct mono_ui *ui, const struct mono_archive *a);   /* "Mono NN" */
+/* The recipe with starter p's settings, its list index; -1 none */
+int mono_like(const struct mono_archive *a, int p);
 /* The editor on list index i (-1: neutral settings) for a new copy: 0 - refused (ui->message says why) */
 void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i);
 int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, int i);

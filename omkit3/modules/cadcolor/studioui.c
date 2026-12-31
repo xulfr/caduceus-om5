@@ -381,8 +381,8 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
         const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r==SR_RESET_TOOL?s->reset_label:r==SR_EDIT?"Edit":r==SR_RESTORE?(s->restore_builtin?"Restore built-in version":"Restore card version"):r==SR_PASTE?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
-        st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD||r==SR_RESTORE?ROW_ALERT:0)|
+                      r==SR_RESET_TOOL?s->reset_label:r==SR_EDIT?"Edit":r==SR_PASTE?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
+        st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
                (r==SR_SLOTS||r==SR_PASTE?ROW_OPENS:0),l?l:"",
                r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:
                r==SR_PALETTE?studio_palette_label(studio_palette_now()):0);
@@ -883,7 +883,7 @@ static void base_frame(struct display_list *d,const struct studio_style *s,int b
     unsigned ink=on?T_CREAM:T_MUTED;
     st_glass(d,x,y,BF_W,BF_H,ST_R,0xc0u,on&&hot?T_GOLD:on?T_CREAM:T_LINE,on&&hot?10:on?5:3);
     if(blend && at==WS_OFF){shelf_box(d,x+BF_W/2-14,y+BF_H/2-1,28,3,1,ink);return;}
-    if(!blend && at==WS_CAPTURE && !cur){lib_mark(d,x+BF_W/2-7,y+BF_H/2-8,LS_CAMERA,ink);return;}
+    if(!blend && at==WS_CAPTURE && !cur){lib_mark(d,x+BF_W/2-7,y+BF_H/2-8,LS_YOURS,ink);return;}
     if(!blend && at==WS_NEUTRAL){
         for(int i=0;i<8;i++)shelf_box(d,x+6+i*(BF_W-12)/8,y+6,(BF_W-12)/8-2,14,2,hsl(0,0,22+i*8));
         static const int flat[6]={0,200,400,600,800,1000};
@@ -1494,20 +1494,17 @@ static void mono_ramp(struct display_list *d,int x,int y,int w,int h,const struc
     mono_tone(m,t);
     for(int i=0;i<8;i++)shelf_box(d,x+i*w/8,y,w/8-2,h,2,hsl(tint[k][0],tint[k][1],6+curve_y(t,i*20/7)*88/1000));
 }
-/* Where it came from: a card's outline (loaded), a camera (made here); a gold dot once changed in camera */
+/* Where it comes from: a camera (yours), a card's outline (another camera's, a film preset), a ring (a starter) */
 static void lib_mark(struct display_list *d,int x,int y,int src,unsigned colour)
 {
-    if(src&LS_CARD){shelf_box_rgba(d,x,y,12,15,2,colour<<8|0xe0u,6);shelf_box(d,x+8,y,4,4,1,colour);}
-    else if(src&LS_CAMERA){shelf_box_rgba(d,x-1,y+3,15,11,2,colour<<8|0xe0u,6);st_dot(d,x+6,y+8,2,colour);
+    if(src&(LS_OM3|LS_EP7|LS_FILM)){shelf_box_rgba(d,x,y,12,15,2,colour<<8|0xe0u,6);shelf_box(d,x+8,y,4,4,1,colour);}
+    else if(src&LS_YOURS){shelf_box_rgba(d,x-1,y+3,15,11,2,colour<<8|0xe0u,6);st_dot(d,x+6,y+8,2,colour);
         shelf_box(d,x+3,y+1,5,3,1,colour);}
-    else if(src&LS_BUILTIN){st_dot(d,x+6,y+8,7,colour);st_dot(d,x+6,y+8,4,T_SURFACE);}   /* Studio's own: a ring */
-    if(src&LS_EDITED)st_dot(d,x+17,y+2,3,T_GOLD);
+    else if(src&LS_STARTER){st_dot(d,x+6,y+8,7,colour);st_dot(d,x+6,y+8,4,T_SURFACE);}
 }
 static const char *lib_src_words(int src)
 {
-    if(src&LS_FILM)return src&LS_EDITED?"Film preset, edited":"Film preset";
-    return src&LS_EDITED?(src&LS_BUILTIN?"Built in, edited":"From card, edited"):src&LS_CAMERA?"Made in camera":src&LS_CARD?"From card":
-           src&LS_BUILTIN?"Built into Studio":"";
+    return src&LS_FILM?"Film preset":src&LS_OM3?"From an OM-3":src&LS_EP7?"From an E-P7":src&LS_STARTER?"Starter":src&LS_YOURS?"Your recipe":"";
 }
 static const char *lib_name(const struct studio_style *s,int it)
 {
@@ -1556,7 +1553,7 @@ static void lib_card(struct display_list *d,const struct studio_style *s,int it)
     int src=s->lib_src?s->lib_src(it):0;
     label(d,X+16,Y+34,21,W-60,T_CREAM,lib_name(s,it));
     lib_mark(d,X+W-36,Y+16,src,T_CREAM);
-    label(d,X+16,Y+58,14,W-32,src&LS_EDITED?T_GOLD:T_MUTED,lib_src_words(src));
+    label(d,X+16,Y+58,14,W-32,T_MUTED,lib_src_words(src));
     if(it==s->applied_item)label_right(d,X+W-16,Y+58,14,140,T_GOLD,"In use");
     char line[4][32];int nl=0,t[6],n;
     for(int i=0;i<4;i++)line[i][0]=0;
@@ -1590,14 +1587,15 @@ static void lib_card(struct display_list *d,const struct studio_style *s,int it)
 }
 static void lib_tabs(struct display_list *d,int tab)
 {
-    static const char *const names[LIB_TABS]={"Colour","Mono","Stock"};
+    const int n=lib_tab_count();
+    static const char *const names[4]={"Colour","Mono","Stock","Add"};
     int w=0;
-    for(int t=0;t<LIB_TABS;t++)w+=display_advance(17,names[t])+(t?20:0);
+    for(int t=0;t<n;t++)w+=display_advance(17,names[t])+(t?20:0);
     st_glass(d,14,14,w+32,40,ST_R,PANEL_GLASS,T_LINE,3);
-    for(int t=0,x=30;t<LIB_TABS;t++){
+    for(int t=0,x=30;t<n;t++){
         int tw=display_advance(17,names[t]);
-        label(d,x,41,17,tw+4,t==tab?T_GOLD:T_MUTED,names[t]);
-        if(t==tab)shelf_box(d,x,47,tw,3,1,T_GOLD);
+        label(d,x,41,17,tw+4,lib_tab_at(t)==tab?T_GOLD:T_MUTED,names[t]);
+        if(lib_tab_at(t)==tab)shelf_box(d,x,47,tw,3,1,T_GOLD);
         hit_add(x-8,14,tw+16,40,HIT_VIEW,t,-1,-1,0,0,0);
         x+=tw+20;
     }
@@ -1638,7 +1636,7 @@ static void stock_frame(struct display_list *d,const struct studio_style *s,int 
         int v=lib_family(mode,fam,sizeof(fam));
         label(d,x+10,y+LIB_FH-12,13,40,ink,"ART");
         if(v>=1&&v<=3)label_right(d,x+LIB_FW-10,y+LIB_FH-12,16,40,on?T_GOLD:ink,vn[v-1]);
-    }else lib_mark(d,x+LIB_FW-28,y+LIB_FH-24,LS_CAMERA,ink);
+    }else lib_mark(d,x+LIB_FW-28,y+LIB_FH-24,LS_YOURS,ink);
 }
 static void lib_stock(struct display_list *d,const struct studio_style *s,int sel)
 {

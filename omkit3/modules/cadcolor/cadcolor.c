@@ -24,14 +24,13 @@
  *   cpN_blacks, cpN_whites  -7..7 steps
  *   scope                both (default), live, stills
  *
- * Studio (STUDIO.BIN, or LOOKS.BIN when there is none: the same OM5F bank, docs/FORMATS.md; before both an OM-3's or
- * E-P7's own file, lookbank.h) is the only interface: the
+ * Studio is the only interface (its recipes: RECIPES.TXT, recfile.h): the
  * control panel's Picture Mode cell opens it full screen, and INFO on a Colour Profile or Color Creator on the strip too
  * (core API 27 visits, 28/30 drawing, 33 entry). Codex's first, compact shelf over the strip and its editor (shelf = on /
  * off, fullscreen, INFO stepping looks, the module store for the looks held) were removed on 2026-12-10 (owner: unused):
  * their files stay in git history. [CADCOLOR] studio = off leaves Studio out (no key or entry handler, no drawing
  * buffer, no library read): the recipes last applied keep applying from CURRENT.DAT, the camera's own screens stay.
- * Studio's monochrome library and palette are read after ready from the core loop (they are only Studio's): a visit
+ * Studio's palette and home profiles are read after ready from the core loop (they are only Studio's): a visit
  * opened before shows the mono presets alone and cannot save mono recipes until the read is in. */
 #include "caddrv.h"
 #include "cadfind.h"
@@ -148,16 +147,17 @@ static int shelf_on;
 static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
 static u32 visit;                           /* core's generation of the open visit, 0 none */
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
-/* Core API 33: the control panel's Picture Mode cell opens Studio directly ([CADCOLOR] scp = on, the default with
- * STUDIO.BIN; scp = off keeps the camera's own screen there) */
+/* Core API 33: the control panel's Picture Mode cell opens Studio directly ([CADCOLOR] scp = on, the default;
+ * scp = off keeps the camera's own screen there) */
 static int scp_on;
 static int from_scp;                        /* the open visit came from the control panel: OK applies and goes to shooting */
 static int no_dest;                         /* opened over a mode that is no Colour Profile: nothing to apply to yet */
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
-/* D111: the film presets of OMKIT\FILMLOOK (film.h) as looks of their own: after the bank's looks (0..bank_n-1), before the
- * copies (from `imported` on) */
+/* The colour items: what Add lists (D271), then from `imported` on the photographer's recipes (library.copies). Of the
+ * first, 0..bank_n-1 are whole recipes (the starters, another camera's looks), then the film presets of OMKIT\FILMLOOK
+ * (film.h, D111). None of them is ever changed or in use: chosen or edited, each becomes a recipe of its own */
 static int bank_n;
 static struct film films[FILM_MAX];
 static int films_n;                         /* the files listed */
@@ -177,21 +177,24 @@ static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static signed char copy_x[STUDIO_COPIES][RX_COUNT];    /* each copy's recipe format v2 fields (recipemix.h) */
 static struct rx_curve copy_curve[STUDIO_COPIES];  /* each copy's freeform tone curve, n 0 none */
-static struct recipe *bank_recipes;         /* the looks of RECIPES.TXT or of an OM-3 or E-P7 file (lookbank.h), whole recipes; 0: ours */
+static struct recipe bank_recipes[LOOK_MAX];
+static u8 bank_from[LOOK_MAX];              /* 0 a starter, else the camera of it (lookbank.h enum bank_kind) */
 static struct rx_curve draft_curve;           /* the next queued copy's curve */
 static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed, 3 being taken over by the core task */
 static volatile int job_claim;                /* the core task looks whether to take it over: the UI task leaves it alone */
 static u32 job_visit;
+/* 1 - no save of either kind is under way: both are in the one file, and the write of one reads the other (persist) */
+static int save_free(void);
 /* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
-enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_HOME };
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_BRING };
 static int archive_op, op_index;
 static volatile int renamed;                  /* a rename is on the card: the look's index + 1, for the core task (renamed_step) */
 static char renamed_was[LOOK_NAME];
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
-/* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
-static int mono_visit, mono_writable;
+/* Monochrome Profiles (mono.h, core API 32): their own library and visit; nothing goes to the ISP service */
+static int mono_visit;
 static int lib_preview_on=1;               /* [CADCOLOR] lib_preview (R5-16): the strip's look over Live View */
 static int mono_preview_on;                 /* [CADCOLOR] mono_preview (R4-9; on by default since 0.13, owner round 12: all live) */
 static struct mono_archive mono_lib, mono_pending;
@@ -208,8 +211,6 @@ static struct mono_ui mono_job_ui,mono_resume;
 static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save, 3 left unsaved */
 static int mono_left;                       /* the queued save is a leave (R4-9): not applied */
 static char draft_name[LOOK_NAME+1];
-static int copy_origin;
-static int restore_to=-1;                  /* Restore card version: the look the cursor goes back to */
 static struct studio_style style;
 static int paste_src = -1;                  /* SH_PASTE: the recipe whose tool settings OK pastes */
 static char paste_text[32];
@@ -694,7 +695,6 @@ static void unpack(const signed char v[EV_COUNT], prof_t *p)
 
 /* Profile k's settings: its own (the editor's), else the INI's with its look's Hue and Lightness */
 static const signed char tone_colour[5] = {0, 1, 7, 5, 10};   /* None, Sepia, Blue, Purple, Green on the wheel */
-static void look_wb_of(int i, signed char *x);
 static void use_look(u32 k)
 {
     u32 i;
@@ -724,7 +724,6 @@ static void use_look(u32 k)
         film_cells(l, prof[k].cells);       /* no film: the tables have none of them */
         for (i = 0; i < RX_COUNT; i++)
             x[i] = 0;
-        look_wb_of(held[k].index - 1, x);
         rest_from(&prof[k], x, l->sharpness);
     }
 }
@@ -893,49 +892,6 @@ static void state_get(u32 k, struct cm_state *s)
     s->mono = (struct cm_mono){0, 0, 0, 0};
 }
 
-static int stand_in(int i);
-/* A film's name changes when a look of that name comes on the card ("Portra 400 2") or goes: the same but for the number */
-static int film_named(const char *a, const char *b)
-{
-    int n[2] = {0, 0};
-    const char *t[2] = {a, b};
-
-    for (int j = 0; j < 2; j++) {
-        while (n[j] < LOOK_NAME && t[j][n[j]])
-            n[j]++;
-        if (n[j] > 2 && t[j][n[j] - 2] == ' ' && t[j][n[j] - 1] >= '2' && t[j][n[j] - 1] <= '9')
-            n[j] -= 2;
-        if (n[j] > LOOK_NAME - 2)
-            n[j] = LOOK_NAME - 2;
-    }
-    for (int i = 0; i < n[0] || i < n[1]; i++)
-        if (i >= n[0] || i >= n[1] || a[i] != b[i])
-            return 0;
-    return 1;
-}
-/* D114: state s sits on a film, and by its name slot k found a look of the bank, or nothing: the film itself, or the
- * recipe standing in for it */
-static void film_held(u32 k, const struct cm_state *s)
-{
-    signed char x[RX_COUNT];
-    u32 id;
-    int at;
-
-    cm_x_get(s, x);
-    id = film_id_get(x + RX_FILM);
-    if (!s->on || !s->index || !id || held[k].index > bank_n)
-        return;
-    at = film_find(films, film_looks, id);
-    if (at < 0 || !film_named(s->name, films[at].name))
-        return;
-    at += bank_n;
-    if (stand_in(at) >= 0)
-        at = stand_in(at);
-    held[k].index = (u8)(at + 1);
-    for (u32 i = 0; i < LOOK_NAME; i++)
-        held[k].name[i] = looks[at].name[i];
-}
-
 static void state_put(const struct cm_state *s)
 {
     u32 k = s->k;
@@ -944,15 +900,15 @@ static void state_put(const struct cm_state *s)
         return;
     held[k].index = s->index;
     held_name(held[k].name, s->name);
-    if (held[k].index && (held[k].index > (u32)nlooks || !same_name(held[k].name, looks[held[k].index - 1].name))) {
+    if (held[k].index && (held[k].index <= imported || held[k].index > (u32)nlooks ||
+                          !same_name(held[k].name, looks[held[k].index - 1].name))) {
         held[k].index = 0;                  /* the library changed since: found again by its name, else gone */
-        for (int i = 0; i < nlooks && s->index; i++)
+        for (int i = imported; i < nlooks && s->index; i++)
             if (same_name(held[k].name, looks[i].name)) {
-                held[k].index = (u8)((stand_in(i) >= 0 ? stand_in(i) : i) + 1);     /* its edit has its name, and its place */
+                held[k].index = (u8)(i + 1);
                 break;
             }
     }
-    film_held(k, s);
     stepped[k] = held[k].index;             /* Studio's "in use" follows it */
     own[k].on = s->on;
     for (u32 i = 0; i < EV_COUNT; i++)
@@ -988,27 +944,32 @@ static void custom_write(void *arg)
         api->log(self, OMK_LOG_WARN, "custom: %s not written (%u of %u bytes)", CM_FILE, w, n);
 }
 
-/* The palette chosen in the camera (More > Studio colours): STYLE.DAT, "CSP1" and its index; over OMKIT.INI's palette.
- * Written by the core task once the visit is over (a write during a visit could refuse the photographer's own save) */
-static int pal_dirty;
-static void palette_write(void *arg)
+/* What is chosen for Studio in the camera (More > Settings): STYLE.DAT, "CSP2", the palette (over OMKIT.INI's), the home
+ * Colour and Monochrome Profile 0..2. Written by the core task once the visit is over (a write during a visit could refuse
+ * the photographer's own save) */
+static int style_dirty;
+static int home_kept[2];                    /* the homes as the file has them */
+static volatile int late_state;             /* 0 to read; 1 read, for the GUI task; 2 taken or nothing to read */
+static void style_write(void *arg)
 {
-    u8 b[5]={'C','S','P','1',0};
+    u8 b[7]={'C','S','P','2'};
     omk_file *f;u32 w=0;
     (void)arg;
     b[4]=(u8)studio_palette_now();
+    for(int i=0;i<2;i++){home_kept[i]=style.home[i];b[5+i]=(u8)style.home[i];}
     f=api->file_open(self,CM_STYLE,"w");
-    if(f){w=api->file_write(f,b,5);api->file_close(f);}
-    if(w!=5)api->log(self,OMK_LOG_WARN,"studio: %s not written",CM_STYLE);
+    if(f){w=api->file_write(f,b,sizeof(b));api->file_close(f);}
+    if(w!=sizeof(b))api->log(self,OMK_LOG_WARN,"studio: %s not written",CM_STYLE);
 }
-/* Core task: the palette chosen in the camera (STYLE.DAT), -1 none */
-static int palette_file(void)
+/* Core task: the file's three choices: 1; 0 - none */
+static int style_read(u8 out[3])
 {
     u8 b[8];u32 n=0;
     omk_file *f=api->file_open(self,CM_STYLE,"r");
-    if(!f)return -1;
+    if(!f)return 0;
     n=api->file_read(f,b,sizeof(b));api->file_close(f);
-    return n==5&&b[0]=='C'&&b[1]=='S'&&b[2]=='P'&&b[3]=='1'?b[4]:-1;
+    for(int i=0;i<3;i++)out[i]=b[4+i];
+    return n==7&&b[0]=='C'&&b[1]=='S'&&b[2]=='P'&&b[3]=='2';
 }
 /* Core task, deferred: CURRENT.DAT, each profile's state as applied (Studio keeps no store) */
 static void current_write(void *arg)
@@ -1341,7 +1302,7 @@ static void look_done(void *arg)
     held[k].index = (u8)(index + 1);
     for (i = 0; i < LOOK_NAME; i++)
         held[k].name[i] = looks[index].name[i];
-    if (studio_on && (index >= (u32)bank_n || bank_recipes)) {   /* a copy, a film or another camera's look: its own settings */
+    {
         static struct recipe r;             /* static: the core task's stack */
         resolve((int)index,&r);
         for (i=0;i<EV_COUNT;i++) own[k].v[i]=r.v[i];
@@ -1350,10 +1311,6 @@ static void look_done(void *arg)
         effects_of(k,r.x);
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
-    } else if (own[k].on) {                        /* a look replaces the profile's own settings */
-        own[k].on = 0;
-        effects_of(k, 0);
-        sharp_of(k, 0);
     }
     use_look(k);
     dirty = 1;
@@ -1362,20 +1319,16 @@ static void look_done(void *arg)
     publish(target(mode_now()));
 }
 
-static signed char look_wb[LOOK_MAX][2];   /* R5-3: each look's WB mode + 1 (0 none) and Kelvin step (looks_wb) */
 /* The shelf's panel for the open visit: drawn by core after this key */
 static void ws_texts(void);
 static void slots_fill(void);
 static void slots_open(void);
-/* Favourites: the archive keeps the bank's looks at 0..LOOK_MAX-1 and the copies from LOOK_MAX; the list counts the
- * looks imported, then the films (none kept: an edited one, a copy, can be), then the copies */
+/* The favourite of colour item i: a recipe's; what Add lists has none */
 static u8 *colour_fav(struct studio_archive *a,int i)
 {
     static u8 none;
     none=0;
-    if(i>=0 && i<bank_n)return &a->fav[i];
-    if(i>=imported && i-imported<STUDIO_COPIES)return &a->fav[LOOK_MAX+i-imported];
-    return &none;
+    return i>=imported && i-imported<STUDIO_COPIES?&a->fav[i-imported]:&none;
 }
 static const u8 *colour_favs(void)
 {
@@ -1424,50 +1377,25 @@ static void art_scan(void)
     for(u32 m=0;m<=63;m++)if(lib_mode_art(m) && cad->pm_listed(OMK_PROF_STOCK(m)))return;
     lib_no_art=1;
 }
-/* R5-16: the kinds as the library lists them. A copy stands in for the card look it was edited from while that look is
- * still there under the same name (a changed LOOKS.BIN leaves it a recipe of its own) */
-static signed char colour_origin_v[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
-static int origin_of(int i)
+/* The first of a kind's recipes; none: the first starter */
+static int colour_first(void){return nlooks>imported?imported:0;}
+/* The recipe that is item i of Add already, its name aside: its index, -1 none */
+static int copy_room(void);
+static void ws_open_entry(int i);
+static void new_name(void);
+static int recipe_like(int i)
 {
-    if(i<imported || i>=nlooks)return 0;
-    const struct studio_copy *c=&library.copies[i-imported];
-    int o=c->origin;
-    if(o==ORIGIN_FILM){                     /* a film, by its file's name: the folder's order is not kept */
-        for(int f=0;f<film_looks;f++)if(same_name(films[f].stem,c->origin_name))return bank_n+f+1;
-        return 0;
-    }
-    if(o<=0 || o>bank_n)return 0;
-    for(int j=0;j<=LOOK_NAME;j++){
-        if(looks[o-1].name[j]!=c->origin_name[j])return 0;
-        if(!c->origin_name[j])break;
-    }
-    return o;
-}
-/* The recipe standing in for card look i (0..imported-1), -1 none */
-static int stand_in(int i)
-{
-    for(int j=imported;j<nlooks;j++)if(origin_of(j)==i+1)return j;
+    static struct recipe r;                 /* static: the UI task's stack is small */
+    static struct studio_copy c;
+    resolve(i,&r);
+    copy_of(&c,&r);
+    for(u32 j=0;j<library.count;j++)if(copy_same(&library.copies[j],&c))return imported+(int)j;
     return -1;
-}
-/* D111: the Film tab's: the films, the recipes standing in for one, the recipes of their own made on one */
-static void lib_films_set(void)
-{
-    static u8 f[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
-    for(int i=0;i<nlooks;i++){
-        int o=origin_of(i);
-        f[i]=(u8)(film_at(o?o-1:i)>=0 || (!o && i>=imported && film_id_get(copy_x[i-imported]+RX_FILM)) ||
-                  (bank_recipes && i<bank_n && film_id_get(bank_recipes[i].x+RX_FILM)));   /* RECIPES.TXT (D242) */
-    }
-    lib_films=film_looks?f:0;lib_films_n=nlooks;
 }
 static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 {
-    lib_films_set();
-    for(int i=0;i<nlooks;i++)colour_origin_v[i]=(signed char)origin_of(i);
-    c->n=nlooks;c->looks=imported;c->fav=colour_favs();c->origin=colour_origin_v;
-    static signed char mono_origin_v[MONO_MAX];
-    for(int i=0;i<MONO_PRESETS+(int)mono_lib.count && i<MONO_MAX;i++)mono_origin_v[i]=(signed char)mono_origin(&mono_lib,i);
-    m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;m->origin=mono_origin_v;
+    c->n=nlooks;c->looks=imported;c->fav=colour_favs();
+    m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;
 }
 static void lib_tab_put(int t)
 {
@@ -1481,14 +1409,12 @@ static void lib_tab_put(int t)
 static void lib_tab_build(int item)
 {
     lib_split=style.strip.on;
-    lib_films_set();
-    int t=lib_tab_of(item,nlooks);
+    int t=lib_tab_of(item,imported,nlooks);
     if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
     lib_tab_put(t);
 }
 static void lib_sync(void)
 {
-    if(view.cursor>=0 && view.cursor<imported){int j=stand_in(view.cursor);if(j>=0)view.cursor=j;}   /* R5-16 */
     if(style.lib_item>=0)style.lib_item=view.cursor;
     lib_tab_build(style.lib_item);
     if(lib_find(&lib,style.lib_item)<0){style.lib_item=view.cursor;lib_tab_build(style.lib_item);}
@@ -1518,10 +1444,9 @@ static int lib_tab_turn(int item,int dir,int half)
 static int lib_src_cb(int it)
 {
     if(it<0)return 0;
-    if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_BUILTIN:mono_origin(&mono_lib,it-nlooks)?LS_BUILTIN|LS_EDITED:LS_CAMERA;
-    if(it<imported)return film_at(it)>=0?LS_CARD|LS_FILM:LS_CARD;
-    int o=origin_of(it);
-    return !o?LS_CAMERA:film_at(o-1)>=0?LS_CARD|LS_FILM|LS_EDITED:LS_CARD|LS_EDITED;
+    if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_STARTER:LS_YOURS;
+    if(it>=imported)return LS_YOURS;
+    return film_at(it)>=0?LS_FILM:bank_from[it]==BANK_OM3?LS_OM3:bank_from[it]==BANK_EP7?LS_EP7:LS_STARTER;
 }
 static int lib_recipe_cb(int it,struct recipe *out)
 {
@@ -1847,29 +1772,15 @@ static void live_done(u32 k, const struct recipe *r)
     dirty=1;
 }
 
-/* A home chosen in this visit and not yet on the card: written on its own once the visit is over and no other write is
- * under way (a write during the visit would refuse the photographer's own save). Otherwise it goes with the next write */
-static void persist_library(void *arg);
-static void mono_persist(void *arg);
 /* The home Colour and Monochrome Profile (owner, 2026-12-12: Profile 1 of each kind, the recipes on a Colour Profile -
  * the camera's own colour, Natural's weights with the profile's saturations - not on Color Creator, whose hue and
- * vividness tint everything; was Profile 2). An archive that holds a home keeps it: More > Profile slots moves it */
+ * vividness tint everything; was Profile 2). STYLE.DAT keeps them (More > Settings), written once the visit is over */
 #define HOME_DEFAULT 0
-static int home_of(signed char stored){return stored>=0 && stored<PROFILES?stored:HOME_DEFAULT;}
-static signed char home_put(int k){return (signed char)(k>=0 && k<PROFILES?k:-1);}
+static int home_of(int stored){return stored>=0 && stored<PROFILES?stored:HOME_DEFAULT;}
 static void homes_persist(void)
 {
-    if(archive_writable && !archive_job && studio_on && home_of(library.home)!=style.home[0]){
-        pending_library=library;pending_library.home=home_put(style.home[0]);
-        archive_op=OP_HOME;op_index=-1;job_visit=0;archive_job=1;
-        if(api->defer(self,persist_library,0))archive_job=0;
-        return;                             /* one job at a time: the other kind at the next visit's end */
-    }
-    if(mono_writable && !mono_job && home_of(mono_lib.home)!=style.home[1]){
-        mono_pending=mono_lib;mono_pending.home=home_put(style.home[1]);
-        mono_job_ui=mono;mono_job_ui.op=MO_HOME;mono_job_visit=0;mono_saved_slot=-1;mono_job=1;
-        if(api->defer(self,mono_persist,0))mono_job=0;
-    }
+    if((style_dirty || style.home[0]!=home_kept[0] || style.home[1]!=home_kept[1]) && late_state==2 &&
+       !api->defer(self,style_write,0))style_dirty=0;
 }
 /* Round 28 (owner, round 27: scrolling to Gold and half-pressing shot Gold, but Studio still said Kodachrome): the
  * screen left by a half-press (or its timeout) over a look the strip shows whole keeps that look, as OK would - its
@@ -1883,7 +1794,7 @@ static void cp_adopt(void)
     int wb,kelvin;
     cp_item=-1;
     /* the strip (D83): a look only looked at with the rail (its tools seen, nothing changed) is a look highlighted */
-    int seen=style.strip.on && style.page==ST_WORKSPACE && !wsd.dirty && wsd.src==i;
+    int seen=style.strip.on && style.page==ST_WORKSPACE && !wsd.dirty && wsd.src==i,like;
     if(!studio_on||mono_visit||k<0||i<0||i>=nlooks||cp_due||studio_apply_job||(style.page!=ST_LIBRARY && !seen)||
        style.sheet||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))
         return;
@@ -1892,6 +1803,7 @@ static void cp_adopt(void)
         api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;
     }
+    if(i<imported && (like=recipe_like(i))>=0)i=like;       /* added before */
     if(!no_dest && view.slot==k && view.applied==i)return;   /* the look it held: nothing changes */
     resolve(i,&r);
     l=looks[i];
@@ -1908,6 +1820,16 @@ static void cp_adopt(void)
         applied_values=r;
         held_name(applied_name,l.name);applied_name[LOOK_NAME]=0;
         stepped[k]=0;
+        studio_apply_job=APPLY_VALUES|((u32)k<<8);
+    }else if(i<imported && copy_room()){
+        /* D271: from Add, a recipe as OK makes one: in force by its values, and saved as the draft of the last visit is */
+        ws_open_entry(i);
+        wsd.dirty=1;ws_commit_due=2;
+        new_name();
+        applied_values=r;
+        held_name(applied_name,draft_name);applied_name[LOOK_NAME]=0;
+        stepped[k]=0;
+        style.page=ST_LIBRARY;style.lib_item=i;
         studio_apply_job=APPLY_VALUES|((u32)k<<8);
     }else studio_apply_job=((u32)k<<8)|(u32)(i+1);
     if(no_dest){style.home[0]=k;no_dest=0;}
@@ -1966,7 +1888,6 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         tail = 0;
         mono_visit = 0;
         homes_persist();
-        if(pal_dirty && !api->defer(self,palette_write,0))pal_dirty=0;
         from_scp = 0;
         no_dest = 0;
         if(style.strip.on)sk_probe();
@@ -1984,11 +1905,6 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
-    if (mono.cursor >= 0 && mono.cursor < MONO_PRESETS) {   /* R5-16: a preset's stand-in is drawn in its place */
-        int j = mono_stand_in(&mono_lib, mono.cursor);
-        if (j >= 0)
-            mono.cursor = j;
-    }
     if (mono_item >= 0)
         mono_item = mono.cursor;
     lib_tab_build(mono_item >= 0 ? nlooks + mono_item : mono_item);
@@ -2031,9 +1947,9 @@ static int mono_draw(void)
     ms.letter = mono.letter;
     ms.renaming = mono.renaming;
     if(mono.page==MP_MANAGE){
-        static const int action[MM_COUNT]={SR_FAV,SR_DUP,SR_RENAME,SR_DELETE,SR_SLOTS,SR_EDIT,SR_RESTORE};
+        static const int action[MM_COUNT]={SR_FAV,SR_DUP,SR_RENAME,SR_DELETE,SR_SLOTS,SR_EDIT};
         int rows[MM_COUNT];
-        ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];ms.restore_builtin=1;
+        ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];
         ms.sheet_n=mono_manage_rows(&mono,&mono_lib,rows);ms.sheet_row=mono.choice;
         for(int i=0;i<ms.sheet_n;i++){
             ms.sheet_rows[i]=action[rows[i]];
@@ -2083,7 +1999,7 @@ static void mono_match(u32 k)
         return;                             /* not readable here: keep this session's record */
     mono_applied[k] = 0;
     mono_own[k] = 1;
-    for (int i = 0; i < MONO_PRESETS + (int)mono_lib.count; i++) {
+    for (int i = MONO_PRESETS; i < MONO_PRESETS + (int)mono_lib.count; i++) {
         int same = 1;
         mono_cells(mono_at(&mono_lib, i), k, cells, want);
         for (int j = 0; j < MONO_CELLS; j++)
@@ -2096,6 +2012,7 @@ static void mono_match(u32 k)
         }
     }
 }
+static int save_free(void){return !archive_job && !mono_job;}
 /* D167: a save asked for while the camera uses the card (photos still being written) waits for it, the job still under way:
  * the write would refuse, and the recipe was "not saved". The core task's step does it then (save_waits) */
 static int persist_due, mono_due;
@@ -2105,7 +2022,8 @@ static void mono_persist(void *arg)
     mono_due = api->card_busy() != 0;
     if (mono_due)
         return;
-    mono_job = mono_write(api, self, &mono_pending) ? 2 : -1;
+    /* the file holds both kinds: the colour recipes as they are on the card, which the UI task may not have taken over yet */
+    mono_job = recipes_write(api, self, archive_job == 2 || archive_job == 3 ? &pending_library : &library, &mono_pending) ? 2 : -1;
 }
 static void mono_collect(void)
 {
@@ -2280,7 +2198,7 @@ static void library_focus(int item)
             mono_scroll=lib_scroll;
         }else{
             view.open=1;view.slot=slot;view.count=nlooks;
-            if(view.cursor<0 || view.cursor>=nlooks)view.cursor=0;
+            if(view.cursor<0 || view.cursor>=nlooks)view.cursor=colour_first();
             view.applied=no_dest?-1:(int)stepped[slot]-1;
             style.page=ST_LIBRARY;style.sheet=SH_NONE;lib_scroll=mono_scroll;
         }
@@ -2301,9 +2219,9 @@ static void library_focus(int item)
 
 static int mono_queue_save(void)
 {
-    if(!mono_writable){mono.message="Library read only";return 0;}
+    if(!archive_writable){mono.message="Recipes read only";return 0;}
+    if(!save_free()){mono.message="Saving to card - try again";return 0;}
     if(!mono_prepare(&mono,&mono_lib,&mono_pending))return 0;
-    mono_pending.home=home_put(style.home[1]);
     mono_job_ui=mono;mono_job_visit=visit;mono_job=1;
     if(api->defer(self,mono_persist,0)){
         mono_job=0;mono.message="Busy - try again";return 0;
@@ -2322,11 +2240,28 @@ static void mono_look_of(const struct mono_look *l,look_t *o)
     o->midtones=l->v[MC_MID];
     o->shadows=l->v[MC_SHADOW];
 }
+/* Before mono's highlighted item is applied: one of Add's becomes a recipe (a draft that the apply saves), or is the one it
+ * was made into before. 0 - no room (the message says so) */
+static int mono_take(void)
+{
+    int at=mono.page==MP_EDITOR?mono.dirty?-1:mono.source:mono.cursor;
+    if(at<0 || at>=MONO_PRESETS || !archive_writable)return 1;
+    at=mono_like(&mono_lib,at);
+    if(at>=0){mono.page=MP_LIBRARY;mono.cursor=mono_item=at;return 1;}
+    if(mono_lib.count>=MONO_COPIES){mono.message="Not saved: too many recipes";mono_draw();return 0;}
+    if(mono.page!=MP_EDITOR)mono_edit_from(&mono,&mono_lib,mono.cursor);
+    mono.dirty=1;
+    return 1;
+}
 static int mono_apply(omk_ev_pm_key *d,u32 k)
 {
     u16 cells[MONO_CELLS];
     s16 values[MONO_CELLS];
     int chosen=0;                           /* the camera's mode changed in this press */
+    if(!mono_take())return 0;
+    if(mono.page==MP_EDITOR && mono.dirty && archive_writable && !save_free()){
+        mono.message="Saving to card - OK again";mono_draw();return 0;
+    }
     if(no_dest){
         int rc=cad->pm_select(self,OMK_PROF_MONO(k+1));
         if(rc){
@@ -2388,7 +2323,7 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     last_stock_put(stock_mode[k]);
     name=lib_mode_name(stock_mode[k]);
     api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
-    tab_item[lib_tab_of(it,nlooks)]=it;
+    tab_item[lib_tab_of(it,imported,nlooks)]=it;
     view.open=0;
     cad->visit_end(self,visit);
     visit=0;mono_visit=0;from_scp=0;no_dest=0;
@@ -2619,7 +2554,7 @@ static int mono_keys(omk_ev_pm_key *d)
         }
         if (it == LR_NEW_MONO && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
             if (key != OMK_KEY_INFO)
-                mono_edit(&mono, &mono_lib, mono_writable, -1);
+                mono_edit(&mono, &mono_lib, archive_writable, -1);
             mono_draw();
             d->leave = 0;
             return 1;
@@ -2636,7 +2571,7 @@ static int mono_keys(omk_ev_pm_key *d)
     }
     style.ws_peek = 0;
     trash_down = 0;
-    switch (mono_key(&mono, &mono_lib, mono_writable, d->key, d->steps)) {
+    switch (mono_key(&mono, &mono_lib, archive_writable, d->key, d->steps)) {
     case MA_PASS:
         return 0;
     case MA_LEAVE:
@@ -2647,7 +2582,7 @@ static int mono_keys(omk_ev_pm_key *d)
     case MA_LEAVE_DRAFT:                    /* R4-9: leaving saves the changes, as colour (no Keep these changes?) */
         mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
         mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
-        if(!mono_writable){mono_leave_for(&mono,3);mono.page=MP_LIBRARY;}
+        if(!archive_writable){mono_leave_for(&mono,3);mono.page=MP_LIBRARY;}
         else{
             mono.page=MP_LIBRARY;
             if(mono_queue_save())mono_left=1;else mono.page=MP_EDITOR;
@@ -2685,12 +2620,15 @@ static void sync_copies(void)
     }
     nlooks=imported+(int)library.count;
 }
+static int bring_n,bring_add;               /* recipes of the safety copy that a file from a computer lacks (recfile.h) */
 static void persist_library(void *arg)
 {
     (void)arg;
     persist_due=api->card_busy()!=0;
     if(persist_due)return;
-    archive_job=studio_write(api,self,&pending_library)?2:-1;
+    int bring=archive_op==OP_BRING;
+    if(bring && bring_add)recipes_newer(api,self,&pending_library,&mono_pending,1);
+    archive_job=recipes_write(api,self,&pending_library,bring || mono_job==2 || mono_job==3?&mono_pending:&mono_lib)?2:-1;
 }
 static void collect_job_as(int state)
 {
@@ -2715,6 +2653,7 @@ static void collect_job_as(int state)
                 if((int)held[k].index-1==op_index)
                     for(int j=0;j<LOOK_NAME;j++)held[k].name[j]=library.copies[op_index-imported].look.name[j];
         }
+        if(archive_op==OP_BRING){mono_lib=mono_pending;mono_sync();mono.count=MONO_PRESETS+(int)mono_lib.count;bring_n=0;}
         sync_copies();
         if(view.open){
             view.count=nlooks;
@@ -2734,8 +2673,7 @@ static void collect_job_as(int state)
         if(archive_op==OP_DELETE)aside_deleted(op_index);
         if(ws_op && !drafts && (archive_op==OP_COPY || archive_op==OP_REPLACE))
             aside_saved(commit_id,commit_gen,archive_op==OP_COPY?nlooks-1:-1);
-        if(archive_op==OP_DELETE && restore_to>=0 && view.open){view.cursor=restore_to;style.lib_item=restore_to;}
-        if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
+        if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_BRING && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             if(!(style.strip.on && archive_op==OP_RENAME && style.page==ST_WORKSPACE))   /* renamed from its More: still there */
                 style.page=ST_LIBRARY;
@@ -2747,10 +2685,9 @@ static void collect_job_as(int state)
     copy_applied=-1;
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Home saved"};
-        style.message=state==2?(archive_op==OP_DELETE && restore_to>=0?"Card version restored":done[archive_op]):"Card write failed";
+        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Recipes added"};
+        *(mono_visit?&mono.message:&style.message)=state!=2?"Card write failed":archive_op==OP_BRING && !bring_add?"Left out":done[archive_op];
     }
-    restore_to=-1;
     ws_autosave=ws_op=0;
     __asm__ volatile("" ::: "memory");      /* all of it before the job is free: the UI task may queue the next one at once */
     archive_job=0;
@@ -2788,7 +2725,7 @@ static int take_name(char name[LOOK_NAME+1],int self)
     while(length && draft_name[length-1]==' ')length--;
     if(!length){style.message="Choose a name";return 0;}
     for(int j=0;j<=LOOK_NAME;j++)name[j]=j<length?draft_name[j]:0;
-    for(int j=0;j<nlooks;j++)if(j!=self && same_name(name,shelf_names[j])){
+    for(int j=imported;j<nlooks;j++)if(j!=self && same_name(name,shelf_names[j])){
         style.message="Name already in use";return 0;
     }
     return 1;
@@ -2796,22 +2733,17 @@ static int take_name(char name[LOOK_NAME+1],int self)
 static void queue_library(int op)
 {
     int at=view.cursor,c0=at-imported;
-    if(!archive_writable){style.message="Library read only";return;}
-    if(archive_job){style.message="Saving to card";return;}
+    if(!archive_writable){style.message="Recipes read only";return;}
+    if(!save_free()){style.message="Saving to card";return;}
     struct studio_blend blend=save_blend;
     save_blend.on=0;                        /* one queue only: a later save sets it again */
     pending_library=library;
-    pending_library.home=home_put(style.home[0]);   /* the home travels with every write (archive v2 header) */
     if(op==OP_COPY){
         if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return;}
         struct studio_copy *c=&pending_library.copies[pending_library.count];
-        int origin=copy_origin;
-        copy_origin=0;
         c->look=style.draft;
-        if(!take_name(c->look.name,origin-1))return;
-        int film=film_at(origin-1);
-        c->origin=(signed char)(film>=0?ORIGIN_FILM:origin);
-        for(int j=0;j<=LOOK_NAME;j++)c->origin_name[j]=film>=0?films[film].stem[j]:origin?looks[origin-1].name[j]:0;
+        if(!take_name(c->look.name,-1))return;
+        c->saved=recipes_next();
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         c->curve=draft_curve;
@@ -2827,6 +2759,7 @@ static void queue_library(int op)
         for(int j=0;j<=LOOK_NAME;j++)name[j]=c->look.name[j];
         c->look=style.draft;
         for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
+        c->saved=recipes_next();
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         c->curve=draft_curve;
@@ -2839,6 +2772,7 @@ static void queue_library(int op)
         if(same_name(pending_library.copies[c0].look.name,shelf_names[at])){
             style.page=ST_LIBRARY;style.renaming=0;style.message="Name unchanged";return;
         }
+        pending_library.copies[c0].saved=recipes_next();
     }else if(op==OP_DELETE){
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         /* Applying a look moves through the core task: delete waits for it, so its index cannot be renumbered */
@@ -2853,50 +2787,32 @@ static void queue_library(int op)
         {
             struct studio_copy *z=&pending_library.copies[pending_library.count];
             for(u32 j=0;j<sizeof(z->look);j++)((u8 *)&z->look)[j]=0;
-            z->origin=0;
-            for(int j=0;j<=LOOK_NAME;j++)z->origin_name[j]=0;
         }
-        for(int j=LOOK_MAX+c0;j+1<LOOK_MAX+STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
-        pending_library.fav[LOOK_MAX+STUDIO_COPIES-1]=0;
+        for(int j=c0;j+1<STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
+        pending_library.fav[STUDIO_COPIES-1]=0;
     }else *colour_fav(&pending_library,at)^=1;
     archive_op=op;op_index=at;job_visit=visit;archive_job=1;
     if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
     else style.message="Saving to card";
 }
-/* Library entry i as a recipe: a saved copy's own values; a built-in look over the destination profile's INI settings with
- * the look's Hue, Lightness and Sharpness (what applying it gives the profile) */
-static void look_wb_of(int i,signed char *x)
-{
-    int m=i<bank_n?look_wb[i][0]-1:-1,k=i<bank_n?look_wb[i][1]:0;
-    x[RX_WB]=RXW_DAYLIGHT;
-    if(m>=0 && m<RXW_COUNT && (m!=RXW_KELVIN || (k>=RX_KELVIN_LO && k<=RX_KELVIN_HI))){
-        x[RX_WB]=(signed char)m;
-        if(m==RXW_KELVIN)x[RX_KELVIN]=(signed char)k;
-    }
-}
+/* Colour item i as a recipe */
 static void resolve(int i,struct recipe *r)
 {
-    if(bank_recipes && i<bank_n){*r=bank_recipes[i];return;}  /* another camera's look: all its values are its own */
+    if(i<bank_n){*r=bank_recipes[i];return;}
+    if(i>=imported){
+        r->look=looks[i];
+        for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
+        for(int j=0;j<RX_COUNT;j++)r->x[j]=copy_x[i-imported][j];
+        r->curve=copy_curve[i-imported];
+        return;
+    }
+    neutral(r);                             /* a film as it is: daylight stock */
     r->look=looks[i];
-    for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
-    if(i<imported){                         /* owner, round 12: a look comes with its own WB, not the camera's: LOOKS.BIN's
-                                               (R5-3, bytes 39 and 40), else Daylight (the films are daylight stock) */
-        look_wb_of(i,r->x);
-        if(film_at(i)>=0)film_id_put(r->x+RX_FILM,films[film_at(i)].id);
-    }
-    if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
-    if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
-    else if(film_at(i)>=0)for(int j=0;j<EV_COUNT;j++)r->v[j]=0;    /* the film as it is */
-    else{
-        pack(&ini[view.slot],r->v);
-        for(int j=0;j<12;j++){r->v[EV_HUE+j]=looks[i].hue[j];r->v[EV_LIGHT+j]=looks[i].light[j];}
-        r->v[EV_SHARP]=looks[i].sharpness;
-    }
+    r->x[RX_WB]=RXW_DAYLIGHT;
+    film_id_put(r->x+RX_FILM,films[i-bank_n].id);
 }
 /* draft_name: "<prefix> NN", the first number no look's name uses (after deletes too), past 99 while it fits LOOK_NAME;
  * the prefix is the first word of p, at most 8 characters */
-/* R5-16: a card look's edit is saved under its own name, standing in for it (copy_origin: the look + 1 for the next
- * new copy, 0 a recipe of its own) */
 static void default_name(const char *prefix);
 static const char *ws_prefix(void);
 /* A name after another: "Portra 400 2", the next number free. A name that is a number of one still there counts on from it */
@@ -2933,16 +2849,19 @@ static void name_after(char out[LOOK_NAME+1],const char *from,const char (*names
         if(!used)return;
     }
 }
+static int colour_named(const char *name,void *ctx)
+{
+    (void)ctx;
+    for(int j=imported;j<nlooks;j++)if(same_name(name,shelf_names[j]))return 1;
+    return 0;
+}
+/* The name of the draft's new recipe: the one it was given, that of what it was added from, else an automatic one */
 static void new_name(void)
 {
-    copy_origin=0;
     if(wsd.src<0 && ws_named[0]){for(int j=0;j<=LOOK_NAME;j++)draft_name[j]=ws_named[j];return;}
-    if(wsd.src>=0 && wsd.src<imported && stand_in(wsd.src)<0){
-        int j=0;
-        for(;j<LOOK_NAME && shelf_names[wsd.src][j];j++)draft_name[j]=shelf_names[wsd.src][j];
-        for(;j<LOOK_NAME;j++)draft_name[j]=' ';
-        draft_name[LOOK_NAME]=0;
-        copy_origin=wsd.src+1;
+    if(wsd.src>=0 && wsd.src<imported){
+        recipe_name(draft_name,shelf_names[wsd.src],colour_named,0);
+        for(int j=0,end=0;j<LOOK_NAME;j++){end|=!draft_name[j];if(end)draft_name[j]=' ';}
         return;
     }
     default_name(ws_prefix());
@@ -2957,7 +2876,7 @@ static void default_name(const char *prefix)
         int used=0,digits=n<100?2:3,end=p+1+digits;
         if(end>LOOK_NAME)break;
         for(int q=0;q<digits;q++)draft_name[end-1-q]=(char)('0'+(q==0?n%10:q==1?n/10%10:n/100));
-        for(int j=0;j<nlooks && !used;j++){
+        for(int j=imported;j<nlooks && !used;j++){
             int same=1;
             for(int q=0;q<end;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
             used=same && !shelf_names[j][end];
@@ -2973,7 +2892,7 @@ static void put_text(char *t,u32 cap,u32 *n,const char *s)
 }
 static int copy_room(void)
 {
-    if(!archive_writable){style.message="Library read only";return 0;}
+    if(!archive_writable){style.message="Recipes read only";return 0;}
     if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return 0;}
     return 1;
 }
@@ -3064,7 +2983,7 @@ static void ws_open_entry(int i)
 enum { WC_APPLY, WC_SAVE, WC_SAVE_NEW };
 static int ws_commit_kind(void)
 {
-    if((!wsd.dirty && wsd.src>=0) || !archive_writable)return WC_APPLY;
+    if((!wsd.dirty && wsd.src>=imported) || !archive_writable)return WC_APPLY;
     return wsd.src>=imported && wsd.src<nlooks?WC_SAVE:WC_SAVE_NEW;
 }
 /* A new recipe's automatic name comes from its base (spec 6.2) */
@@ -3075,15 +2994,12 @@ static const char *ws_prefix(void)
 }
 static void ws_texts(void)
 {
-    static char what[40],base[20],title[40];
+    static char what[40],base[20];
     u32 n=0;
     style.ws=&wsd;
     style.lib_recipe=lib_recipe_cb;style.film=lib_film_cb;style.colour_count=nlooks;style.colour_names=shelf_names;   /* round 30: Base's strips */
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
-    if(wsd.src>=0&&wsd.src<imported){        /* R5-16: a card look is edited in place (a copy stands in for it) */
-        put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
-        style.ws_title=title;n=0;
-    }
+    if(wsd.src>=0&&wsd.src<imported)style.ws_title=shelf_names[wsd.src];
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
     else if(wsd.base_src==WS_CAPTURE){
         n=0;put_text(base,sizeof(base),&n,"Colour 1 now");
@@ -3096,7 +3012,7 @@ static void ws_texts(void)
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
-    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"From card: saved as edited");
+    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Added to your recipes as edited");
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
@@ -3288,9 +3204,14 @@ static int ws_save_apply(omk_ev_pm_key *d)
 {
     u32 k=(u32)view.slot;
     struct recipe v;
-    int kind=ws_commit_kind(),rc,index=-1;
+    int kind,rc,index=-1;
     const char *name;
-    if(archive_job){style.message="Saving to card - OK again";return 0;}
+    if(!wsd.dirty && wsd.src>=0 && wsd.src<imported && archive_writable){   /* from Add, looked at only: the recipe it is already */
+        int at=recipe_like(wsd.src);
+        if(at>=0)wsd.src=at;
+    }
+    kind=ws_commit_kind();
+    if(!save_free()){style.message="Saving to card - OK again";return 0;}
     ws_value(&wsd,&v);
     if(recipe_check(&v)){style.message="Settings out of range";return 0;}
     if(no_dest){                            /* no Colour Profile under this visit: home, else ask once (spec 6.1) */
@@ -3394,7 +3315,7 @@ static int ws_commit(int stay)
     if(!wsd.dirty){ws_commit_due=0;return 0;}
     if(mono_visit && !ws_commit_due)return 0;    /* there only the draft left before (D165) */
     if(stay && !ws_autosave_on && visit)return 0;
-    if(archive_job || studio_apply_job){if(stay)ws_commit_due=2;return 0;}   /* again when the card is free */
+    if(!save_free() || studio_apply_job){if(stay)ws_commit_due=2;return 0;}   /* again when the card is free */
     ws_commit_due=0;
     ws_value(&wsd,&v);
     if(recipe_check(&v)){style.message="Settings out of range";return 0;}
@@ -3461,12 +3382,12 @@ static void sheet_open(int kind)
     int n=0;u32 q=0;
     style.sheet=kind;style.sheet_row=0;style.sheet_body=0;style.message=0;
     if(kind==SH_MORE){                     /* R5-16: what can be done to a look */
-        int copy=view.cursor>=imported,stands=origin_of(view.cursor);
+        int copy=view.cursor>=imported;
         style.sheet_rows[n++]=SR_EDIT;
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
         if(copy&&archive_writable)style.sheet_rows[n++]=SR_RENAME;
-        style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
-        if(copy&&archive_writable)style.sheet_rows[n++]=stands?SR_RESTORE:SR_DELETE;
+        if(copy)style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
+        if(copy&&archive_writable)style.sheet_rows[n++]=SR_DELETE;
         style.sheet_title=shelf_names[view.cursor];
     }else if(kind==SH_SETTINGS){           /* R4-6: Studio's own settings, not the item's */
         style.sheet_rows[n++]=SR_SLOTS;
@@ -3474,7 +3395,7 @@ static void sheet_open(int kind)
         style.sheet_title="Settings";
     }else if(kind==SH_WSMORE && mono_visit){
         style.sheet_rows[n++]=SR_RESET_TOOL;     /* round 14: Reset here (hold MENU never reached Studio) */
-        if(mono_writable)style.sheet_rows[n++]=SR_SAVEAS;
+        if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(mono.dirty)style.sheet_rows[n++]=SR_DISCARD;
         style.sheet_title="Monochrome recipe";
     }else if(kind==SH_WSMORE){
@@ -3585,13 +3506,6 @@ static int sheet_key(omk_ev_pm_key *d)
             if(kind==SH_MORE)sheet_open(SH_DELETE);else queue_library(OP_DELETE);
             break;
         case SR_EDIT:edit_selected();if(style.page!=ST_LIBRARY)style.lib_item=view.cursor;break;
-        case SR_RESTORE:{                   /* R5-16: the card's version back - the copy standing in for it goes */
-            int o=origin_of(view.cursor);
-            if(!o)break;
-            restore_to=o-1;
-            queue_library(OP_DELETE);
-            if(archive_job!=1)restore_to=-1;
-            break;}
         case SR_SAVEAS:
             ws_value(&wsd,&r);
             if(recipe_check(&r)){style.message="Settings out of range";break;}
@@ -3612,7 +3526,7 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_SLOTS:slots_open();break;
         case SR_PALETTE:{                   /* the next palette, at once; the sheet stays on the row */
             int i=style.sheet_row;
-            studio_palette_set((studio_palette_now()+1)%STUDIO_PALETTES);pal_dirty=1;
+            studio_palette_set((studio_palette_now()+1)%STUDIO_PALETTES);style_dirty=1;
             sheet_open(SH_SETTINGS);if(i<style.sheet_n)style.sheet_row=i;
             break;}
         case SR_PASTE:sheet_open(SH_PASTE);break;
@@ -3885,6 +3799,20 @@ static void mp_adopt(void)
     if(cp_lent>=0){                         /* round 31: lent from Natural - chosen now, home */
         api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;style.home[1]=k;no_dest=0;
+    }
+    if(i<MONO_PRESETS && archive_writable){ /* D271: from Add, as OK: a recipe */
+        int like=mono_like(&mono_lib,i);
+        if(like<0 && mono_lib.count<MONO_COPIES){
+            mono_edit_from(&mono,&mono_lib,i);
+            mono.dirty=1;mono.op=MO_COPY;mono.op_index=i;mono.slot=k;
+            mono_applied[k]=0;mono_own[k]=1;mono_gone[k][0]=0;
+            mono_fx_set((u32)k,&mono.draft);
+            if(mono_queue_save())mono_saved_slot=k;else mono_leave_for(&mono,2);
+            mono.page=MP_LIBRARY;
+            api->log(self,OMK_LOG_INFO,"studio: the screen left over a mono starter: Monochrome Profile %d keeps it, as OK",k+1);
+            return;
+        }
+        if(like>=0)i=like;
     }
     if(mono_applied[k]==(u8)(i+1))return;
     mono_applied[k]=(u8)(i+1);mono_own[k]=0;mono_gone[k][0]=0;
@@ -4348,8 +4276,8 @@ static int lib_touch(int x,int y)
     int now=mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;
     studio_hit(x,y,&h);
     if(h.kind==HIT_SECTOR && h.idx>=0 && h.idx<lib.n)library_focus(lib.row[h.idx]);
-    else if(h.kind==HIT_VIEW && h.idx>=0 && h.idx<LIB_TABS){
-        for(int i=0;i<LIB_TABS && lib.tab!=h.idx;i++){
+    else if(h.kind==HIT_VIEW && h.idx>=0 && h.idx<lib_tab_count()){
+        for(int i=0,to=lib_tab_at(h.idx);i<lib_tab_count() && lib.tab!=to;i++){
             int was=lib.tab;
             library_focus(now=lib_tab_turn(now,1,0));
             if(lib.tab==was)break;         /* the others empty */
@@ -4605,14 +4533,13 @@ static int library_open(u32 k, int nodest)
     late_take();
     view.open = 0;
     style.editing = -1;
-    int bank = studio_on ? bank_n : nlooks;
 
-    if (!shelf_open(&view, (int)k, bank > LOOK_OM5_MAX ? LOOK_OM5_MAX : bank, !nodest && held[k].index ? held[k].index - 1 : -1))
+    if (!shelf_open(&view, (int)k, BANK_STARTERS, !nodest && held[k].index ? held[k].index - 1 : -1))
         return 0;
     if(studio_on){
-        view.count=nlooks;                  /* the shelf's own limit is an OM5F file's 10 */
+        view.count=nlooks;                  /* the shelf's own limit is 10 */
         view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
-        view.cursor=view.applied>=0?view.applied:0;
+        view.cursor=view.applied>=0?view.applied:colour_first();
         style.page=ST_LIBRARY;style.message=0;
         style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
         if(land_item){style.lib_item=land_item;lib_tab_build(land_item);}   /* round 28: the stock mode in force */
@@ -4686,6 +4613,30 @@ static int shelf_keys(omk_ev_pm_key *d)
 static int look_ok(omk_ev_pm_key *d)
 {
     d->leave = 0;
+    if (view.cursor < imported && archive_writable) {       /* from Add (D271): a recipe from here on */
+        int at = recipe_like(view.cursor);
+
+        if (at < 0) {
+            if (!copy_room())
+                return 0;
+            if (!save_free()) {
+                style.message = "Saving to card - OK again";
+                return 0;
+            }
+            at = view.cursor;
+            ws_open_entry(at);
+            wsd.dirty = 1;
+            if (ws_save_apply(d))
+                return 1;
+            if (!style.sheet) {
+                wsd.dirty = 0;
+                style.page = ST_LIBRARY;
+                view.cursor = style.lib_item = at;
+            }
+            return 0;
+        }
+        view.cursor = style.lib_item = at;
+    }
     if (no_dest) {                          /* no Colour Profile under this visit: never CP1 by default - ask */
         style.message=0;
         if(style.home[0]>=0)return home_apply(d,(u32)style.home[0],0);
@@ -4774,7 +4725,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
-    if(studio_on && ws_commit_due && visit && !archive_job && !studio_apply_job && style.page==ST_WORKSPACE)ws_commit(1);
+    if(studio_on && ws_commit_due && visit && save_free() && !studio_apply_job && style.page==ST_WORKSPACE)ws_commit(1);
     if(studio_on && archive_job==1 && !(ws_autosave && style.page==ST_WORKSPACE)){
         if(d->key==OMK_KEY_OTHER)return 0;
         if(d->key==OMK_KEY_MENU){
@@ -4895,12 +4846,6 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
              no_dest ? ", no profile to apply to" : "");
 }
 
-/* [CADCOLOR] home: 1 for exactly cc (not hosted on the 0.3.0 line: refused with a warning), else 0 */
-static int home_cc(const char *h)
-{
-    return h[0]=='c' && h[1]=='c' && !h[2];
-}
-
 /* Boot: the module folder listed once, so a file that is not there is not opened (an open of a missing file costs about
  * 5 ms on the camera, a listing about one). Off (every file opened) without file_list or with more files than fit */
 #define BOOT_NAMES 32
@@ -4949,21 +4894,7 @@ static int strip_ui(void)
     return !(ui[0] == 'c' && ui[1] == 'l');
 }
 
-/* D111: the films on the card as looks after the bank's. Only the folder is read here: a film's file when its colours are
- * needed. Names differ from the bank's and from the recipes' (an edit of the film itself keeps its name) */
-static int film_name_taken(const char *t, const struct film *f, int before)
-{
-    for (int j = 0; j < before; j++)
-        if (same_name(t, looks[j].name))
-            return 1;
-    for (u32 j = 0; j < library.count; j++) {
-        const struct studio_copy *c = &library.copies[j];
-        if (!(c->origin == ORIGIN_FILM && same_name(c->origin_name, f->stem)) && same_name(t, c->look.name))
-            return 1;
-    }
-    return 0;
-}
-
+/* The films on the card, under Add. Only the folder is read here: a film's file when its colours are needed */
 static void load_films(void)
 {
     static char names[FILM_MAX][OMK_NAME_MAX];
@@ -4982,40 +4913,27 @@ static void load_films(void)
     film_looks = strip_ui() ? films_n : 0;  /* the old panels have no list for them */
     for (int i = 0; i < film_looks; i++) {
         look_t *l = &looks[bank_n + i];
-        char *n = films[i].name;
-        int len = 0;
 
         for (u32 j = 0; j < sizeof(*l); j++)
             ((u8 *)l)[j] = 0;
-        while (len < LOOK_NAME && n[len])
-            len++;
-        len = len > LOOK_NAME - 2 ? LOOK_NAME - 2 : len;
-        for (int d = 2; d < 10 && film_name_taken(n, &films[i], bank_n + i); d++) {
-            n[len] = ' ';
-            n[len + 1] = (char)('0' + d);
-            n[len + 2] = 0;
-        }
         for (int j = 0; j < LOOK_NAME; j++)
-            l->name[j] = shelf_names[bank_n + i][j] = n[j];
+            l->name[j] = shelf_names[bank_n + i][j] = films[i].name[j];
     }
     imported = bank_n + film_looks;
     if (films_n)
         api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
 }
 
-/* The looks of RECIPES.TXT or of the OM-3 or E-P7 file `path` (bank_open's) into bank_recipes, their number in nlooks and the file's CRC in
- * *bank_id. films: it is a FILMS.BIN, whose own parts go before curves and isos, the CURVES.BIN and FILMISO.BIN beside
- * it (0 none), as on the OM-3. 1 - looks came from it */
-static int bank_load(const char *path, int films, const char *curves, const char *isos, u8 *buf, u32 *bank_id)
+/* The looks of the OM-3 or E-P7 file `path` (bank_open's) behind the ones in bank_recipes. curves, isos: the CURVES.BIN and
+ * FILMISO.BIN beside it (0 none); a FILMS.BIN's own parts go before them, as on the OM-3. 1 - looks came from it */
+static int bank_load(const char *path, int films, const char *curves, const char *isos, u8 *buf)
 {
     u32 len = bank_file(api, self, path, "LOOKS.BIN", buf, BANK_FILE_MAX), clen = 0, ilen = 0;
     u8 *cbuf = buf + BANK_FILE_MAX, *ibuf = cbuf + BANK_CURVES;
     int kind = bank_kind(buf, len), n, skipped;
 
-    if (kind != BANK_OM3 && kind != BANK_EP7 && kind != BANK_NOTES) {
-        if (!same_name(path, "LOOKS.BIN") && (rec_absent || !same_name(path, "FILMS.BIN")))  /* the first may be our own
-                                               bank: read after STUDIO.BIN, as ever; the other is known to be there */
-            api->log(self, OMK_LOG_WARN, "%s: no looks read from it", path);
+    if (kind != BANK_OM3 && kind != BANK_EP7) {
+        api->log(self, OMK_LOG_WARN, "%s: no looks read from it", path);
         return 0;
     }
     if (kind == BANK_OM3 && films) {
@@ -5026,58 +4944,48 @@ static int bank_load(const char *path, int films, const char *curves, const char
         clen = bank_file(api, self, curves, "CURVES.BIN", cbuf, BANK_CURVES);
     if (kind == BANK_OM3 && !ilen && isos)
         ilen = bank_file(api, self, isos, "FILMISO.BIN", ibuf, BANK_ISO);
-    if (!bank_recipes)
-        bank_recipes = api->alloc(self, LOOK_MAX * sizeof(struct recipe));
-    if (!bank_recipes)
+    if (bank_n + BANK_EP7_LOOKS > LOOK_MAX)
         return 0;
-    n = bank_parse(buf, len, cbuf, clen, ibuf, ilen, bank_recipes, &skipped);
-    if (kind == BANK_NOTES)
-        api->log(self, n > 0 && !skipped ? OMK_LOG_INFO : OMK_LOG_WARN, "%s: %d recipes, %d lines not read", path, n, skipped);
-    else if (n < 0)
+    n = bank_parse(buf, len, cbuf, clen, ibuf, ilen, bank_recipes + bank_n, &skipped);
+    if (n < 0)
         api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", path, kind == BANK_OM3 ? "OM-3" : "E-P7", len);
     else
         api->log(self, OMK_LOG_INFO, "%s: %d looks from the %s, %d left out (monochrome or Channel Swap)", path, n,
                  kind == BANK_OM3 ? "OM-3" : "E-P7", skipped);
-    if (n <= 0)
-        return 0;
-    nlooks = n;
-    *bank_id = looks_crc32(buf, len);
     for (int j = 0; j < n; j++)
-        looks[j] = bank_recipes[j].look;
-    return 1;
+        bank_from[bank_n + j] = (u8)kind;
+    bank_n += n > 0 ? n : 0;
+    return n > 0;
 }
 
-/* D140: the look file where the other camera has it, at the top of the card: \OM3MOD, then \EP7MOD ([CADCOLOR] other_looks =
- * auto; om3 or ep7 - that one only; off - neither). Read only. A folder is listed once: most cards have neither. Each name
- * looked for is watched, there or not: one that a computer changes while the camera stays on restarts it (core.card_read) */
-static const char *folder_looks(u8 *buf, u32 *bank_id)
+/* D140: the other cameras' look files where those have them, at the top of the card: \OM3MOD and \EP7MOD. Read only. A
+ * folder is listed once: most cards have neither. Each name looked for is watched, there or not: one that a computer
+ * changes while the camera stays on restarts it (core.card_read) */
+static void folder_looks(u8 *buf)
 {
     static const struct {
         const char *dir, *file, *path, *curves, *isos;
-        char key;
-    } from[] = {{"OM3MOD", "FILMS.BIN", "OM3MOD\\FILMS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN", 'o'},
-                {"OM3MOD", "LOOKS.BIN", "OM3MOD\\LOOKS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN", 'o'},
-                {"EP7MOD", "LOOKS.BIN", "EP7MOD\\LOOKS.BIN", 0, 0, 'e'}};
+    } from[] = {{"OM3MOD", "FILMS.BIN", "OM3MOD\\FILMS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN"},
+                {"OM3MOD", "LOOKS.BIN", "OM3MOD\\LOOKS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN"},
+                {"EP7MOD", "LOOKS.BIN", "EP7MOD\\LOOKS.BIN", 0, 0}};
     static char names[BOOT_NAMES][13];
-    const char *want = api->cfg_str(self, "other_looks", "auto"), *listed = 0;
+    const char *listed = 0, *had = 0;
     const omk_cardread *cr;
     const void *t = 0;
     u32 size = 0, n = 0;
 
-    if (same_name(want, "off") || !api->svc_find)
-        return 0;
-    if (!same_name(want, "auto") && !same_name(want, "om3") && !same_name(want, "ep7"))
-        api->log(self, OMK_LOG_WARN, "other_looks = %s: not auto, om3, ep7 or off, auto", want);
+    if (!api->svc_find)
+        return;
     if (api->svc_find(self, OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, &t, &size) || size < sizeof(omk_cardread)) {
         api->log(self, OMK_LOG_WARN, "no card service: the other cameras' folders are not read");
-        return 0;
+        return;
     }
     cr = t;
     bank_cards_use(cr);
     for (u32 i = 0; i < sizeof(from) / sizeof(from[0]); i++) {
         int there, curves, isos;
 
-        if ((same_name(want, "om3") && from[i].key != 'o') || (same_name(want, "ep7") && from[i].key != 'e'))
+        if (had == from[i].dir)             /* a FILMS.BIN goes before the LOOKS.BIN beside it */
             continue;
         if (listed != from[i].dir) {
             listed = from[i].dir;
@@ -5094,104 +5002,42 @@ static const char *folder_looks(u8 *buf, u32 *bank_id)
             cr->watch(self, from[i].dir, "CURVES.BIN");
             cr->watch(self, from[i].dir, "FILMISO.BIN");
         }
-        if (there && bank_load(from[i].path, from[i].file[0] == 'F', curves ? from[i].curves : 0,
-                               isos ? from[i].isos : 0, buf, bank_id))
-            return from[i].path;
+        if (there && bank_load(from[i].path, from[i].file[0] == 'F', curves ? from[i].curves : 0, isos ? from[i].isos : 0, buf))
+            had = from[i].dir;
     }
-    return 0;
 }
 
-/* The looks of RECIPES.TXT or of an OM-3 or E-P7 file (lookbank.h). One in our own folder is there on purpose (no card of ours has one), so it
- * goes before the other cameras' folders, which are then not even listed, and those before STUDIO.BIN (D113, D140). The name of the
- * file the looks came from; 0 - none */
-static const char *foreign_looks(u32 *bank_id)
-{
-    u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES + BANK_ISO);
-    const char *from = 0, *isos = boot_there("FILMISO.BIN") ? "FILMISO.BIN" : 0;
-
-    if (!buf)
-        return 0;
-    if (boot_there("RECIPES.TXT") && bank_load("RECIPES.TXT", 0, 0, 0, buf, bank_id))
-        from = "RECIPES.TXT";               /* D242: LookLab's for this camera, with all of our settings */
-    else if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, isos, buf,
-                                                        bank_id))
-        from = "FILMS.BIN";
-    else if (boot_there("LOOKS.BIN") && bank_load("LOOKS.BIN", 0, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, isos, buf,
-                                                        bank_id))
-        from = "LOOKS.BIN";
-    else
-        from = folder_looks(buf, bank_id);
-    api->free(self, buf);
-    if (!from && bank_recipes) {
-        api->free(self, bank_recipes);
-        bank_recipes = 0;
-    }
-    return from;
-}
-
-/* The card's looks from the module folder, and the looks the profiles held */
+/* What Add lists, the photographer's recipes, and which of them the profiles held */
 static void load_looks(void)
 {
-    style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed; then read from the archives */
-    omk_file *f;
-    u8 *buf;
-    u32 len, k;
+    static look_t looks_mem[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
+    u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES + BANK_ISO);
 
-    buf = api->alloc(self, LOOK_FILE_MAX + 1);
-    {
-        static look_t looks_mem[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
-        looks = looks_mem;
+    looks = looks_mem;
+    studio_on = 1;
+    for (bank_n = 0; bank_n < BANK_STARTERS; bank_n++) {
+        bank_starter(bank_n, &bank_recipes[bank_n]);
+        bank_from[bank_n] = 0;
     }
-    if (!buf)
-        return;
-    const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
-    u32 bank_id = 0;
-    const char *from = foreign_looks(&bank_id);
-    studio_on = from != 0;
-    for (unsigned candidate = 0; candidate < 2 && !from; candidate++) {
-        f = boot_there(banks[candidate]) ? api->file_open(self, banks[candidate], "r") : 0;
-        if (!f)
-            continue;
-        len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
-        api->file_close(f);
-        nlooks = looks_parse(buf, len, looks);
-        if (nlooks > 0) {
-            looks_wb(buf, nlooks, look_wb);
-            studio_on = 1;                  /* LOOKS.BIN alone is the same bank (2026-12-10: no compact shelf any more) */
-            from = banks[candidate];
-            bank_id = looks_crc32(buf, len);
-            break;
-        }
-        api->log(self, OMK_LOG_WARN, "%s: invalid OM5F file (%u bytes)", banks[candidate], len);
-        nlooks = 0;
+    if (buf) {
+        folder_looks(buf);
+        api->free(self, buf);
     }
-    api->free(self, buf);
-    if (!nlooks)
-        return;
-    bank_n=imported=nlooks;
-    studio_bank=from;
-    if(studio_on){
-        archive_writable=studio_read(api,self,bank_id,&library);
-        load_films();
-        ph_find_service();
-        sync_copies();   /* the photo path: copies held */
-        mono_sync();                        /* the presets now; the library after ready (mono_late) */
-        /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed
-           under Profile slots, never asked. Kept across power-off */
-        style.home[0]=home_of(library.home);
-        style.home[1]=home_of(-1);          /* the mono library's own home once it is read (mono_late) */
-        /* Colour recipes' home: cp - the home Colour Profile (owner, 2026-12-12: the default again; Color Creator's own
-           hue and vividness tinted every recipe green), cc - the camera's Color Creator (2026-12-06..11). The
-           archive's colour home is kept either way */
-        const char *h=api->cfg_str(self,"home","cp");
-        if(home_cc(h))
-            api->log(self,OMK_LOG_WARN,"home = cc: no Color Creator hosting on this line, cp");
-        else if(!(h[0]=='c' && h[1]=='p' && !h[2]))
-            api->log(self,OMK_LOG_WARN,"home = %s: not cc or cp, cp",h);
+    for (int k = 0; k < bank_n; k++) {
+        looks[k] = bank_recipes[k].look;
+        for (int j = 0; j <= SHELF_NAME; j++)
+            shelf_names[k][j] = j < LOOK_NAME ? looks[k].name[j] : 0;
     }
-    for (k = 0; k < (u32)nlooks; k++)
-        for (len = 0; len < SHELF_NAME + 1; len++)
-            shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
+    imported = bank_n;
+    archive_writable = recipes_read(api, self, &library, &mono_lib);
+    load_films();
+    ph_find_service();
+    sync_copies();
+    mono_sync();
+    bring_n = archive_writable ? recipes_newer(api, self, &library, &mono_lib, 0) : 0;
+    /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed under
+       Settings, never asked. Kept across power-off (late_read) */
+    style.home[0] = style.home[1] = home_kept[0] = home_kept[1] = HOME_DEFAULT;
     if ((shelf_on = api->cfg_bool(self, "studio", 1)) != 0) {
         static u32 frame_mem[SHELF_FRAME_MAX / 4];
         frame = (u8 *)frame_mem;
@@ -5210,42 +5056,29 @@ static void load_looks(void)
                                                (core.stills_fx version 3), not the planner - stills only, with the other
                                                stills-only effects ([CADCOLOR] effects = on) */
     mono_effects_on = ws_effects_on;
-    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", from, bank_n,
-             library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
+    api->log(self, OMK_LOG_INFO, "%u colour and %u monochrome recipes, %d missing from the file; %d to add; Studio %s",
+             library.count, mono_lib.count, bring_n, imported, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 
-/* Studio's monochrome library and palette, off the photo path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
- * core task at the end of module_init (or after ready, when the camera uses the card then) into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
- * are the GUI's while a visit is open, so the core task never writes them). Until then a mono visit has the presets and
- * cannot save (mono_writable 0), and Studio draws in the INI's palette */
-static struct mono_archive *late_mono;
-static int late_writable, late_pal = -1;
-static volatile int late_state;             /* 0 to read; 1 read, for the GUI task; 2 taken or nothing to read */
+/* Studio's palette and homes, off the photo path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
+ * core task at the end of module_init (or after ready, when the camera uses the card then) into late_style, taken by the GUI
+ * task when a visit opens (the style is the GUI's while a visit is open, so the core task never writes it). Until then
+ * Studio draws in the INI's palette */
+static u8 late_style[3];
+static int late_there;
 static int late_go;                         /* module_init has returned: step() runs from the core loop */
 
 static void late_read(void)
 {
-    if (late_state == 2 && late_mono) {     /* taken: the core task frees what it allocated */
-        api->free(self, late_mono);
-        late_mono = 0;
-    }
     if (!late_go || late_state || api->card_busy())
         return;
     if (!studio_on || !shelf_on) {
         late_state = 2;
         return;
     }
-    late_mono = api->alloc(self, sizeof(*late_mono));
-    if (!late_mono) {
-        api->log(self, OMK_LOG_WARN, "studio: no memory for the mono library, it stays read only");
-        late_state = 2;
-        return;
-    }
-    late_writable = mono_read(api, self, late_mono);
-    late_pal = palette_file();
+    late_there = style_read(late_style);
     __asm__ volatile("" ::: "memory");      /* all of it before the flag the GUI task reads */
     late_state = 1;
-    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read", late_mono->count);
 }
 
 /* GUI task, at the start of a visit */
@@ -5254,12 +5087,16 @@ static void late_take(void)
     if (late_state != 1)
         return;
     __asm__ volatile("" ::: "memory");
-    mono_lib = *late_mono;
-    mono_writable = late_writable;
-    style.home[1] = home_of(mono_lib.home);
-    mono_sync();
-    if (late_pal >= 0 && studio_palette_set(late_pal) >= 0)
-        api->log(self, OMK_LOG_INFO, "studio: palette %s (chosen in the camera)", studio_palette_label(late_pal));
+    if (late_there) {
+        for (int i = 0; i < 2; i++) {       /* chosen in a visit before the file was read: that stays */
+            int home = home_of(late_style[1 + i]);
+            if (style.home[i] == home_kept[i])
+                style.home[i] = home;
+            home_kept[i] = home;
+        }
+        if (!style_dirty && studio_palette_set(late_style[0]) >= 0)
+            api->log(self, OMK_LOG_INFO, "studio: palette %s (chosen in the camera)", studio_palette_label(late_style[0]));
+    }
     __asm__ volatile("" ::: "memory");
     late_state = 2;
 }
@@ -5339,7 +5176,7 @@ static void step(void *ctx)
         fx_send(k,own[k].on?own_x[k]:0);
     }
     collect_left();
-    if(!visit && ws_commit_due && !archive_job)ws_commit(1);   /* the visit ended with changes unsaved: saved now */
+    if(!visit && ws_commit_due && save_free())ws_commit(1);   /* the visit ended with changes unsaved: saved now */
     if(!visit && !raw_on && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */
     if(!visit && cp_k>=0 && !cp_due){      /* a half-press, sleep: no window to put the profile's own back */
         api->log(self,OMK_LOG_WARN,"studio: the visit ended over a preview: Colour Profile %d keeps its camera settings "

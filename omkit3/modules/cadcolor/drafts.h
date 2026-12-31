@@ -50,7 +50,7 @@ static int ws_again(int src)
     wsd=aside.at[i].d;ws_id=aside.at[i].id;ws_gen++;
     for(int j=0;j<=LOOK_NAME;j++)ws_named[j]=aside.at[i].name[j];
     aside_drop(i);
-    for(i=0;src<0&&i<nlooks;i++)if(named_as(ws_named,shelf_names[i]))ws_named[0]=0;     /* taken since: an automatic one */
+    for(i=imported;src<0&&i<nlooks;i++)if(named_as(ws_named,shelf_names[i]))ws_named[0]=0;     /* taken since: an automatic one */
     style.message="Not saved";
     return 1;
 }
@@ -102,7 +102,7 @@ static int mono_again(int i)
         mono=mono_aside.at[k];mono_aside_drop(k);
     }
     mono.slot=slot;mono.page=MP_EDITOR;mono.renaming=0;mono.count=MONO_PRESETS+(int)mono_lib.count;
-    for(k=0;i<0&&k<mono.count;k++)if(named_as(mono.name,mono_names[k])){mono_new_name(&mono,&mono_lib);break;}     /* taken since */
+    for(k=MONO_PRESETS;i<0&&k<mono.count;k++)if(named_as(mono.name,mono_names[k])){mono_new_name(&mono,&mono_lib);break;}     /* taken since */
     mono.message="Not saved";
     return 1;
 }

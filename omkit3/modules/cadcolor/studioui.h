@@ -18,7 +18,7 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
                  SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL,
-                 SR_EDIT, SR_RESTORE };
+                 SR_EDIT };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 /* The stock editor as the panel shows it (cadcolor.c fills it from stockedit.c) */
 #define SE_ROWS 6
@@ -42,7 +42,8 @@ struct se_view {
 enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
-                 SB_CROP };                 /* More's (D224): the photo's shape, for every recipe */
+                 SB_CROP,                   /* More's (D224): the photo's shape, for every recipe */
+                 SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
 enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_CROP, SI_COUNT };
 #define SI_LINE 5                           /* More's items a line */
 enum { SO_COUNT = 5 };                      /* the options, by strip_item: so_item (stripui.h) */
@@ -58,7 +59,7 @@ struct strip_ui {
     int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 More */
     int opt, opts;                          /* the option picked; 1 - the screen up was opened from the options (MENU: back there) */
     int grid, choice;                       /* More's item; Delete's answer (0 keep) */
-    int restore;                            /* Delete is Restore: the copy stands in for a card look or a preset */
+    int bring;                              /* SB_BRING: how many */
     unsigned can;                           /* More's items that can be done now, a bit each (enum strip_item) */
     int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */
     int last[2];                            /* the tool last entered: what Copy from offers first */
@@ -113,7 +114,7 @@ struct studio_style {
     int ws_focus;           /* 0 the tool list (navigating), 1 the tool's controls (editing) */
     int ws_tool, ws_ctl[WT_COUNT], ws_sector;
     const char *ws_title;   /* the recipe's name, or New recipe */
-    const char *ws_what;    /* what OK does with it: Your recipe, Built-in: saves as a new recipe, ... */
+    const char *ws_what;    /* what OK does with it: Your recipe, Added to your recipes as edited, ... */
     const char *ws_ok;      /* OK's hint on the tool list */
     const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
     /* A sheet over the page */
@@ -123,7 +124,6 @@ struct studio_style {
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
     const char *paste_label, *paste_from;  /* the Paste row's label and source */
     const char *reset_label;               /* round 14: the Reset <tool> row (INFO's sheet, SH_RESET) */
-    int restore_builtin;    /* R5-16: Restore names the built-in version (a mono preset), not the card's */
     int lib_preview;        /* R5-16: the strip's highlighted look is over Live View */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
     int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */
@@ -138,7 +138,6 @@ struct studio_style {
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
     int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */
     const struct film *(*film)(const struct recipe *r);    /* D111: the film it is made on, 0 none */
-    int film_look;                         /* the recipe the options are about is a film as it is */
     int (*lib_src)(int item);              /* where an item came from: LS_* bits */
     int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */
     const struct mono_look *(*lib_mono)(int local);     /* a mono item's (local index) */
@@ -150,9 +149,8 @@ struct studio_style {
     const char *photo_note;                 /* what the photo on the screen is made from, 0 nothing to say */
     const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };
-/* R5-16: an item's provenance - loaded (from the card, or a preset that came with Studio), made in camera, changed in
-   camera since it was loaded */
-enum { LS_CARD = 1, LS_CAMERA = 2, LS_EDITED = 4, LS_BUILTIN = 8, LS_FILM = 16 };   /* LS_BUILTIN: Studio's own (the mono presets) */
+/* Where an item comes from: with Studio (the starters), another camera's file, the card's film presets; or your own */
+enum { LS_STARTER = 1, LS_YOURS = 2, LS_OM3 = 4, LS_EP7 = 8, LS_FILM = 16 };
 /* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
    changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L
    as one row (Colour, all colours and wheel); CTL: a control (a pair's each bar its own, ws_half) */

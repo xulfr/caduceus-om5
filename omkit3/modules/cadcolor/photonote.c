@@ -36,9 +36,10 @@ static const struct { u16 at; u8 n, step; signed char lo, hi; u8 bits, group; } 
     {AT(gnd) + 2, 1, 1, 0, RX_GND_EDGE_MAX, 2, 16}, {AT(gnd) + 3, 1, 1, -RX_GND_TILT_MAX, RX_GND_TILT_MAX, 5, 16},
     {AT(art), 2, 1, 0, RX_ART_MAX, 3, 17}, {AT(art) + 2, 1, 1, 0, RX_ART_EFFECTS, 3, 17},
     {AT(border), 1, 1, -RX_BORDER_MAX, RX_BORDER_MAX, 4, 18}, {AT(iso), 1, 1, 0, RX_ISO_MAX, 5, 19},
+    {AT(zero), 1, 1, 0, 1, 1, 20},
 };
 #define PN_PARTS (sizeof(pn_part) / sizeof(pn_part[0]))
-typedef char pn_split_ok[PN_PARTS == PN_TABLE_PARTS + 17 ? 1 : -1];
+typedef char pn_split_ok[PN_PARTS == PN_TABLE_PARTS + 18 ? 1 : -1];
 
 struct pn_bits { u8 *b; u32 at, end; };     /* in bits; past the end nothing is written and 0 read, at goes on */
 
@@ -58,9 +59,7 @@ static u32 bits_get(struct pn_bits *r, u32 n)
     return v;
 }
 
-
-/* Of the name as the text has it and the packed bytes after their sum */
-static u32 pn_sum(const char *name, u32 len, const u8 *b, u32 n)
+u32 pn_sum(const char *name, u32 len, const u8 *b, u32 n)
 {
     u32 c = looks_crc32((const u8 *)name, len) * 31u + looks_crc32(b + 2, n - 2);
 
@@ -111,18 +110,60 @@ static int parts_get(struct pn_bits *r, struct pn_note *n, u32 from, u32 to)
     return 1;
 }
 
-/* n's bits into b with `whole` of the recipe: 1; 0 - no room; -1 - a value out of its range */
-static int pn_pack(const struct pn_note *n, u32 whole, u8 b[PN_BYTES + 4], struct pn_bits *w)
+u32 pn_z85(const u8 *b, u32 size, char *out)
+{
+    u32 i, k, at = 0;
+
+    for (i = 0; i < size; i += 4) {         /* m bytes are m + 1 characters: the last group's first ones */
+        u32 v = (u32)b[i] << 24 | (u32)b[i + 1] << 16 | (u32)b[i + 2] << 8 | b[i + 3], m = size - i < 4 ? size - i : 4;
+        char c[5];
+
+        for (k = 5; k--; v /= 85)
+            c[k] = pn_digit[v % 85];
+        for (k = 0; k <= m; k++)
+            out[at++] = c[k];
+    }
+    return at;
+}
+
+u32 pn_unz85(const char *t, u32 len, u8 *b, u32 cap)
+{
+    static u8 digit[128];                   /* a character's value + 1 */
+    u32 from, k, size = 0;
+
+    for (k = 0; !digit['#'] && k < 85; k++)
+        digit[(u8)pn_digit[k]] = (u8)(k + 1);
+    for (from = 0; from < len; from += 5) {
+        u32 v = 0, c = len - from < 5 ? len - from : 5;
+
+        if (c < 2 || size + c - 1 > cap)
+            return 0;
+        for (k = 0; k < 5; k++) {
+            u8 ch = k < c ? (u8)t[from + k] : (u8)'#';
+            u32 j = ch < 128 ? digit[ch] : 0;
+
+            if (!j || v > (0xffffffffu - (j - 1)) / 85)
+                return 0;
+            v = v * 85 + j - 1;
+        }
+        for (k = 0; k + 1 < c; k++)
+            b[size++] = (u8)(v >> (24 - 8 * k));
+    }
+    return size;
+}
+
+/* n's bits into b (room bytes, and 4 more) with `whole` of the recipe: 1; 0 - no room; -1 - a value out of its range */
+static int pn_pack(const struct pn_note *n, u32 whole, u8 *b, u32 room, struct pn_bits *w)
 {
     /* the tables need the camera's settings with a film and in Color Creator; else a photo's maker's notes have them */
     int cells = whole == PN_ALL || n->film || !n->slot;
     u32 i;
 
-    for (i = 0; i < PN_BYTES + 4; i++)
+    for (i = 0; i < room + 4; i++)
         b[i] = 0;
     w->b = b;
     w->at = 16;
-    w->end = 8 * PN_BYTES;
+    w->end = 8 * room;
     bits_put(w, PN_VERSION, 1);
     bits_put(w, n->slot, 2);
     if (!parts_put(w, n, 0, PN_TABLE_PARTS, cells))
@@ -145,25 +186,12 @@ static int pn_pack(const struct pn_note *n, u32 whole, u8 b[PN_BYTES + 4], struc
     return w->at <= w->end;
 }
 
-int pn_write(const struct pn_note *n, char out[PN_MAX + 1])
+/* The packed bytes as the line: b has their sum's place */
+static int pn_text(const struct pn_note *n, u8 *b, u32 size, char *out)
 {
-    u8 b[PN_BYTES + 4];
-    struct pn_bits w;
     char name[LOOK_NAME];
-    u32 i, k, size, len = 0, at = 0, sum;
-    int ok;
+    u32 i, len = 0, at = 0, sum;
 
-    out[0] = 0;
-    if (n->slot > 3 || rc_check(&n->curve))
-        return 0;
-    ok = pn_pack(n, n->whole ? PN_ALL : PN_TABLES, b, &w);
-    if (!ok)
-        ok = pn_pack(n, PN_NO_CELLS, b, &w);
-    if (!ok)
-        ok = pn_pack(n, PN_TABLES, b, &w);
-    if (ok <= 0)
-        return 0;
-    size = (w.at + 7) / 8;
     for (i = 0; i < LOOK_NAME && n->name[i]; i++)
         name[len++] = n->name[i] >= 32 && n->name[i] < 127 ? n->name[i] : '?';
     while (len && name[len - 1] == ' ')
@@ -179,17 +207,36 @@ int pn_write(const struct pn_note *n, char out[PN_MAX + 1])
         out[at++] = name[i];
     out[at++] = ':';
     out[at++] = ' ';
-    for (i = 0; i < size; i += 4) {         /* m bytes are m + 1 characters: the last group's first ones */
-        u32 v = (u32)b[i] << 24 | (u32)b[i + 1] << 16 | (u32)b[i + 2] << 8 | b[i + 3], m = size - i < 4 ? size - i : 4;
-        char c[5];
-
-        for (k = 5; k--; v /= 85)
-            c[k] = pn_digit[v % 85];
-        for (k = 0; k <= m; k++)
-            out[at++] = c[k];
-    }
+    at += pn_z85(b, size, out + at);
     out[at] = 0;
     return (int)at;
+}
+
+int pn_write(const struct pn_note *n, char out[PN_MAX + 1])
+{
+    u8 b[PN_BYTES + 4];
+    struct pn_bits w;
+    int ok;
+
+    out[0] = 0;
+    if (n->slot > 3 || rc_check(&n->curve))
+        return 0;
+    ok = pn_pack(n, n->whole ? PN_ALL : PN_TABLES, b, PN_BYTES, &w);
+    if (!ok)
+        ok = pn_pack(n, PN_NO_CELLS, b, PN_BYTES, &w);
+    if (!ok)
+        ok = pn_pack(n, PN_TABLES, b, PN_BYTES, &w);
+    return ok > 0 ? pn_text(n, b, (w.at + 7) / 8, out) : 0;
+}
+
+int pn_line(const struct pn_note *n, char out[PN_LINE + 1])
+{
+    u8 b[PN_READ + 4];
+    struct pn_bits w;
+
+    out[0] = 0;
+    return n->slot <= 3 && !rc_check(&n->curve) && pn_pack(n, PN_ALL, b, PN_READ, &w) > 0 ?
+           pn_text(n, b, (w.at + 7) / 8, out) : 0;
 }
 
 int pn_ours(const u8 *t)
@@ -206,7 +253,7 @@ static int pn_parse(const char *t, u32 len, struct pn_note *n)
 {
     u8 b[PN_READ + 4];
     struct pn_bits r = {b, 16, 0};
-    u32 i, k, j, from, size = 0, m;
+    u32 i, from, size, m;
 
     for (i = 0; i < len && t[i]; i++)
         ;
@@ -223,23 +270,7 @@ static int pn_parse(const char *t, u32 len, struct pn_note *n)
         return 0;
     for (i = 0; i < m; i++)
         n->name[i] = t[sizeof(PN_TAG) + i];
-    for (i = 0; i < sizeof(b); i++)
-        b[i] = 0;
-    for (; from < len; from += 5) {
-        u32 v = 0, c = len - from < 5 ? len - from : 5;
-
-        if (c < 2 || size + c - 1 > PN_READ)
-            return 0;
-        for (k = 0; k < 5; k++) {
-            for (j = k < c ? 0 : 84; j < 85 && k < c && pn_digit[j] != t[from + k]; j++)
-                ;
-            if (j == 85 || v > (0xffffffffu - j) / 85)
-                return 0;
-            v = v * 85 + j;
-        }
-        for (k = 0; k + 1 < c; k++)
-            b[size++] = (u8)(v >> (24 - 8 * k));
-    }
+    size = pn_unz85(t + from, len - from, b, PN_READ);
     if (size < 3 || pn_sum(n->name, m, b, size) != ((u32)b[0] << 8 | b[1]))
         return 0;
     r.end = 8 * size;
@@ -319,7 +350,7 @@ void pn_recipe(const struct pn_note *n, struct recipe *r)
     r->look.highlights = n->cells[FILM_HIGHLIGHTS];
     r->look.midtones = n->cells[FILM_MIDTONES];
     r->look.shadows = n->cells[FILM_SHADOWS];
-    r->look.wb_on = n->ab || n->gm;
+    r->look.wb_on = n->ab || n->gm || n->zero;
     r->look.wb_ab = n->ab;
     r->look.wb_gm = n->gm;
     r->look.shading = n->shading;
@@ -356,4 +387,41 @@ void pn_recipe(const struct pn_note *n, struct recipe *r)
         r->x[RX_GRADE + i] = n->grade[i];
     film_id_put(r->x + RX_FILM, n->film);
     r->curve = n->curve;
+}
+
+void pn_of(const struct recipe *r, struct pn_note *n)
+{
+    u32 i;
+
+    pn_clear(n);
+    for (i = 0; i < LOOK_NAME; i++)
+        n->name[i] = r->look.name[i];
+    for (i = 0; i < 12; i++) {
+        n->hue[i] = r->v[EV_HUE + i];
+        n->light[i] = r->v[EV_LIGHT + i];
+    }
+    film_cells(&r->look, n->cells);
+    if (r->look.wb_on) {
+        n->ab = r->look.wb_ab;
+        n->gm = r->look.wb_gm;
+        n->zero = !n->ab && !n->gm;
+    }
+    for (i = 0; i < 6; i++) {
+        n->mix[i] = r->v[EV_MIX + i];
+        n->tints[i] = r->v[EV_TINTS + i];
+    }
+    n->balance = r->v[EV_BALANCE];
+    n->blacks = r->v[EV_BLACKS];
+    n->whites = r->v[EV_WHITES];
+    n->sharp = r->v[EV_SHARP];
+    pn_x_get(r->x, n);
+    for (i = 0; i < 3; i++)
+        n->base[i] = r->x[RX_BASE + i];
+    for (i = 0; i < RX_RGB_N; i++)
+        n->rgb[i] = r->x[RX_RGB + i];
+    for (i = 0; i < RX_GRADE_N; i++)
+        n->grade[i] = r->x[RX_GRADE + i];
+    n->film = film_id_get(r->x + RX_FILM);
+    n->curve = r->curve;
+    n->whole = PN_ALL;
 }

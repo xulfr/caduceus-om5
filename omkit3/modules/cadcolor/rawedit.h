@@ -1,15 +1,15 @@
 /* Recipes on a RAW in Play (part of cadcolor.c, as stripkeys.h; CADDRV's event "caddrv.raw_edit", ext/caddrv/raw.c).
  * On the Yes / No preview of the camera's RAW Data Edit > Current the front dial goes through one of Studio's lists, the
- * rear dial to the next list (Colour, Film, Mono): the rows and their order as Studio shows them, before the first one
+ * rear dial to the next list (Colour, Mono): your recipes in the order Studio shows them, before the first one
  * "the profile in use" (the camera's own heading). The look goes to CADDRV (raw_look) and into `preview`, as a strip
  * look over Live View does; no profile, no camera setting and no file changes */
-#define RAW_LISTS 3
+#define RAW_LISTS 2
 static struct lib_list raw_list;
 static int raw_tab, raw_row[RAW_LISTS], raw_n;  /* the list, the row in each: -1 the profile in use; the rows it has */
 static u32 raw_done;                        /* core task: the look whose tables are in force */
 
-static const u8 raw_tabs[RAW_LISTS] = {LT_COLOUR, LT_FILM, LT_MONO};
-static const char *const raw_words[RAW_LISTS] = {"Colour: ", "Film: ", "Mono: "};
+static const u8 raw_tabs[RAW_LISTS] = {LT_COLOUR, LT_MONO};
+static const char *const raw_words[RAW_LISTS] = {"Colour: ", "Mono: "};
 
 /* The recipes of list t into raw_list: raw_n of them, the first at raw_list.row[0] */
 static void raw_build(int t)
@@ -17,11 +17,11 @@ static void raw_build(int t)
     struct lib_kind c, m;
     int split = lib_split, n = 0;
 
-    lib_split = 1;                          /* Film apart, no Settings row */
+    lib_split = 1;                          /* no Settings row */
     lib_kinds(&c, &m);
     lib_build(&raw_list, raw_tabs[t], &c, &m, 0);
     if (raw_list.tab != raw_tabs[t])
-        raw_list.n = 0;                     /* no Film list on this card */
+        raw_list.n = 0;                     /* none of this kind */
     lib_split = split;
     for (int i = 0; i < raw_list.n; i++)
         if (raw_list.row[i] >= 0 && raw_list.row[i] < nlooks + MONO_PRESETS + (int)mono_lib.count)
@@ -191,7 +191,7 @@ static void on_raw(omk_ev *ev, void *data, void *ctx)
         late_take();                        /* the Monochrome recipes, as a visit's start */
         for (int i = 0; i < RAW_LISTS; i++)
             raw_row[i] = -1;
-        raw_tab = p != OMK_PROF_NONE && p != OMK_PROF_CC && OMK_PROF_IS_MONO(p) ? 2 : 0;
+        raw_tab = p != OMK_PROF_NONE && p != OMK_PROF_CC && OMK_PROF_IS_MONO(p) ? 1 : 0;
         raw_build(raw_tab);
         raw_on = 1;
     } else if (d->what == OMK_RAW_CLOSE) {

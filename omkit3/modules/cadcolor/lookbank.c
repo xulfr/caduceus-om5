@@ -28,20 +28,27 @@ static u32 lb_crc2(const u8 *a, u32 na, const u8 *b, u32 nb)
     return ~c;
 }
 
-/* RECIPES.TXT: a first line that is a remark or one of ours (after a text editor's byte order mark) */
-static int lb_text(const u8 *b, u32 len)
-{
-    u32 at = b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf ? 3 : 0;
-
-    return len >= at + sizeof(PN_TAG) && (b[at] == '#' || pn_ours(b + at));
-}
-
 int bank_kind(const u8 *b, u32 len)
 {
     if (!b || len < 4)
         return BANK_UNKNOWN;
-    return lb_magic(b, "OM5F") ? BANK_OM5 : lb_magic(b, "OM3P") ? BANK_OM3 : lb_magic(b, "EP7B") ? BANK_EP7 :
-           lb_text(b, len) ? BANK_NOTES : BANK_UNKNOWN;
+    return lb_magic(b, "OM3P") ? BANK_OM3 : lb_magic(b, "EP7B") ? BANK_EP7 : BANK_UNKNOWN;
+}
+
+/* The starters as lines of RECIPES.TXT: made by tools/mkstarters.cjs from LookLab's own */
+static const char *const starters[BANK_STARTERS] = {
+#include "starters.h"
+};
+
+void bank_starter(int i, struct recipe *r)
+{
+    static struct pn_note n;                /* static: the core task's stack */
+    u32 len = 0;
+
+    while (starters[i][len])
+        len++;
+    pn_read(starters[i], len, &n);
+    pn_recipe(&n, r);
 }
 
 /* n bytes read and dropped (the API has no seek). 1 - all there */
@@ -70,11 +77,10 @@ omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path)
     char dir[9];
     u32 n = 0, i;
 
+    (void)api;
     while (path[n] && path[n] != '\\')
         n++;
-    if (!path[n])
-        return api->file_open(m, path, "r");
-    if (!cards || n >= sizeof(dir))
+    if (!path[n] || !cards || n >= sizeof(dir))
         return 0;
     for (i = 0; i < n; i++)
         dir[i] = path[i];
@@ -437,33 +443,6 @@ static int ep7_parse(const u8 *b, u32 len, struct recipe *out, int *skipped)
     return n;
 }
 
-static int notes_parse(const u8 *b, u32 len, struct recipe *out, int *skipped)
-{
-    static struct pn_note note;             /* static: the core task's stack */
-    u32 at = b[0] == 0xef ? 3 : 0, end;
-    int n = 0;
-
-    for (; at < len; at = end + 1) {
-        for (end = at; end < len && b[end] != '\n' && b[end] != '\r'; end++)
-            ;
-        if (end == at || b[at] == '#')
-            continue;
-        if (n == LOOK_MAX || end - at > PN_LINE || !pn_read((const char *)b + at, end - at, &note) || !note.name[0]) {
-            ++*skipped;
-            continue;
-        }
-        pn_recipe(&note, out + n);
-        for (u32 i = 0; i < LOOK_NAME; i++)
-            if (out[n].look.name[i] == '@')         /* a display command on the camera */
-                out[n].look.name[i] = '?';
-        if (recipe_check(out + n))
-            ++*skipped;
-        else
-            n++;
-    }
-    return n;
-}
-
 int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, const u8 *iso, u32 iso_len,
                struct recipe *out, int *skipped)
 {
@@ -471,8 +450,7 @@ int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, const u
 
     *skipped = 0;
     n = kind == BANK_OM3 ? om3_parse(buf, len, curves, curves_len, iso, iso_len, out, skipped) :
-        kind == BANK_EP7 ? ep7_parse(buf, len, out, skipped) :
-        kind == BANK_NOTES ? notes_parse(buf, len, out, skipped) : -1;
+        kind == BANK_EP7 ? ep7_parse(buf, len, out, skipped) : -1;
     for (int i = 0; i < n; i++)
         if (recipe_check(out + i))
             return -1;

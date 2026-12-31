@@ -100,7 +100,7 @@ static int su_rgt(struct display_list *d,int x,int y,int cap,unsigned c,const ch
 /* A message's colour: the accent of warnings for one the person must act on, plain for work done */
 static unsigned su_said(const char *m)
 {
-    static const char *const good[]={"Copy ","Copied","Your copy","Renamed","Deleted","OK starts","No options","Favourite","Changes saved","Card version","Built-in","As it was","Reset","Saving","Home saved"};
+    static const char *const good[]={"Copy ","Copied","Your copy","Renamed","Deleted","OK starts","No options","Favourite","Changes saved","Recipes added","Left out","As it was","Reset","Saving","Home saved"};
     for(u32 i=0;i<sizeof(good)/sizeof(good[0]);i++){
         int j=0;
         while(good[i][j]&&good[i][j]==m[j])j++;
@@ -502,10 +502,10 @@ static const char *su_item_words(const struct studio_style *s,int it)
 static const char *su_title(const struct studio_style *s,int it){return it==LR_NEW||it==LR_NEW_MONO?"New recipe":lib_name(s,it);}
 static void su_tabs(struct display_list *d,const struct studio_style *s,int y)      /* the lists: the rear dial's */
 {
-    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Film"};
+    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Add"};
     int x=60;
     g_dial_sign(d,28,y+1,0,T_CREAM);
-    for(int i=0;i<lib_tab_count();i++){          /* by place: Film beside Colour */
+    for(int i=0;i<lib_tab_count();i++){          /* by place */
         const char *n=t[lib_tab_at(i)];
         int w=display_advance(15,n),on=lib_tab_at(i)==s->lib->tab;
         su_txt(d,x,y,15,w+4,on?T_CREAM:T_MUTED,n);if(on)su_box(d,x,y+7,w,2,0,T_CREAM,255);
@@ -534,6 +534,7 @@ static void su_count(struct display_list *d,const struct studio_style *s,int y,c
 }
 static const struct su_key su_start[1]={{OMK_KEY_OK,"OK","Start",-1}},su_mode_keys[2]={{OMK_KEY_DOWN,0,"Its settings",2},{OMK_KEY_OK,"OK","Shoot",-1}},
     su_list_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Shoot",-1}},
+    su_add_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Add, shoot",-1}},
     su_card_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Close",-1},{OMK_KEY_OK,"OK","Shoot",-1}};
 static void su_list_fold(struct display_list *d,const char *name,unsigned c)
 {
@@ -563,7 +564,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
         hit_add(bx-4,by,bw+8,108,HIT_SECTOR,r,-1,-1,0,0,0);
     }
     if(s->strip.rail)return;                /* behind the rail (su_home) */
-    if(new)su_foot(d,su_start,1);else su_foot(d,su_list_keys,4);
+    if(new)su_foot(d,su_start,1);else su_foot(d,l->tab==LT_ADD?su_add_keys:su_list_keys,4);
 }
 /* What each thing that can be done with a recipe does, or why it cannot be done now */
 static const char *su_explain(const struct studio_style *s,int g,const char *name)
@@ -576,10 +577,9 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
-        if(g==SI_FAV&&u->kind==SK_COLOUR&&s->film_look)return "Edit it first: your version can be a favourite.";
         if(none)return "Not saved yet: change something first.";
-        if((g==SI_RENAME||g==SI_DELETE)&&!s->is_copy)return g==SI_RENAME?"Only a recipe of your own can be renamed.":"Only a recipe of your own can be deleted.";
-        return "The library on this card is read only.";
+        if((g==SI_RENAME||g==SI_DELETE||g==SI_FAV)&&s->page==ST_LIBRARY&&s->lib&&s->lib->tab==LT_ADD)return "Not one of your recipes yet: OK adds it.";
+        return "RECIPES.TXT on this card is read only.";
     }
     switch(g){
     case SI_NEW:b[0]=0;ln_put(b,64,&n,"A copy to edit. ");ln_put(b,64,&n,name);ln_put(b,64,&n," is not changed.");return b;
@@ -588,7 +588,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     case SI_RECIPE:return "Its colours, curve and settings on one screen.";
     case SI_FAV:return s->starred?"Back to its place in the list.":"Favourites come first in the list.";
     case SI_RENAME:return "Give it another name.";
-    case SI_DELETE:return u->restore?"Back to the version before your changes. Asks first.":"Takes it out of the library. Asks first.";
+    case SI_DELETE:return "Takes it out of your recipes. Asks first.";
     default:return "The profiles recipes go to, and Studio's colours.";
     }
 }
@@ -597,7 +597,7 @@ const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE,SI_PHOTO}
 static void su_options(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename",u->restore?"Restore":"Delete","See it on a photo"};
+    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename","Delete","See it on a photo"};
     const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose","Open"},*name=lib_name(s,s->lib_item);
     int o=strip_at(u->opt,SO_COUNT),can=u->can>>so_item[o]&1;
     su_scrim(d,278);
@@ -1354,7 +1354,7 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
 {
     const struct strip_ui *u=&s->strip;
     const char *n[SI_COUNT]={"New from this","Copy a tool in","Undo changes","Recipe card",s->starred?"Unfavourite":"Favourite","Rename",
-                             u->restore?"Restore":"Delete","Settings","Photo",su_crops[su_crop_at(u)].chip},*name;
+                             "Delete","Settings","Photo",su_crops[su_crop_at(u)].chip},*name;
     int g=strip_at(u->grid,SI_COUNT),can=u->can>>g&1;
     su_scrim(d,258);
     if(su.hot){                             /* what it is about, and what the item picked does to it */
@@ -1677,7 +1677,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
 {
     static struct recipe v;
     static const char *const cp[3]={"Colour Profile 1","Colour Profile 2","Colour Profile 3"},*const mp[3]={"Mono Profile 1","Mono Profile 2","Mono Profile 3"},
-                      *const yes[2]={"Keep it","Delete"},*const back[2]={"Keep it","Restore"};
+                      *const yes[2]={"Keep it","Delete"},*const bring[2]={"Add them","Leave out"};
     static char q[40];
     const struct strip_ui *u=&s->strip;
     int mono=u->kind==SK_MONO,lib=s->page==ST_LIBRARY,t=mono&&s->mono_ui?s->mono_ui->tool:s->ws_tool,n=0;
@@ -1691,10 +1691,15 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
     if(s->photo_note){su_box(d,48,12,display_advance(12,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,28,12,300,T_CREAM,s->photo_note);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_under(d,s,lib);return;}
+    if(u->sub==SB_BRING){
+        q[0]=0;ln_put(q,40,&n,"Add ");ln_num(q,40,&n,u->bring,0);ln_put(q,40,&n,u->bring>1?" newer recipes?":" newer recipe?");
+        su_ask(d,s,q,"Saved in the camera after you copied RECIPES.TXT.",bring,2,u->choice,"Choose");
+        su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Later",-1},1);return;
+    }
     if(u->sub==SB_DELETE){
         const char *name=mono?(s->mono_names?s->mono_names[strip_at(s->lib_item-s->colour_count,MONO_MAX)]:""):s->colour_names[strip_at(s->lib_item,s->colour_count)];
-        q[0]=0;ln_put(q,40,&n,u->restore?"Restore ":"Delete ");ln_put(q,40,&n,name);ln_put(q,40,&n,"?");
-        su_ask(d,s,q,u->restore?"The version before your changes comes back.":"A profile using it keeps its settings.",u->restore?back:yes,2,u->choice,"Choose");
+        q[0]=0;ln_put(q,40,&n,"Delete ");ln_put(q,40,&n,name);ln_put(q,40,&n,"?");
+        su_ask(d,s,q,"A profile using it keeps its settings.",yes,2,u->choice,"Choose");
         su_under(d,s,lib);return;
     }
     if(u->sub==SB_NAME){su_name(d,s);su_under(d,s,lib);return;}
