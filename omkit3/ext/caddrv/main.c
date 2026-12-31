@@ -28,7 +28,6 @@ static const caddrv_ui table = {
     cad_pm_listed,
     cad_raw_look, cad_raw_ready, cad_raw_note,
     cad_rawph_open, cad_rawph_look, cad_rawph_state, cad_rawph_close,
-    cad_crop_set, cad_crop_state,
     cad_iso_get, cad_iso_set,
 };
 
@@ -192,7 +191,5 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
        effects out, nothing else */
     if (cad_fx_install())                   /* grain, glow and halation on the profiles' stills (core.stills_fx) */
         LOG(OMK_LOG_WARN, "core has no still effects service (core.stills_fx): profiles' effects kept, not made");
-    if (cad_crop_install())                 /* the photo shapes of ours (core.crop) */
-        LOG(OMK_LOG_WARN, "core has no photo crops (core.crop): none to choose");
     return 0;
 }

@@ -11,10 +11,9 @@
  * [CADDRV] fx_test = key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form[,clarity,art[,border]]] (a test key, OM-Emu's
  * stillsfx card): that subject whatever the mode in force - the emulator takes no still, so its runs check the way to
  * core's driver, not a picture. shading -5..5 as 0..10 (5 none), clarity and
- * border -5..5 as 0..10. The photo shapes (core.crop) are passed on at the end of this file */
+ * border -5..5 as 0..10. */
 #include "cad.h"
 #include "omk_stillfx.h"
-#include "omk_crop.h"
 #include "omk_stillready.h"
 #include "omk_om5m2.h"
 
@@ -343,34 +342,4 @@ int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)
     if (!sfx || !fx_key(prof) || fx_unmade(fx))
         return -3;                          /* kept; what core's still effects make is made, the ND not */
     return 0;
-}
-
-/* The photo shapes (core.crop, DECISIONS.md D220): CADDRV is the owner, the module's choice is passed on */
-static const omk_crop *crop;
-
-int cad_crop_install(void)
-{
-    const void *t = 0;
-    u32 size = 0;
-    int rc;
-
-    if (api->svc_find(self, OMK_CROP_SVC, OMK_CROP_VERSION, &t, &size) || size < sizeof(omk_crop))
-        return -1;
-    rc = ((const omk_crop *)t)->take(self);
-    if (rc) {
-        LOG(OMK_LOG_WARN, "crop: core's photo crops not taken (%d)", rc);
-        return -1;
-    }
-    crop = t;
-    return 0;
-}
-
-int cad_crop_set(omk_mod *m, u32 c)
-{
-    return !m || c >= OMK_CROPS ? -1 : crop ? crop->set(self, c) : -3;
-}
-
-u32 cad_crop_state(void)
-{
-    return crop ? crop->state() : CADDRV_NO_CROP;
 }

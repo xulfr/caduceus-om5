@@ -32,9 +32,6 @@ static void card_recipes(void){             /* the file with those recipes, read
     power_on();CHECK(library.count==4 && mono_lib.count==MONO_PRESETS && archive_writable);
 }
 #define EQ(a,b) do{int a_=(int)(a),b_=(int)(b);if(a_!=b_){fprintf(stderr,"%s:%d: %s is %d, not %d\n",__FILE__,__LINE__,#a,a_,b_);failed++;}}while(0)
-static u32 crop_fake;static int crop_in,crop_none;
-static int crop_set_fake(omk_mod *m,u32 c){(void)m;crop_fake=c;return 0;}
-static u32 crop_state_fake(void){return crop_none?CADDRV_NO_CROP:crop_fake|(crop_fake&&crop_in?OMK_CROP_IN_FORCE:0);}
 static int K(u32 key){int r=press_raw(key,0);if(key==OMK_KEY_OK||key==OMK_KEY_MENU)press_raw(key==OMK_KEY_OK?OMK_KEY_OK_UP:OMK_KEY_MENU_UP,0);return r;}
 static void rear(int n){press_raw(OMK_KEY_DIAL_REAR,n);}
 static void front(int n){press_raw(OMK_KEY_DIAL_FRONT,n);}
@@ -345,15 +342,6 @@ static void more_flow(void){
     rear(-3);CHECK(style.home[0]==0);rear(1);CHECK(style.home[0]==1);snapshot("settings");rear(-1);
     down(2);rear(-9);rear(1);CHECK(studio_palette_now()==1);snapshot("settings_pal");rear(-1);rear(pal);
     down(1);CHECK(SK.rail && SK.sub==SB_NONE);K(OMK_KEY_UP);
-    /* the photo's shape (D220): the core's, set at the turn, whatever the recipe */
-    more_at(SI_CROP);snapshot("more_crop");K(OMK_KEY_OK);CHECK(SK.sub==SB_CROP);snapshot("crop_off");
-    crop_in=1;front(1);CHECK(crop_fake==OMK_CROP_XPAN && SK.crop==(OMK_CROP_XPAN|OMK_CROP_IN_FORCE));snapshot("crop");
-    rear(1);CHECK(crop_fake==OMK_CROP_21_9);side(1);CHECK(crop_fake==OMK_CROP_5_4);front(4);CHECK(crop_fake==OMK_CROP_5_4);
-    crop_in=0;side(-1);CHECK(crop_fake==OMK_CROP_21_9);snapshot("crop_waits");
-    K(OMK_KEY_DELETE);CHECK(!crop_fake);front(1);K(OMK_KEY_OK);CHECK(!SK.sub && SK.more);snapshot("more_crop_on");
-    K(OMK_KEY_OK);down(1);CHECK(SK.rail && !SK.sub);K(OMK_KEY_UP);CHECK(crop_fake==OMK_CROP_XPAN && !wsd.dirty);
-    more_at(SI_CROP);K(OMK_KEY_OK);crop_none=1;K(OMK_KEY_INFO);front(1);CHECK(crop_fake==OMK_CROP_XPAN);K(OMK_KEY_MENU);
-    more_at(SI_CROP);CHECK(!(SK.can>>SI_CROP&1));snapshot("more_crop_none");K(OMK_KEY_OK);CHECK(!SK.sub);crop_none=0;crop_fake=0;
     more_at(SI_NEW);snapshot("more_new");K(OMK_KEY_OK);rest();
     CHECK(MADE==2 && !sk_lib() && !SK.more && !SK.rail && wsd.src==OWN+1 && named(OWN+1,"AB 2"));
     to_lists();CHECK(view.cursor==OWN+1);
@@ -807,7 +795,7 @@ int STRIP_MAIN(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,.crop_set=crop_set_fake,.crop_state=crop_state_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;
     ui_ini="strip";

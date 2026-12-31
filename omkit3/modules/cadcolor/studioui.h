@@ -8,7 +8,6 @@
 #include "recipemix.h"
 #include "workspace.h"
 #include "caddrv.h"
-#include "omk_crop.h"
 /* ST_SLOTS: Profile slots (spec 5.5): what each profile holds, and which is home for its kind */
 /* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
 enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
@@ -42,9 +41,8 @@ struct se_view {
 enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
-                 SB_CROP,                   /* More's (D224): the photo's shape, for every recipe */
                  SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
-enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_CROP, SI_COUNT, SI_ADD = SI_COUNT /* the options' alone */ };
+enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT /* the options' alone */ };
 #define SI_LINE 5                           /* More's items a line */
 enum { SO_COUNT = 6 };                      /* the options, by strip_item: so_item (stripui.h) */
 extern const signed char so_item[SO_COUNT];
@@ -66,7 +64,6 @@ struct strip_ui {
     int last[2];                            /* the tool last entered: what Copy from offers first */
     int copy_row, copy_tool[2], copy_src[2];
     int set_row;
-    unsigned crop;                          /* caddrv.h's crop_state: CADDRV_NO_CROP none to choose */
 };
 /* The number the front dial changes, from where the strip is: a WP_* (colour) or an MC_* (mono), SP_SHARE (Base's
  * share), or -1 none here. v, l: the recipe as it is */

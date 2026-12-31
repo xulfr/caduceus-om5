@@ -1,0 +1,1846 @@
+From 96ac983c1796af5b599a0dbc6eca29a310165ee8 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 31 Dec 2026 18:08:49 +0000
+Subject: [PATCH] feat(core): the crops in the camera's own Image Aspect
+
+5:4, 21:9 and XPan are values of setting 269 for the camera's screens: the Super Control Panel's cell and bar, the menu's
+line and page with their pixel sizes, the shooting screen's sign (cropmenu.c). As with Live ND32 the setting keeps a stock
+value, the crop's base; the UI settings object's hooks give the screens the crop's own number. A choice is always a write
+of the setting, which the firmware announces even when the value stays: Live View then chooses its frame lines again. Before,
+XPan, 21:9 and off all left 16:9 and kept the first one's lines.
+
+The service core.crop is gone: core owns the choice, and keeps it over power-off as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMsQuoSXsPb1NUWKBdi
+---
+ Makefile                              |  10 +-
+ docs/platform/om5m2/crop.md           |  35 ++-
+ docs/sdk.md                           |   5 -
+ src/core/crop.c                       | 110 ++-----
+ src/core/include/omk_core.h           |   6 +-
+ src/core/include/omk_drv.h            |  23 +-
+ src/core/module.c                     |   2 -
+ src/platform/om5m2/fw1100/cropdrv.c   |  65 +++--
+ src/platform/om5m2/fw1100/cropgeom.h  |  10 +-
+ src/platform/om5m2/fw1100/cropmenu.c  | 394 ++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/cropmenu.h  |  22 ++
+ src/platform/om5m2/fw1100/cropsigns.h | 246 ++++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld       |   7 +
+ src/platform/om5m2/fw1100/pictprof.c  |  49 +++-
+ src/platform/om5m2/fw1100/sites.c     |  14 +-
+ src/platform/om5m2/fw1100/thunks.s    |  77 +++++
+ src/sdk/include/omk_crop.h            |  35 ---
+ tests/host/host_drv.c                 |  10 -
+ tests/host/run.sh                     |   4 +-
+ tests/host/test_crop.c                |  84 +++---
+ tests/host/test_cropgeom.c            |   8 +-
+ tools/mkcropsigns.py                  | 121 ++++++++
+ 22 files changed, 1101 insertions(+), 236 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/cropmenu.c
+ create mode 100644 src/platform/om5m2/fw1100/cropmenu.h
+ create mode 100644 src/platform/om5m2/fw1100/cropsigns.h
+ delete mode 100644 src/sdk/include/omk_crop.h
+ create mode 100644 tools/mkcropsigns.py
+
+diff --git a/Makefile b/Makefile
+index deb00fc..6aab2b1 100644
+--- a/Makefile
++++ b/Makefile
+@@ -38,7 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o uiown.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+-OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o $(OUT)/borderdrv.o
++OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o $(OUT)/cropmenu.o $(OUT)/borderdrv.o
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -123,6 +123,10 @@ $(OUT)/cropdrv.o: src/platform/$(PLATFORM)/cropdrv.c src/platform/$(PLATFORM)/cr
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
++$(OUT)/cropmenu.o: src/platform/$(PLATFORM)/cropmenu.c src/platform/$(PLATFORM)/cropgeom.h src/platform/$(PLATFORM)/cropmenu.h src/platform/$(PLATFORM)/cropsigns.h src/core/include/*.h src/sdk/include/*.h
++	@mkdir -p $(OUT)
++	$(TC)gcc $(CFLAGS) -c $< -o $@
++
+ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+@@ -341,7 +345,7 @@ $(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h src/platform/$(PLAT
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
+ 
+-# core.crop (core/crop.c) against a counted driver and store
++# the crops (core/crop.c) against a counted driver and store
+ $(TEST)/test_crop: src/core/crop.c tests/host/test_crop.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) src/core/crop.c tests/host/test_crop.c -o $@
+@@ -351,7 +355,7 @@ $(TEST)/test_border: src/platform/$(PLATFORM)/borderdrv.c src/platform/$(PLATFOR
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -O1 -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast $(HOST_INC) -Isrc/platform/$(PLATFORM) tests/host/test_border.c -o $@
+ 
+-$(TEST)/test_cropgeom: src/platform/$(PLATFORM)/cropgeom.h tests/host/test_cropgeom.c src/sdk/include/omk_crop.h src/sdk/include/omk_types.h
++$(TEST)/test_cropgeom: src/platform/$(PLATFORM)/cropgeom.h src/platform/$(PLATFORM)/cropmenu.h tests/host/test_cropgeom.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_cropgeom.c -o $@
+ 
+diff --git a/docs/platform/om5m2/crop.md b/docs/platform/om5m2/crop.md
+index 2c20265..6868ee9 100644
+--- a/docs/platform/om5m2/crop.md
++++ b/docs/platform/om5m2/crop.md
+@@ -1,8 +1,9 @@
+-# Crop modes (core.crop)
++# Crop modes
+ 
+-XPan (65:24), 21:9 and 5:4 photos on the OM-5 Mark II 1.1. Service: `omk_crop.h`; core: `src/core/crop.c`; driver:
+-`cropdrv.c`, its arithmetic `cropgeom.h` (host test `test_cropgeom`). Found by static analysis of E148 1.100 and checked
+-against its tables; not yet tried on the camera.
++XPan (65:24), 21:9 and 5:4 photos on the OM-5 Mark II 1.1, chosen in the camera's own Image Aspect. Core:
++`src/core/crop.c`; driver: `cropdrv.c` (the photo, the frame lines, the focus) and `cropmenu.c` (the menus), their
++arithmetic `cropgeom.h`, `cropmenu.h` (host test `test_cropgeom`). Found by static analysis of E148 1.100 and checked
++against its tables. Tried on a camera: the photos' shapes. The menus: in the emulator only.
+ 
+ ## How a photo gets its shape
+ 
+@@ -17,11 +18,32 @@ menus offer 1..4 and 9 (setting 269). Every size table has a row for all nine an
+ 
+ - The rows 6 and 7 of all size tables, two ratio bytes in four of them, and two entries of the RAW's AspectFrame switch
+   are rewritten once, before the first use. First every row of every table must have its stock shape; else nothing is
+-  written and the service is refused.
++  written and there are no crops.
+ - The number is written into S when S is complete, and only over the crop's own base. The setting itself always holds a
+   stock value, so a camera without the card shows and takes 16:9 or 4:3.
+ - The crop rests while setting 269 is not its base, and in movie mode.
+ 
++## Image Aspect
++
++The setting keeps the base; the screens get the number of the crop's own shape through the UI settings object's hooks, as
++Live ND32 and ND64 do. Shown after 3:4: 5:4, 21:9, XPan.
++
++| What | Where | Changed |
++| --- | --- | --- |
++| The values and their order | range record `0x6050ffc8` {u16 id, flags, u32 values, u32, u16 bytes, u16 size} | 8 values for 5 |
++| The bar's pictures | `0x611b3930` list, `0x611b3934` count; rows {value, 3, picture, method} | list and count |
++| The panel's cell | `0x610f4988` {count << 8 and 2, list}; value to state `0x611ba32c`, count 5 in the code | list, count; jump at `0x60e51ccb` |
++| The menu's line | {269, 6, list} at `0x6118a2ac`, `0x611e9524`, `0x611f97b4`; rows {value, 4, string, method} | list and count |
++| The menu's page | {0, 6, title, list, help} at `0x611db4a8`; sizes as texts at `0x611db4b8`, 266 bytes a shape | list, count; jump at `0x60e72635` |
++| The size above the bar | table `0x61263a9a`, 22 bytes a photo size, searched by `0x60f19b17` | jump at `0x60f19b62` |
++| May a value be chosen | UI object's method +36, `0x608eee71` | asked for the base |
++| Who reads | the bar and the page return to `0x60e3168b`, the line to `0x60e796a2`; all others share `0x60d5a294`'s cached value | the first two get the crop, the rest the base |
++| The sign while shooting | pictures 10938 (16:9), 10939 (4:3) | ours while the crop is in force |
++
++Names stand in place of the strings 8, 10 and 12 (empty, nothing shows them), pictures at the numbers 5712 to 5717 (the
++stub, nothing in the firmware names them). The frame line's style is chosen when 269 is announced; the firmware announces a
++write of the value it already has, so XPan to 21:9 to 16:9 each draw their lines.
++
+ ## Live view and focus
+ 
+ - Sixteen of the size tables (0x61e45ea0.., 0x61e5ca14..) and the style table (0x61e51ffc) are initialised data: the image holds
+@@ -36,5 +58,6 @@ menus offer 1..4 and 9 (setting 269). Every size table has a row for all nine an
+ 
+ ## Limits
+ 
+-RAW alone, High Res Shot's own frames and movies keep the camera's shape. The live histogram and the phone's view follow
++RAW alone, High Res Shot's own frames and movies keep the camera's shape. A custom mode C1..C4 saved with a crop holds the
++base: the crop is one choice for the camera, in force wherever its base is set. The live histogram and the phone's view follow
+ the base. A photo's own notes name the shape by its number, so a program may call XPan 7:6.
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 5f2902e..09a365d 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -493,11 +493,6 @@ until that deadline: check it on a computer first.
+ | `large(m, size)`, `good(m, block)` | init or core task | one large block of data kept for good, in lent memory first; `good` 0: it must not be used any more |
+ | `run(m, p, par, wait_ms, r)` | a task of CPU 0 that may wait | one request and its outcome, the times and the result's words |
+ 
+-### 4.14h. Crop modes (`core.crop`)
+-
+-`core` offers the service `core.crop` (`omk_crop.h`, version 1): photos in XPan, 21:9 and 5:4, with frame
+-lines and focus areas, kept over power-off. One owner. `docs/platform/om5m2/crop.md`.
+-
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/crop.c b/src/core/crop.c
+index 72c44f7..c7c97a4 100644
+--- a/src/core/crop.c
++++ b/src/core/crop.c
+@@ -1,120 +1,72 @@
+-/* The service "core.crop" (omk_crop.h): the owner's crop, kept over power-off in the store CORE and in force from core's
+- * start, before the modules load, as the last run's profile is */
++/* The photo shapes the camera does not have - XPan (65:24), 21:9 and 5:4 -, chosen in its own Image Aspect (platform
++ * cropdrv.c, cropmenu.c). The camera's setting keeps a shape of its own, the crop's base (16:9, 4:3 for 5:4); the crop is
++ * kept here, in the store CORE, and in force from core's start, before the modules load, as the last run's profile is */
+ #include "omk_core.h"
+-#include "omk_crop.h"
+ #include "omk_drv.h"
+ #include "omk_log.h"
+-#include "omk_mod.h"
+-#include "omk_svc.h"
+ #include "omk_store.h"
+ 
+ #define CROP_KEY 9                          /* store CORE: the crop chosen (main.c 1, 4, 5; stillready.c 6; prof.c 7;
+                                                module.c 8; grain.c 10) */
+ 
+ static omk_store *store;
+-static omk_mod *owner;
+-static volatile u32 want;                   /* the crop chosen; written on CPU 0 by the owner's keys */
+ static u32 kept, told_now = ~0u;            /* as in the store; the one in force as last logged */
+-static int rc_install = -1;
+-
+-static int install(void)
+-{
+-    if (rc_install < 0) {
+-        rc_install = drv_crop_install();
+-        if (rc_install)
+-            log_printf(OMK_LOG_ERROR, "crop: not on this camera (%d)", rc_install);
+-    }
+-    return rc_install;
+-}
++static int ready;                           /* 1 - the platform's part is in */
+ 
+ /* main.c, the store open and not in safe mode: the last run's crop in force for the first photo */
+ void crop_boot(omk_store *s)
+ {
++    int rc = drv_crop_install();
++
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "crop: not on this camera (%d)", rc);
++        return;
++    }
++    ready = 1;
+     store = s;
+-    if (!s || store_get(s, CROP_KEY, &kept, sizeof(kept)) != (int)sizeof(kept) || kept >= OMK_CROPS)
++    if (!s || store_get(s, CROP_KEY, &kept, sizeof(kept)) != (int)sizeof(kept))
+         kept = 0;
+-    if (!kept || install() || drv_crop_set(kept, 0))
++    if (!kept)
+         return;
+-    want = kept;
+-    log_printf(OMK_LOG_INFO, "crop: %u from the last run", kept);
++    if (drv_crop_set(kept))
++        kept = 0;                           /* no such crop */
++    else
++        log_printf(OMK_LOG_INFO, "crop: %u from the last run", kept);
+ }
+ 
+-/* main.c, the modules loaded (or none, safe mode): a crop nobody can take off again goes */
++/* main.c, the modules loaded: the crops into the camera's menus. Without them none can be taken off again */
+ void crop_loaded(void)
+ {
+-    if (owner || !want)
+-        return;
+-    log_printf(OMK_LOG_WARN, "crop: no module sets it in this run: off");
+-    want = 0;
+-    drv_crop_set(0, 0);
+-}
+-
+-static int cr_take(omk_mod *m)
+-{
+-    if (!m || m->state != MOD_LOADING)
+-        return -1;
+-    if (owner && owner != m)
+-        return -3;
+-    if (install())
+-        return -2;
+-    owner = m;
+-    return 0;
+-}
+-
+-static int cr_set(omk_mod *m, u32 crop)
+-{
+-    if (!m || m != owner || drv_cpu())
+-        return -3;
+-    if (crop >= OMK_CROPS || drv_crop_set(crop, 1))
+-        return -1;
+-    want = crop;
+-    return 0;
+-}
+-
+-static u32 cr_state(void)
+-{
+-    return want | (want && drv_crop_now() ? OMK_CROP_IN_FORCE : 0);
+-}
+-
+-static const omk_crop crop_svc = {OMK_CROP_VERSION, sizeof(omk_crop), cr_take, cr_set, cr_state};
+-
+-/* module.c, with the platform's offers: before any extension loads */
+-void crop_offer(void)
+-{
+-    if (svc_offer_core(OMK_CROP_SVC, OMK_CROP_VERSION, &crop_svc, sizeof(crop_svc)))
+-        log_printf(OMK_LOG_WARN, "crop: the service not offered");
+-}
++    int rc;
+ 
+-/* A module's failure: the crop goes with its owner */
+-void crop_drop_module(omk_mod *m)
+-{
+-    if (!m || owner != m)
++    if (!ready)
+         return;
+-    owner = 0;
+-    want = 0;
+-    drv_crop_set(0, 0);
++    rc = drv_crop_menu();
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "crop: not in the camera's Image Aspect (%d): off", rc);
++        drv_crop_set(0);
++    }
+ }
+ 
+ void crop_service(void)
+ {
+     u32 now, stills, rows, put;
+ 
+-    if (rc_install)
++    if (!ready)
+         return;
+     if (drv_crop_service())
+-        log_printf(OMK_LOG_DEBUG, "crop: the frame lines' hook put back");
+-    now = want;
++        log_printf(OMK_LOG_DEBUG, "crop: the menus' part put back");
++    now = drv_crop_chosen();
+     if (store && now != kept) {
+         kept = now;
+         if (store_set(store, CROP_KEY, &kept, sizeof(kept), OMK_STORE_PERSIST))
+             log_printf(OMK_LOG_WARN, "crop: not remembered (store CORE full)");
+     }
+-    now = cr_state();
++    now = now << 8 | (drv_crop_now() != 0);
+     if (now != told_now) {
+         told_now = now;
+         drv_crop_stats(&stills, &rows, &put);
+-        log_printf(OMK_LOG_INFO, "crop: %u%s, focus rows %u, %u photos so far", now & OMK_CROP_MASK,
+-                   !now ? " (none)" : now & OMK_CROP_IN_FORCE ? "" : ", resting (another shape or the movie mode)", rows,
+-                   stills);
++        log_printf(OMK_LOG_INFO, "crop: %u%s, focus rows %u, %u photos so far", now >> 8,
++                   !now ? " (none)" : now & 1 ? "" : ", resting (another shape or the movie mode)", rows, stills);
+     }
+ }
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 869f612..37b3bf6 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -90,10 +90,8 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
+ void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
+-void crop_boot(struct omk_store *s);        /* crop.c (core.crop): the last run's crop in force, at core's start */
+-void crop_loaded(void);                     /* ... main.c, after the loading: a crop without its owner goes */
+-void crop_offer(void);                      /* ... offered (module.c) */
+-void crop_drop_module(struct omk_mod *m);   /* ... m's failure */
++void crop_boot(struct omk_store *s);        /* crop.c: the last run's crop in force, at core's start */
++void crop_loaded(void);                     /* ... main.c, after the loading: the crops into the camera's Image Aspect */
+ void crop_service(void);                    /* ... core loop: the driver's upkeep, the crop kept in the store */
+ void cardread_offer(void);                  /* core.card_read offered (module.c), cardread.c */
+ void cardread_note(void);                   /* ... replaced.c: the watched files as this run has them, one a call */
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8d5269a..1895e84 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -266,14 +266,25 @@ int drv_look_grain(u32 entry, s32 tile, u32 level);
+ int drv_look_lens_types(const char *const *names, u32 count);
+ int drv_look_lens(u32 entry, u32 type, u32 variant);
+ int drv_look_lens_labels(void);
+-/* The crop modes (core.crop, crop.c; platform cropdrv.c). drv_crop_install: the size tables and the frame lines, once: 0,
+- * else the step the platform stopped at, nothing changed. drv_crop_set: the crop (OMK_CROP_*) from now, CPU 0; edit 1 (the
+- * UI's side only) - the camera's shape setting and focus target brought along. drv_crop_now: the crop photos are taken in
+- * now, 0 while it rests. drv_crop_service: core loop, 1 - what the firmware unpacked again was put back.
+- * drv_crop_still: the driver's own, the photo's shooting parameters s. drv_take_install: the hook it comes from */
++/* The crop modes (crop.c; platform cropdrv.c, cropmenu.c). drv_crop_install: the size tables and the frame lines, once: 0,
++ * else the step the platform stopped at, nothing changed. drv_crop_menu: the crops as values of the camera's own Image
++ * Aspect, once: 0 or the step. drv_crop_set: the crop of the last run (0 none) from now, CPU 0. drv_crop_chosen: the one
++ * chosen, by the camera's menus from then on; drv_crop_now: the crop photos are taken in now, 0 while it rests.
++ * drv_crop_service: core loop, 1 - what the firmware unpacked again was put back. drv_crop_still: the driver's own, the
++ * photo's shooting parameters s. drv_take_install: the hook it comes from.
++ * The UI settings object's hooks (pictprof.c) give the driver setting 269 alone: drv_crop_ui_read - what the UI's reader
++ * `ret` gets for the stored value; drv_crop_ui_write - what is stored for the UI's; drv_crop_ui_step - 1 a dial's step or
++ * a toggle (kind) done as a write; drv_crop_ui_after - after any write */
++#define DRV_ASPECT_ID 269
+ int drv_crop_install(void);
+-int drv_crop_set(u32 crop, int edit);
++int drv_crop_menu(void);
++int drv_crop_set(u32 crop);
++u32 drv_crop_chosen(void);
+ u32 drv_crop_now(void);
++u32 drv_crop_ui_read(u32 stored, u32 ret);
++u32 drv_crop_ui_write(u32 value);
++u32 drv_crop_ui_step(u32 kind);
++void drv_crop_ui_after(void);
+ int drv_crop_service(void);
+ void drv_crop_stats(u32 *stills, u32 *rows, u32 *put);
+ void drv_crop_still(u8 *s);
+diff --git a/src/core/module.c b/src/core/module.c
+index 3129675..4022bf1 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -768,7 +768,6 @@ static void load_one(const char *key, int ext)
+         drv_draw_drop(m);
+         drv_still_drop(m);
+         grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
+-        crop_drop_module(m);
+         stillready_drop_module(m);          /* its stills wait no more */
+         isp_drop_module(m);
+         if (m->store)
+@@ -871,7 +870,6 @@ static int extensions_load(void)
+         grain_offer();                      /* core.stills_fx */
+         stillready_offer();                 /* core.stills_ready */
+         folder_offer();                     /* core.folder_read */
+-        crop_offer();                       /* core.crop */
+         cardread_offer();                   /* core.card_read */
+         engine_offer();                     /* core.engine */
+         photo_offer();                      /* core.photo */
+diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
+index 324a0e6..c3ab4f1 100644
+--- a/src/platform/om5m2/fw1100/cropdrv.c
++++ b/src/platform/om5m2/fw1100/cropdrv.c
+@@ -1,4 +1,4 @@
+-/* The crop modes (core.crop, core/crop.c) for OM-5 Mark II 1.1: XPan, 21:9 and 5:4 photos, by the camera's own way of
++/* The crop modes (core/crop.c) for OM-5 Mark II 1.1: XPan, 21:9 and 5:4 photos, by the camera's own way of
+  * making a photo's shape. E148 1.100, static analysis; docs/platform/om5m2/crop.md.
+  *
+  * A photo's shape is one byte of its shooting parameters (S+28820), 1..9. The menus offer 1..4 and 9 (setting 269); 5:4,
+@@ -18,14 +18,15 @@
+  * Some of the tables are initialised data (0x60257800 on): the firmware copies them to RAM (+ 0x1bdb2c0) when it starts
+  * and reads the copy alone. Their addresses here are the copies', in RAM that this CPU may have written beside them:
+  * lines_out goes round every write. Main data (up to 0x60cbe800) stays as written. The GUI's part (the grid, the jump) is unpacked again after a sleep or a
+- * change of language: drv_crop_service puts it back. The shape setting itself always holds a stock value */
++ * change of language: drv_crop_service puts it back. The shape setting itself always holds a stock value; the crop is chosen
++ * in the camera's own Image Aspect (cropmenu.c) */
+ #include "omk_drv.h"
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "cropgeom.h"
+ 
+ #define UNCACHED DRV_UNCACHED
+-#define ID_ASPECT 269
++#define ID_ASPECT DRV_ASPECT_ID
+ #define ID_MOVIE 0x2c                       /* 1 - the movie mode */
+ #define ID_AF_TARGET 1338
+ #define S_ASPECT 28820                      /* the photo's shape in S */
+@@ -40,6 +41,8 @@
+ #define AF_PLACES 0x61e3a158u               /* {s8 dx, dy} of each target, from the middle */
+ 
+ extern void drv_tramp_style(void);
++void drv_crop_sign(u32 crop);               /* cropmenu.c */
++int drv_crop_menu_service(void);
+ int drv_dcache_wbinv_fw(u32 addr, u32 len);  /* thunks.s */
+ void drv_setting_edit(u32 id, s32 value);   /* thunks.s: the GUI's setter */
+ 
+@@ -348,27 +351,54 @@ static void af_apply(void)
+     af_rows(rows);
+ }
+ 
+-/* CPU 0, the GUI's side (edit 1: the settings follow a crop just chosen) or the core task (edit 0: as kept). 0; -1 */
+-int drv_crop_set(u32 crop, int edit)
++/* CPU 0: the crop from now */
++int drv_crop_set(u32 crop)
+ {
+-    u32 v, in, rows;
+-
+     if (install_rc || crop >= OMK_CROPS || drv_cpu())
+         return -1;
+     *cell(SH_CROP) = crop;
+-    if (edit && crop) {
+-        if (drv_setting_read(ID_ASPECT) != cg_base(crop))
+-            drv_setting_edit(ID_ASPECT, (s32)cg_base(crop));
+-        rows = cg_af_rows(crop);
+-        v = af_target();
+-        in = cg_af_inside(v, rows);
+-        if (v && in != v)
+-            drv_setting_edit(ID_AF_TARGET, (s32)in);
+-    }
+     af_apply();
+     return 0;
+ }
+ 
++u32 drv_crop_chosen(void)
++{
++    return *cell(SH_CROP);
++}
++
++/* The UI's write of setting 269, before it is stored (pictprof.c's hook): the value to store, always a stock one. The
++ * firmware compares nothing: a write of the shape stored already (XPan to 21:9) is announced as any other, and Live View
++ * chooses its frame lines again */
++static u32 chosen_now;                      /* 1 - drv_crop_ui_after has the rest to do */
++
++u32 drv_crop_ui_write(u32 value)
++{
++    u32 crop = cg_crop_of(value);
++
++    if (!install_rc && !drv_cpu()) {
++        *cell(SH_CROP) = crop;
++        chosen_now = 1;
++    }
++    return crop ? cg_base(crop) : value;
++}
++
++/* Stored: the focus target brought inside the crop, the focus areas and the shooting screen's sign as it wants them */
++void drv_crop_ui_after(void)
++{
++    u32 v, in, crop;
++
++    if (!chosen_now || drv_cpu())
++        return;
++    chosen_now = 0;
++    crop = *cell(SH_CROP);
++    v = af_target();
++    in = cg_af_inside(v, cg_af_rows(crop));
++    if (v && in != v)
++        drv_setting_edit(ID_AF_TARGET, (s32)in);
++    af_apply();
++    drv_crop_sign(crop);
++}
++
+ /* The core loop: the GUI's part put back once the firmware unpacked it, the focus by what is in force now */
+ int drv_crop_service(void)
+ {
+@@ -379,7 +409,8 @@ int drv_crop_service(void)
+     if (*cell(SH_LINES))
+         style_jump();
+     af_apply();
+-    return put_back != was;
++    drv_crop_sign(crop_now());
++    return drv_crop_menu_service() || put_back != was;
+ }
+ 
+ void drv_crop_stats(u32 *stills, u32 *rows, u32 *put)
+diff --git a/src/platform/om5m2/fw1100/cropgeom.h b/src/platform/om5m2/fw1100/cropgeom.h
+index 9dbab8a..3025bd8 100644
+--- a/src/platform/om5m2/fw1100/cropgeom.h
++++ b/src/platform/om5m2/fw1100/cropgeom.h
+@@ -5,7 +5,9 @@
+ #ifndef CROPGEOM_H
+ #define CROPGEOM_H
+ #include "omk_types.h"
+-#include "omk_crop.h"
++
++/* The crops, as kept in the store */
++enum { OMK_CROP_NONE, OMK_CROP_XPAN, OMK_CROP_21_9, OMK_CROP_5_4, OMK_CROPS };
+ 
+ #define CG_ID_XPAN 6
+ #define CG_ID_21_9 7
+@@ -16,6 +18,12 @@
+ static const u8 cg_stock[CG_IDS + 1][2] = {{0, 0}, {4, 3}, {3, 2}, {16, 9}, {1, 1}, {5, 4}, {7, 6}, {6, 5}, {7, 5}, {3, 4}};
+ static const u8 cg_crop[OMK_CROPS][2] = {{0, 0}, {65, 24}, {21, 9}, {5, 4}};
+ 
++/* The photo's id -> crop, 0 a stock shape */
++static inline u32 cg_crop_of(u32 id)
++{
++    return id == CG_ID_XPAN ? OMK_CROP_XPAN : id == CG_ID_21_9 ? OMK_CROP_21_9 : id == CG_ID_5_4 ? OMK_CROP_5_4 : 0;
++}
++
+ /* crop -> the photo's id, the id the camera's setting holds (the base) */
+ static inline u32 cg_id(u32 crop)
+ {
+diff --git a/src/platform/om5m2/fw1100/cropmenu.c b/src/platform/om5m2/fw1100/cropmenu.c
+new file mode 100644
+index 0000000..4c244ae
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/cropmenu.c
+@@ -0,0 +1,394 @@
++/* The crops (cropdrv.c) as values of the camera's own Image Aspect, setting 269, for OM-5 Mark II 1.1: 5:4, 21:9 and XPan
++ * after 3:4 in the Super Control Panel's cell and bar and on the menu's page. E148 1.100, static analysis and the
++ * emulator; docs/platform/om5m2/crop.md. As Live ND32 does it (nddrv.c): the setting keeps a stock value, the crop's base,
++ * and the UI alone sees the number of the crop's own shape (5, 7, 6), through the UI settings object's hooks.
++ *  - which values there are, and their order: the range record of 269 (main data, the protected range);
++ *  - the bar, the cell and the menus take a value's picture or name from lists of theirs: longer ones of ours, the stock
++ *    rows copied. GUI overlay data and code, unpacked again after a sleep or a change of language: the service puts ours
++ *    back;
++ *  - the cell's code maps the value to a state by a table whose address and count are in the code (drv_tramp_crop_cell);
++ *  - the photo's size in pixels above the bar and on the page comes from tables of the stock shapes: the search of each
++ *    is given the crop's (drv_tramp_crop_size, drv_tramp_crop_page), by cropgeom.h's arithmetic as the photo itself;
++ *  - our pictures (cropsigns.h) at numbers the camera has none for, our names in place of strings nothing shows;
++ *  - the shooting screen's sign: the base's picture is ours while the crop is in force.
++ *  - whether a value may be chosen (dimmed in the bar if not) is asked of the settings server, which knows the stock ones:
++ *    it is asked for the crop's base (drv_tramp_choosable);
++ * Who reads 269: nearly every reader in live view shares one cached value (0x60d5a294) and must get the base; the bar and
++ * the menus read it themselves and are known by where they return to (READ_OPEN, READ_LINE) */
++#include "omk_drv.h"
++#include "omk_core.h"
++#include "omk_log.h"
++#include "cropmenu.h"
++#include "cropsigns.h"
++
++#define UNCACHED DRV_UNCACHED
++#define REC_ASPECT 0x6050ffc8u              /* {u16 269, u16 flags, u32 values, u32 0, u16 their bytes, u16 a value's} */
++#define STOCK_VALUES 0x6050c34eu
++#define CHOOSE_SITE 0x608eee71u             /* movm [d2,d3,a2],(sp); add -20,sp */
++#define BAR_SIZES 0x61263a9au               /* {u16 photo size, widths and heights of 4:3, 16:9, 3:2, 1:1, 3:4} */
++#define BAR_ROWS 8                          /* the ordinary sizes; three of High Res Shot's after them */
++#define PAGE_SIZES 0x611db4b8u              /* {u16 shape, 11 texts of 12 characters}, 4:3 and 16:9 first */
++#define PAGE_TEXTS 11
++#define PAGE_CHARS 12
++#define IMG_RECORD0 0xa3091004u             /* -> the picture table (as in nddrv.c) */
++#define IMG_TABLE 0xa3435cccu
++#define IMG_STUB 0xa3435cb8u
++#define IMG_TYPE 14
++#define PIC_BAR 5712u                       /* numbers nothing in the firmware names, the stub in the table: 5:4, 21:9, XPan */
++#define PIC_CELL 5715u
++#define READ_OPEN 0x60e3168bu               /* the bar and the menu's page, as they open */
++#define READ_LINE 0x60e796a2u               /* the menu's line: the value behind the name */
++#define NEW 3                               /* the crops in cm_order's order */
++
++extern void drv_tramp_crop_cell(void);
++extern void drv_tramp_choosable(void);
++extern void drv_tramp_crop_size(void);
++extern void drv_tramp_crop_page(void);
++int drv_ui_set(u32 id, u32 value);          /* thunks.s: the UI's own write */
++int drv_crop_text(u32 k, const u16 *text);  /* pictprof.c: 1 put, 0 in place, -1 */
++
++/* {value, state}: the state's picture is the list's (state - 1). Read by the cell's code */
++const u32 drv_crop_states[CM_VALUES][2] = {{1, 1}, {2, 2}, {9, 3}, {4, 4}, {3, 5}, {CG_ID_5_4, 6}, {CG_ID_21_9, 7}, {CG_ID_XPAN, 8}};
++
++static int menu_rc = -1;                    /* -1 not tried, 0 in, else the step that failed */
++
++/* The lists: a pointer and a count (or a word with it) in the GUI's data, rows of 32-bit words. The stock rows are copied
++ * once, ours after the first five */
++enum { L_BAR, L_CELL, L_MENU1, L_MENU2, L_MENU3, L_PAGE, LISTS };
++#define ROWS_MAX 9
++typedef struct {
++    u32 ptr_at, stock, n_at, n_stock, n_ours;
++    u8 rows, words;
++} list_t;
++static const list_t lists[LISTS] = {
++    {0x611b3930, 0x611b22a0, 0x611b3934, 5, 8, 5, 3},                       /* {value, 3 | picture << 16, method} */
++    {0x610f498c, 0x610f36d8, 0x610f4988, 0x0502, 0x0802, 5, 4},             /* {0xffff, 76, 76, picture}, by state */
++    {0x6118a2b0, 0x61187538, 0x6118a2ac, 6 << 16 | 269, 9 << 16 | 269, 6, 3},   /* {value, 4 | string << 16, method} */
++    {0x611e9528, 0x611e68d0, 0x611e9524, 6 << 16 | 269, 9 << 16 | 269, 6, 3},
++    {0x611f97b8, 0x611f90d4, 0x611f97b4, 6 << 16 | 269, 9 << 16 | 269, 6, 3},
++    {0x611db4b0, 0x611db448, 0x611db4a8, 6 << 16, 9 << 16, 6, 3},
++};
++static const u16 text_id[NEW] = {8, 10, 12};    /* pictprof.c crop_text */
++static u32 rows[LISTS][ROWS_MAX * 4];
++static u8 made[LISTS];
++
++static const char names[NEW][5] = {"5:4", "21:9", "XPan"};
++static u16 *text[NEW];
++
++typedef struct {
++    const u32 *bits;
++    u16 size, w, h;
++} sign_t;
++#define S(name, w, h) {name, sizeof(name), w, h}
++static const sign_t signs[3][NEW] = {{S(cs_bar_5_4, 80, 60), S(cs_bar_21_9, 80, 60), S(cs_bar_xpan, 80, 60)},
++                                     {S(cs_cell_5_4, 128, 39), S(cs_cell_21_9, 128, 39), S(cs_cell_xpan, 128, 39)},
++                                     {S(cs_live_5_4, 37, 28), S(cs_live_21_9, 37, 28), S(cs_live_xpan, 37, 28)}};
++#undef S
++static u32 objects[3][NEW];
++/* The shooting screen's pictures of the bases, 4:3 and 16:9 */
++static const u16 base_pic[2] = {10939, 10938};
++static u32 base_obj[2];                     /* the firmware's own objects */
++
++static int table_ok(void)
++{
++    return *(volatile const u32 *)IMG_RECORD0 == IMG_TABLE;
++}
++
++static u32 object_make(const sign_t *s)
++{
++    volatile u32 *o = mem_alloc(24 + s->size);
++    u32 i;
++
++    if (!o)
++        return 0;
++    o[0] = IMG_TYPE | (u32)s->w << 16;
++    o[1] = s->h | 8u << 16;
++    o[2] = 0;
++    o[3] = s->size;
++    o[4] = (u32)o + 24;
++    o[5] = 0;
++    for (i = 0; i < s->size / 4; i++)
++        o[6 + i] = s->bits[i];
++    return (u32)o;
++}
++
++/* The stock list copied with our rows in it; 0 - not the list known */
++static int list_make(u32 k)
++{
++    const list_t *l = &lists[k];
++    const u32 *src = (const u32 *)l->stock;
++    u32 *dst = rows[k], i, c, v, seen = 0;
++
++    for (i = 0; i < CM_STOCK; i++) {
++        v = src[i * l->words];
++        if (k == L_CELL ? v != 0xffff || src[i * l->words + 3] != 5871 - i : v > 9)
++            return 0;
++        seen |= k == L_CELL ? 0 : 1u << v;
++    }
++    if (k != L_CELL && seen != (1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9))
++        return 0;                           /* each has an order of its own */
++    for (i = 0; i < l->rows + (u32)NEW; i++)
++        for (c = 0; c < l->words; c++) {
++            v = src[(i < CM_STOCK ? i : i < CM_STOCK + NEW ? 0 : i - NEW) * l->words + c];
++            if (i >= CM_STOCK && i < CM_STOCK + NEW) {
++                if (k == L_CELL && c == 3)
++                    v = PIC_CELL + i - CM_STOCK;
++                else if (k != L_CELL && !c)
++                    v = cm_order[i];
++                else if (k != L_CELL && c == 1)
++                    v = k == L_BAR ? 3 | (PIC_BAR + i - CM_STOCK) << 16 : 4 | (u32)text_id[i - CM_STOCK] << 16;
++            }
++            dst[i * l->words + c] = v;
++        }
++    return 1;
++}
++
++/* Ours where the stock ones are (GUI overlay data, CPU 0: ordinary writes): the list first, its longer count second.
++ * Count of lists put */
++static u32 lists_put(void)
++{
++    volatile u32 *p, *n;
++    u32 k, put = 0;
++
++    for (k = 0; k < LISTS; k++) {
++        p = (volatile u32 *)lists[k].ptr_at;
++        n = (volatile u32 *)lists[k].n_at;
++        if (*p != lists[k].stock || *n != lists[k].n_stock || (!made[k] && !(made[k] = (u8)list_make(k))))
++            continue;
++        *p = (u32)rows[k];
++        *n = lists[k].n_ours;
++        put++;
++    }
++    return put;
++}
++
++static u32 pictures_put(void)
++{
++    volatile u32 *t = (volatile u32 *)IMG_TABLE;
++    u32 i, k, n = 0;
++
++    if (!table_ok())
++        return 0;
++    for (k = 0; k < 2; k++)
++        for (i = 0; i < NEW; i++)
++            if (t[(k ? PIC_CELL : PIC_BAR) + i] == IMG_STUB) {
++                t[(k ? PIC_CELL : PIC_BAR) + i] = objects[k][i];
++                n++;
++            }
++    return n;
++}
++
++/* The shooting screen's sign of the shape: the crop's in place of its base's; crop 0 - the camera's own. CPU 0 */
++void drv_crop_sign(u32 crop)
++{
++    volatile u32 *t = (volatile u32 *)IMG_TABLE;
++    u32 i, k, now, want;
++
++    if (menu_rc || !table_ok())
++        return;
++    for (i = 0; i < 2; i++) {
++        now = t[base_pic[i]];
++        want = 0;
++        for (k = 0; k < NEW; k++) {
++            if (now == objects[2][k])
++                now = 0;                    /* ours */
++            if (crop && cg_crop_of(cm_order[CM_STOCK + k]) == crop && cg_base(crop) == cm_order[i])
++                want = objects[2][k];
++        }
++        if (now)
++            base_obj[i] = now;
++        if (!want)
++            want = base_obj[i];
++        if (want && want != t[base_pic[i]])
++            t[base_pic[i]] = want;
++    }
++}
++
++/* The size above the bar (drv_tramp_crop_size): 1 - a crop's, written. High Res Shot keeps the base's */
++u32 drv_crop_size(u32 shape, u32 size, u16 *w, u16 *h)
++{
++    const u16 *t = (const u16 *)BAR_SIZES;
++    u32 crop = cg_crop_of(shape), i, cw, ch;
++
++    if (!crop)
++        return 0;
++    for (i = 0; i < BAR_ROWS + 3; i++, t += 11)
++        if (t[0] == (u16)size) {
++            cw = t[cg_base(crop) == 1 ? 1 : 2];
++            ch = t[cg_base(crop) == 1 ? 6 : 7];
++            if (i < BAR_ROWS)
++                cg_size(crop, t[1], t[6], t[2], &cw, &ch);
++            *w = (u16)cw;
++            *h = (u16)ch;
++            return 1;
++        }
++    return 0;
++}
++
++/* The page's sizes of a crop: the base's record, the photo's own sizes (texts 1..5; 0 is the RAW's) worked out from the
++ * bar's table. Made anew each time: the page opens seldom. 0 - not a crop's shape */
++static u16 page[1 + PAGE_TEXTS * PAGE_CHARS];
++
++static u32 digits(u16 *to, u32 v)
++{
++    u32 n = v >= 1000 ? 4 : 3, i;
++
++    for (i = n; i--; v /= 10)
++        to[i] = (u16)('0' + v % 10);
++    return n;
++}
++
++u32 drv_crop_page(u32 shape)
++{
++    static const u8 size[5] = {0, 13, 3, 7, 6};     /* the bar's photo sizes: Large, Middle 1 and 2, Small 1 and 2 */
++    u32 crop = cg_crop_of(shape), i, n;
++    const u16 *from;
++    u16 w, h, *to;
++
++    if (!crop)
++        return 0;
++    from = (const u16 *)(PAGE_SIZES + (cg_base(crop) == 1 ? 0 : sizeof(page)));
++    for (i = 0; i < sizeof(page) / 2; i++)
++        page[i] = from[i];
++    for (i = 0; i < 5; i++) {
++        to = page + 1 + (1 + i) * PAGE_CHARS;
++        if (!drv_crop_size(shape, size[i], &w, &h))
++            continue;
++        n = digits(to, w);
++        to[n++] = 'x';
++        n += digits(to + n, h);
++        while (n < PAGE_CHARS)
++            to[n++] = 0;
++    }
++    return (u32)page;
++}
++
++/* The jumps in the GUI's code: 0 all in, else the first that is not; *put how many went in now */
++#define HOOKS 3
++static const struct {
++    u32 site;
++    u8 before[5];
++    void (*to)(void);
++} menu_hooks[HOOKS] = {
++    /* mov a2,(4,sp); mov a3,a0; mov (8,sp),d0 */
++    {0x60e51ccb, {0x4b, 0x04, 0x9c, 0x58, 0x08}, drv_tramp_crop_cell},
++    /* mov (28,sp),d1; clr d2; exthu d1; mov 0x61263a9a,a0 */
++    {0x60f19b62, {0x59, 0x1c, 0x08, 0x1d, 0xfc}, drv_tramp_crop_size},
++    /* add 60,a1; mov 771,d0; calls (a2); and to the search */
++    {0x60e72635, {0x21, 0x3c, 0x2c, 0x03, 0x03}, drv_tramp_crop_page},
++};
++
++static int jumps_put(u32 *put)
++{
++    volatile const u8 *p;
++    u32 i, rel;
++
++    for (i = 0; i < HOOKS; i++) {
++        p = (volatile const u8 *)(menu_hooks[i].site + UNCACHED);
++        rel = (u32)p[1] | (u32)p[2] << 8 | (u32)p[3] << 16 | (u32)p[4] << 24;
++        if (p[0] == 0xdc && rel == (u32)menu_hooks[i].to - menu_hooks[i].site)
++            continue;
++        if (drv_code_jump(menu_hooks[i].site, menu_hooks[i].before, (void *)menu_hooks[i].to))
++            return 1 + (int)i;
++        ++*put;
++    }
++    return 0;
++}
++
++static int build(void)
++{
++    volatile const u32 *t = (volatile const u32 *)IMG_TABLE;
++    u32 i, k, c;
++
++    if (!table_ok())
++        return 1;
++    for (i = 0; i < NEW; i++)
++        if (t[PIC_BAR + i] != IMG_STUB || t[PIC_CELL + i] != IMG_STUB)
++            return 2;
++    for (k = 0; k < 3; k++)
++        for (i = 0; i < NEW; i++)
++            if (!(objects[k][i] = object_make(&signs[k][i])))
++                return 3;
++    for (i = 0; i < NEW; i++) {
++        if (!(text[i] = mem_alloc(2 * sizeof(names[0]))))
++            return 3;
++        for (c = 0; c < sizeof(names[0]); c++)
++            text[i][c] = (u8)names[i][c];
++    }
++    return 0;
++}
++
++/* Core task, once, the crop itself in (drv_crop_install). The range record last: no value of ours before all that shows
++ * it. 0; else the step that failed, the menus as they were */
++int drv_crop_menu(void)
++{
++    static const u8 choose[5] = {0xcf, 0xe0, 0xf8, 0xfe, 0xec};
++    volatile u16 *r = (volatile u16 *)(REC_ASPECT + UNCACHED);
++    volatile u32 *values = (volatile u32 *)(REC_ASPECT + UNCACHED + 4);
++    volatile const u8 *v = (volatile const u8 *)(STOCK_VALUES + UNCACHED);
++    u32 i, put = 0;
++    int rc;
++
++    if (menu_rc >= 0)
++        return menu_rc;
++    if (r[0] != DRV_ASPECT_ID || *values != STOCK_VALUES || r[6] != CM_STOCK || r[7] != 1)
++        return menu_rc = 4;
++    for (i = 0; i < CM_STOCK; i++)
++        if (v[i] != cm_order[i])
++            return menu_rc = 4;
++    for (i = 0; i < LISTS; i++)
++        if (!(made[i] = (u8)list_make(i)))
++            return menu_rc = 10 + (int)i;
++    if ((rc = build()) != 0)
++        return menu_rc = rc;
++    if (drv_ui_share())                     /* before the UI may choose a value of ours: none may reach the setting */
++        return menu_rc = 5;
++    if (drv_code_jump(CHOOSE_SITE, choose, (void *)drv_tramp_choosable) || jumps_put(&put))
++        return menu_rc = 6;
++    menu_rc = 0;
++    pictures_put();
++    lists_put();
++    for (i = 0; i < NEW; i++)
++        drv_crop_text(i, text[i]);
++    *values = (u32)cm_order;
++    r[6] = CM_VALUES;
++    drv_dcache_evict();
++    return 0;
++}
++
++/* Core loop: 1 - something put back */
++int drv_crop_menu_service(void)
++{
++    u32 i, n, put = 0;
++
++    if (menu_rc)
++        return 0;
++    n = pictures_put() + lists_put() + (drv_ui_share_service() > 0);
++    jumps_put(&put);
++    n += put;
++    for (i = 0; i < NEW; i++)
++        n += drv_crop_text(i, text[i]) > 0;
++    return n != 0;
++}
++
++/* The shape as the menus show it: the crop in force, else the camera's own */
++u32 drv_crop_shown(u32 stored)
++{
++    u32 crop = menu_rc || drv_cpu() ? 0 : drv_crop_now();
++
++    return crop && stored == cg_base(crop) ? cg_id(crop) : stored;
++}
++
++u32 drv_crop_ui_read(u32 stored, u32 ret)
++{
++    return ret == READ_OPEN || ret == READ_LINE ? drv_crop_shown(stored) : stored;
++}
++
++/* A dial's step on the cell (kind 1 on, 2 back) or a toggle: written as a value, so the firmware announces and draws it */
++u32 drv_crop_ui_step(u32 kind)
++{
++    if (!kind || menu_rc || drv_cpu())
++        return 0;
++    drv_ui_set(DRV_ASPECT_ID, cm_step(drv_crop_shown(drv_setting_read(DRV_ASPECT_ID)), kind == 2));
++    return 1;
++}
+diff --git a/src/platform/om5m2/fw1100/cropmenu.h b/src/platform/om5m2/fw1100/cropmenu.h
+new file mode 100644
+index 0000000..997e9e1
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/cropmenu.h
+@@ -0,0 +1,22 @@
++/* The shapes of the camera's Image Aspect with the crops among them (cropmenu.c), in the order its menus show: plain C,
++ * the host test runs it */
++#ifndef CROPMENU_H
++#define CROPMENU_H
++#include "cropgeom.h"
++
++#define CM_STOCK 5
++#define CM_VALUES 8
++static const u8 cm_order[CM_VALUES] = {1, 3, 2, 4, 9, CG_ID_5_4, CG_ID_21_9, CG_ID_XPAN};
++
++/* The value a step from v gives: back - the one before; round and round. The first for a value not in the list */
++static inline u32 cm_step(u32 v, int back)
++{
++    u32 i;
++
++    for (i = 0; i < CM_VALUES; i++)
++        if (cm_order[i] == v)
++            return cm_order[(i + (back ? CM_VALUES - 1 : 1)) % CM_VALUES];
++    return cm_order[0];
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/cropsigns.h b/src/platform/om5m2/fw1100/cropsigns.h
+new file mode 100644
+index 0000000..05fbb21
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/cropsigns.h
+@@ -0,0 +1,246 @@
++/* Made by tools/mkcropsigns.py: do not edit. The bitmaps of XPan, 21:9 and 5:4 (cropmenu.c) */
++#ifndef CROPSIGNS_H
++#define CROPSIGNS_H
++#include "omk_types.h"
++
++static const u32 cs_bar_xpan[] = {
++    0x0b04f03b, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x06074007,
++    0x000f0740, 0x0600f00f, 0x00760060, 0x00076004, 0x000f0790, 0x0600a00f, 0x00c00710, 0x720c00b0, 0x00710030, 0xc00b00c0,
++    0x000f07d0, 0x0600900f, 0x00a20710, 0x020710c0, 0x00a20720, 0xb40c0073, 0x00730c10, 0x0700f00f, 0x00710060, 0x720b00a2,
++    0x00710010, 0x730a20b0, 0x00b00a70, 0x0f00f073, 0x00060060, 0xa20c0071, 0x00710c00, 0xa2072000, 0x00730b00, 0x710c00a9,
++    0x000f00f0, 0x72006006, 0x00b00a20, 0xa20b0074, 0x00aa0740, 0x0f00f072, 0x00070050, 0xa20c0071, 0x00730c00, 0x710b00a2,
++    0x00710000, 0xb00730a2, 0x00c00a20, 0x0f00f071, 0x00070050, 0xb00a2072, 0x00b00720, 0x000720a2, 0x00a20710, 0xa20b0074,
++    0x00030710, 0x79004077, 0x000800a0, 0xa20c0071, 0x00a20720, 0x010710b0, 0x00a20710, 0x71000071, 0x00a20c00, 0x7a000072,
++    0x007b0020, 0x72008009, 0x00b00a20, 0xa20b0070, 0x00010720, 0x710a2071, 0x00720000, 0x750c00a2, 0x00a20b00, 0x720c00b0,
++    0x00720000, 0xb00c00b1, 0x00b00a10, 0x080720c0, 0x00710090, 0xc00a20c0, 0x00b00a20, 0x71002071, 0x00710a20, 0xa2072000,
++    0x00730c00, 0xb00a60c0, 0x00b00740, 0x070720a8, 0x00720090, 0x020720a6, 0x00a20710, 0x71000071, 0x00a20c00, 0xa80c0073,
++    0x00730b00, 0x060720aa, 0x007100a0, 0xb00a40c0, 0x00030710, 0x740a2071, 0x00a10b00, 0xb00730b0, 0x00b00a20, 0xc00a30c1,
++    0x00a40720, 0xa20b00c1, 0x00710c00, 0x7200a006, 0x00720a40, 0xa2071003, 0x00b00730, 0x730c00a2, 0x00a10b00, 0xa20730c0,
++    0x00720c00, 0xb00730a3, 0x00710a20, 0x7100b006, 0x00a20c00, 0x040710b0, 0x00a90710, 0xc00740b0, 0x00740b10, 0xb00a10b0,
++    0x00a20720, 0xc00730b0, 0x00710a20, 0x7100b006, 0x00a20c00, 0x040710b0, 0x00a90710, 0x79000072, 0x00a10b00, 0xa20720b0,
++    0x00740b00, 0x060710a2, 0x007200a0, 0x030720a4, 0x00a70710, 0x020720b0, 0x00c30740, 0xb00a10b0, 0x00a20720, 0x000710b0,
++    0x00a20710, 0x0a006071, 0x00c00710, 0x710b00a4, 0x00710030, 0x730c30a2, 0x00720030, 0xb00a70c0, 0x00a20720, 0x000710b0,
++    0x00a20710, 0x09006071, 0x00a60720, 0x71002072, 0x00760a20, 0xb0072003, 0x00b00a80, 0xb00a2072, 0x00000710, 0x710a2071,
++    0x00090060, 0xa20c0071, 0x00a20c00, 0x020710b0, 0x00a20710, 0x71005074, 0x00a90b00, 0xa20720b0, 0x00710b00, 0xa2071000,
++    0x00060710, 0xa2072008, 0x00700b00, 0x720a20b0, 0x00710010, 0x070710a2, 0x00a30720, 0xb00720c0, 0x00b00a10, 0xb00a2072,
++    0x00000710, 0x710a2071, 0x00080060, 0xa20c0071, 0x00a20720, 0x010710b0, 0x00a20710, 0x71007071, 0x00a20c00, 0xa10b0074,
++    0x00720b00, 0x710b00a2, 0x00710000, 0x060710a2, 0x00720070, 0x720b00a2, 0x00a20b00, 0x71000072, 0x00710a20, 0xc0071007,
++    0x00740a20, 0xb00a10b0, 0x00a20720, 0x000710b0, 0x00a20710, 0x07006071, 0x00c00710, 0x730c00a2, 0x00b00a20, 0x71000071,
++    0x00710a20, 0xa2072007, 0x00710b00, 0xa20b00c0, 0x00720b00, 0x710b00a2, 0x00710000, 0x060710a2, 0x00720060, 0x740b00a2,
++    0x00a20b00, 0x710a2074, 0x00710080, 0xb00a90b0, 0x00a20720, 0x000710b0, 0x00a20710, 0x06006071, 0x00c00710, 0x710c00a2,
++    0x00720000, 0x730b00a2, 0x00710a20, 0xa9072008, 0x00720b00, 0x710b00a2, 0x00710000, 0x060710a2, 0x00710060, 0x720b00a2,
++    0x00710010, 0x730a20b0, 0x00710a20, 0xb0072009, 0x00b00a70, 0xb00a2072, 0x00000710, 0x710a2071, 0x00060060, 0xc00a2071,
++    0x00020710, 0x730a2072, 0x00710a20, 0xc007300a, 0x00c00b00, 0xa10b0070, 0x00720b00, 0xc00a10b0, 0x00000710, 0x710a2071,
++    0x00060060, 0xb00c0071, 0x00720c00, 0xc0071003, 0x00c00b00, 0xb00c0073, 0x00710c00, 0xb107700b, 0x00b10740, 0x71000072,
++    0x00b00c00, 0x060710c0, 0x00760060, 0x0d07d004, 0x00000790, 0x76001075, 0x00070060, 0x74006074, 0x00740010, 0x7300300f,
++    0x00730020, 0x07074003, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x00000000,
++};
++static const u32 cs_bar_21_9[] = {
++    0x0b04f03b, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x7600200f, 0x00740090, 0x0f07600c, 0x000f0020, 0x0507a000, 0x000a0770, 0x0000f079, 0x007300f0, 0xc00b20c0,
++    0x00020730, 0xa00c0074, 0x00720b00, 0xc0072008, 0x00c00b20, 0x0e00f073, 0x00c00720, 0x720c00a6, 0x00730000, 0xc00a30c0,
++    0x00070710, 0xc00a6072, 0x000e0720, 0xc007200d, 0x00c00a80, 0xa50c0074, 0x00710c00, 0xa8072006, 0x00710c00, 0x7100d00e,
++    0x00a30c00, 0x730a30b2, 0x00a60c00, 0x050710c0, 0x00b00720, 0xa30b10a3, 0x000d0720, 0xb007100d, 0x00730a20, 0xb00a20c0,
++    0x00c00720, 0xa20b00a2, 0x00710c00, 0xc0071005, 0x00b00a20, 0xa20c0072, 0x00710c00, 0x7100d00d, 0x00c00a20, 0xa20b0074,
++    0x00c00730, 0x700c00b0, 0x00c00a20, 0x71000076, 0x00a20b00, 0xa10b0074, 0x00710b00, 0x7100d00d, 0x00720a20, 0xc0071000,
++    0x00770a20, 0x790c00a2, 0x00c00a20, 0x71000071, 0x00a20c00, 0x0d00d071, 0x00c00710, 0x710c00b0, 0x00710010, 0x710a20c0,
++    0x00740000, 0x720c00a2, 0x00a00b00, 0xa20730b0, 0x00710c00, 0xa2072000, 0x000c0720, 0x0007600d, 0x00b00720, 0x030710a2,
++    0x00a20710, 0xc00710c0, 0x00720a30, 0x710c00a2, 0x00720000, 0x710c00a2, 0x000e00c0, 0x71001074, 0x00a20c00, 0x030710c0,
++    0x00a20710, 0xb00710c0, 0x00720a30, 0x710c00a2, 0x00710000, 0xc00a20c0, 0x000c0710, 0x7200400f, 0x00720a30, 0xa2071003,
++    0x00710c00, 0x720a30c0, 0x00a20b00, 0xa20b0074, 0x00710c00, 0x0300f00c, 0x00b00720, 0x710c00a2, 0x00710040, 0x720c00a2,
++    0x00a00b00, 0xc00730b0, 0x00c00a20, 0xa30c0072, 0x00710c00, 0x0300f00c, 0x00c00710, 0x720b00a2, 0x00710040, 0x7a0c00a2,
++    0x00b00a30, 0xa40b00c0, 0x00710c00, 0x0200f00c, 0x00a30720, 0x71005072, 0x00c00a20, 0x71001076, 0x00aa0c00, 0x0f00c072,
++    0x00720010, 0xc00a20b0, 0x00060710, 0xc00a2071, 0x00060710, 0xa90c0072, 0x000d0710, 0x7100100f, 0x00a20c00, 0x060720b0,
++    0x00a20710, 0x070710c0, 0x00c00730, 0xa20b10a2, 0x000d0710, 0x7200000f, 0x00720a30, 0xa2071007, 0x00710c00, 0xb0077008,
++    0x00b00a10, 0x0f00d071, 0x00710000, 0xc00a20c0, 0x00080710, 0xc00a2071, 0x00050760, 0xa20c0074, 0x00710c00, 0x7200f00d,
++    0x00b00a20, 0x71008072, 0x00c00a20, 0x72006077, 0x00a20b00, 0x0e00d072, 0x00b00720, 0x090720a2, 0x00a20710, 0xb00720c0,
++    0x00b00a00, 0x72004072, 0x00a20c00, 0x0e0710c0, 0x007100e0, 0xb00a20c0, 0x00040770, 0xc00a2071, 0x00c00710, 0x030710a3,
++    0x00a30730, 0x0d00e072, 0x00a30720, 0x71003079, 0x00c00a20, 0xa30b0071, 0x00020710, 0xa30c0072, 0x00710c00, 0x7200c00f,
++    0x00aa0b00, 0x020720b0, 0x00a20710, 0xc00710c0, 0x00710a30, 0xb0072001, 0x00c00a30, 0x0c00f072, 0x00c00710, 0x710c00ac,
++    0x00710020, 0x720c00a2, 0x00a00b00, 0x010720b0, 0x00c00710, 0x720c00a3, 0x000000f0, 0xac07200c, 0x00710c00, 0xa2071002,
++    0x00770c00, 0xa2072002, 0x00720c00, 0x0d00100f, 0x00c00710, 0x720c00ba, 0x00710020, 0x770a10c0, 0x00720040, 0x0f0730c0,
++    0x000d0020, 0x0307007f, 0x000b0760, 0x0300f075, 0x007e00e0, 0x0d074005, 0x000f0720, 0x0f00f005, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0000000f, 0x00000000,
++};
++static const u32 cs_bar_5_4[] = {
++    0x0b04f03b, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x7b00500f, 0x000100f0, 0x0700f073, 0x000400f0, 0x7500f07d, 0x000600f0, 0x7200300f, 0x00c00b80, 0x7200d072,
++    0x00720b10, 0x0f00500f, 0x00710030, 0xc00a90b0, 0x000d0710, 0xa10c0071, 0x00710b00, 0x0f00500f, 0x00710030, 0x710c00aa,
++    0x007200c0, 0x0f0710a3, 0x000f0050, 0xa9071003, 0x00720b00, 0xc007100c, 0x00710a30, 0x0f00500f, 0x00710030, 0x780c00a2,
++    0x007200c0, 0x0f0710a4, 0x000f0050, 0xa2071003, 0x00770c00, 0x05074002, 0x00c00710, 0x0f0710a4, 0x000f0050, 0xa2071003,
++    0x00710c00, 0x03076007, 0x00a50720, 0x0500f071, 0x000300f0, 0xc00a2071, 0x00030740, 0xa00b0072, 0x00720b00, 0xc0071002,
++    0x00710a50, 0x0f00500f, 0x00710030, 0x010770a2, 0x00a30710, 0x010710c0, 0x00b00720, 0x0f0710a5, 0x000f0050, 0xa2071003,
++    0x00a20b00, 0x000730b0, 0x00a30710, 0x010710b0, 0x00c00710, 0xa20b00a2, 0x000f0710, 0x0200f005, 0x00a80720, 0xa30740c0,
++    0x00710c00, 0xb0072000, 0x00c00a20, 0x0f0710a2, 0x000f0050, 0xc0071002, 0x00c00a90, 0xa00b0074, 0x00720b00, 0xc0071000,
++    0x00c10a20, 0x0f0710a2, 0x000f0050, 0xa2072002, 0x00c00b00, 0xa30b0070, 0x00010790, 0xa20b0071, 0x00c00700, 0x0f0710a2,
++    0x000f0050, 0xc0071003, 0x00c00b00, 0xa20c0073, 0x00710c00, 0x01074000, 0x00a20720, 0xc00700c0, 0x00710a20, 0x0f00500f,
++    0x00790030, 0x710b00a2, 0x00710070, 0x710a20b0, 0x00a20c00, 0x0500f071, 0x000400f0, 0x71001074, 0x00a20c00, 0x72006071,
++    0x00b00a20, 0xa20c0071, 0x000f0730, 0x0b00f003, 0x00c00710, 0x060710a2, 0x00b00710, 0xc00720a2, 0x00740a20, 0x0f00200f,
++    0x007100b0, 0x710a20c0, 0x00770000, 0x720b00ac, 0x000100f0, 0x7400400f, 0x00710010, 0x790a20c0, 0x00ad0c00, 0x0f0710c0,
++    0x000f0010, 0x00076003, 0x00b00710, 0x730b00a1, 0x00a00b00, 0xc00720b0, 0x00720ad0, 0x0f00100f, 0x00720020, 0xc00a00b0,
++    0x00a20740, 0xa30720c0, 0x00720c00, 0xa20b00c6, 0x00720c10, 0x0f00200f, 0x00710020, 0xc00a20c0, 0x00b00720, 0xa30730a2,
++    0x00790b00, 0x730a20c0, 0x000300f0, 0x7100200f, 0x00a30c00, 0xb00a30b1, 0x00a30730, 0xc00790c0, 0x00720a20, 0x0f00400f,
++    0x00720020, 0xb00a70c0, 0x00b00750, 0x720b00a0, 0x00710050, 0x710a20c0, 0x000500f0, 0x7200300f, 0x00a50c00, 0x010720b0,
++    0x00060760, 0xa20c0071, 0x000f0710, 0x0400f005, 0x00c00730, 0x720c00b2, 0x00740030, 0xc0071007, 0x00710a20, 0x0f00500f,
++    0x00790050, 0x7200100f, 0x00c00a10, 0x0500f071, 0x000700f0, 0x0300f076, 0x000f0760, 0x0f00f005, 0x000300f0, 0x0600f074,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x00000000,
++};
++static const u32 cs_cell_xpan[] = {
++    0x0b07f026, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0xf000f00f, 0x00f00e00, 0xe00f0008,
++    0x000f0f00, 0x0f00f00f, 0x000000f0, 0xd200f00f, 0x00f00070, 0x040e00d1, 0x000f0f60, 0x0f00f00f, 0x000f0040, 0xf00d200f,
++    0x00e00060, 0x030e00d1, 0x00d70f00, 0x0f00f0f0, 0x000f00f0, 0x0f00f002, 0x00d20e00, 0xf00d2006, 0x00e00030, 0x0f0f00d8,
++    0x000f00f0, 0x0f00100f, 0x000000f0, 0x040f00d2, 0x00d10e00, 0xe00040e0, 0x00e20d20, 0x0f0f00d3, 0x000f00f0, 0x0f00000f,
++    0x000000f0, 0x040d20e0, 0x00f00d20, 0xd10e0004, 0x00030e00, 0x0f0d20e0, 0x000f00f0, 0x0f00000f, 0x000100f0, 0x020f00d2,
++    0x00d10e00, 0xe00050e0, 0x00e00d10, 0xf00d2004, 0x000f00f0, 0x0f00f00f, 0x000100f0, 0x020d20e0, 0x00f00d20, 0xd10e0005,
++    0x00040e00, 0xe00d10f0, 0x000f00f0, 0x0f00f00f, 0x000200f0, 0x000f00d2, 0x00d20e00, 0xd10e0006, 0x00040e00, 0x060d20f0,
++    0x00e00f00, 0xf00e00d1, 0x00e10070, 0xd00e1000, 0x00f00e00, 0x0200f00f, 0x000f00f0, 0xd20e0002, 0x00d20000, 0xe00060f0,
++    0x00e00d10, 0xd20f0004, 0x00e00050, 0xf00050d6, 0x000f0d80, 0x0f00100f, 0x000300f0, 0xd20e00d2, 0x00e00070, 0x040e00d1,
++    0x00d10e00, 0xe00040e0, 0x00040d80, 0x0f0d90e0, 0x000000f0, 0x0300f00f, 0x00d40e00, 0xe00070f0, 0x00e00d10, 0xf00d2004,
++    0x00f00030, 0xf00e00d2, 0x00f00000, 0x030f00d2, 0x00d30e00, 0xe00d20f2, 0x000f00f0, 0x0400f00f, 0x00080d40, 0xe00d10e0,
++    0x00f00020, 0xf00040d3, 0x00e00d10, 0xd10f0003, 0x00030e00, 0x030d20e0, 0x00d20f00, 0x0f00f00f, 0x000400f0, 0xf00d20e0,
++    0x00e00080, 0x050f00d9, 0x00e00f00, 0x030d2005, 0x00d10e00, 0xd20040e0, 0x000f00f0, 0x0400f00f, 0x00d20e00, 0xe00080f0,
++    0x00f00d80, 0x030d200e, 0x00d10e00, 0xd20040e0, 0x000f00f0, 0x0400f00f, 0x00080d40, 0xe00d60e0, 0x000c0f00, 0x030d20f2,
++    0x00d10e00, 0xd20040e0, 0x000f00f0, 0x0300f00f, 0x00d40e00, 0xe00070f0, 0x00e00d10, 0xe000c0f2, 0x00030d70, 0xe00d10e0,
++    0x00d20040, 0x0f00f00f, 0x000300f0, 0xd20e00d2, 0x00e00070, 0x0d0e00d1, 0x00d90f00, 0xd10e0003, 0x00040e00, 0x0f00f0d2,
++    0x000f00f0, 0xd20e0002, 0x00d20000, 0xe00060f0, 0x00e00d10, 0x030da00d, 0x00d10e00, 0xd20040e0, 0x000f00f0, 0x0200f00f,
++    0x00f00d20, 0xd20e0000, 0x00e00060, 0x0c0e00d1, 0x00d20f00, 0xd20030f0, 0x00e00030, 0x040e00d1, 0x000f0d20, 0x0f00f00f,
++    0x00e00010, 0xd20020d2, 0x00050f00, 0xe00d10e0, 0x00e000c0, 0x040f00d1, 0x00030d20, 0xe00d10e0, 0x00d20040, 0x0f00f00f,
++    0x000100f0, 0x020f00d2, 0x00d10e00, 0xe00050e0, 0x00e00d10, 0xf00d200c, 0x00d20040, 0xd10e0003, 0x00040e00, 0x0f00f0d2,
++    0x000f00f0, 0xd20e0000, 0x00d20040, 0xe00040f0, 0x00e00d10, 0xd20e000c, 0x00f00020, 0x030d20e0, 0x00d10e00, 0xd20040e0,
++    0x000f00f0, 0x0000f00f, 0x00f00d20, 0xd10e0004, 0x00040e00, 0xe00d10e0, 0x00d300d0, 0x030d50e0, 0x00d10e00, 0xd20040e0,
++    0x000f00f0, 0xe000f00f, 0x00060d20, 0x030f00d2, 0x00d10e00, 0xf000d0e0, 0x00030d90, 0xe00d10e0, 0x00d20040, 0x0f00f00f,
++    0x00d200f0, 0xe00060f0, 0x00e00d10, 0xd10e0003, 0x000e0e00, 0xe00d40f0, 0x00030d20, 0xe00d10e0, 0x00d20040, 0x0f00f00f,
++    0x00d200f0, 0xd10f0007, 0x00030e00, 0xe00d10f0, 0x000000f0, 0xd10010f2, 0x00030e00, 0xe00d10f0, 0x00e00040, 0x0f00f0d1,
++    0x000f00f0, 0xf00e00f0, 0x00f00080, 0x040f00e0, 0x000f0e10, 0xe00f0006, 0x00040f00, 0xf00050e1, 0x00f00e00, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0,
++};
++static const u32 cs_cell_21_9[] = {
++    0x0b07f026, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0xe20f000a, 0x000c0f00, 0xf00d00e0, 0x000000f0, 0xf00e10f0, 0x000f00f0, 0x0f00f00a, 0x00f00080, 0x090e00d5,
++    0x00d30f00, 0xd50e000e, 0x000f0f00, 0x0f00800f, 0x000700f0, 0x060d80e0, 0x00d50f00, 0xd70e000d, 0x000f0f00, 0x0f00700f,
++    0x000600f0, 0xe00d30f0, 0x00e00f00, 0x040e00d2, 0x00d60f00, 0xd30f000c, 0x00d30e10, 0x0700f00f, 0x000f00f0, 0xe00d2006,
++    0x00f00030, 0x030f00d2, 0x00d20e00, 0x0c0d20f0, 0x00e00d20, 0xe00d2003, 0x000f00f0, 0x0f00f006, 0x00d20060, 0xd10e0005,
++    0x00040e00, 0x010f00e0, 0x000b0d20, 0x040d20f0, 0x00d20f00, 0x0600f00f, 0x000f00f0, 0xd10f0005, 0x00050e00, 0xe00d10f0,
++    0x00d20080, 0xd10e000b, 0x00050e00, 0x0f00f0d2, 0x000f0060, 0xf000600f, 0x00060e00, 0xe00d10f0, 0x00d20080, 0xe10f0003,
++    0x00030f00, 0xf00d10e0, 0x00d20050, 0x0f00f0f0, 0x000f0050, 0xd200f00f, 0x00080e00, 0xd30030d2, 0x00e00030, 0x050f00d1,
++    0x00f00d20, 0x0500f00f, 0x000f00f0, 0xd20f000e, 0x00080f00, 0xd30030d2, 0x00020f00, 0xe00d10e0, 0x00d20050, 0x0f00f0f0,
++    0x000f0050, 0xd200e00f, 0x00090e00, 0xd30030d2, 0x00f00030, 0xf00040d2, 0x00f00d20, 0x0500f00f, 0x000f00f0, 0xd20e000d,
++    0x00d200a0, 0xe10f0003, 0x00040f00, 0x030e00d2, 0x00f00d30, 0x0500f00f, 0x000f00f0, 0xd20f000c, 0x000a0f00, 0xe000c0d2,
++    0x00e00d20, 0xf00d40f1, 0x000f00f0, 0x0f00f005, 0x00d200c0, 0xd200b0e0, 0x00da00d0, 0x0f00f0f0, 0x000f0050, 0xe000b00f,
++    0x000c0d20, 0xe000e0d2, 0x000f0d80, 0x0f00600f, 0x000a00f0, 0xf00d20f0, 0x00d200c0, 0xe00f000f, 0x00e10d00, 0x0f0d20f0,
++    0x000600f0, 0x0a00f00f, 0x00e00d20, 0x0f0d200d, 0x00e00040, 0x0f0e00d1, 0x000600f0, 0x0900f00f, 0x00d20e00, 0x0f0d200e,
++    0x00d20040, 0x0f00f0f0, 0x000f0060, 0xf000800f, 0x00f00d20, 0x0f0d200e, 0x00f00030, 0x0f00f0d2, 0x000f0070, 0xd300800f,
++    0x00d200f0, 0xe10f0003, 0x000b0f00, 0x0f0e00d2, 0x000700f0, 0x0700f00f, 0x00d20f00, 0xd200f0f0, 0x00d30030, 0xd20e000a,
++    0x000f00f0, 0x0f00f008, 0x00d20070, 0x0000f0e0, 0x00030d20, 0x080f00d3, 0x00d20e00, 0x0f00f0f0, 0x000f0080, 0xe000600f,
++    0x00e70d20, 0xd20080f0, 0x00d30030, 0xd30f0007, 0x000f0e00, 0x0f00900f, 0x000500f0, 0x080dc0f0, 0x00030d20, 0xf00e10f0,
++    0x00d30070, 0x0f00f0e0, 0x000f00a0, 0xf000500f, 0x00080dc0, 0xe000f0d2, 0x00f00d10, 0x0b00f00f, 0x000f00f0, 0x080fc006,
++    0x00d00e00, 0x0f00f0f0, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0000000f, 0x00000000,
++};
++static const u32 cs_cell_5_4[] = {
++    0x0b07f026, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f0f900d, 0x00e10050, 0x0f00f00f, 0x000f00f0, 0xd90f000c, 0x000f0f00, 0xd10f0003, 0x000f0f00, 0x0f00e00f,
++    0x000c00f0, 0xf00d90e0, 0x000300f0, 0x0f0e00d2, 0x000e00f0, 0x0c00f00f, 0x00d20e00, 0x0300f0e6, 0x00d20f00, 0x0f00f0e0,
++    0x000f00e0, 0xe000c00f, 0x00f00d10, 0xd300a00f, 0x000f0e00, 0x0f00e00f, 0x000c00f0, 0xf00d10e0, 0x000900f0, 0xe00d30f0,
++    0x000f00f0, 0x0f00f00e, 0x00e000c0, 0x0f0f00d1, 0x00d40090, 0x0f00f0e0, 0x000f00e0, 0xd200c00f, 0x000c0f00, 0x080f00e1,
++    0x00d40f00, 0x0f00f0e0, 0x000f00e0, 0xd200c00f, 0x000b0f00, 0xf00d20e0, 0x00d50070, 0x0f00f0e0, 0x000f00e0, 0xd600c00f,
++    0x00070e00, 0x060e00d3, 0x00d20f00, 0xe00d10e0, 0x000f00f0, 0x0f00f00e, 0x00d800c0, 0xe00050f0, 0x00f00d20, 0xe10d2006,
++    0x00e00d10, 0x0e00f00f, 0x000f00f0, 0xf00d900c, 0x00e10050, 0xf00060f0, 0x00000d20, 0xe00d10e0, 0x000f00f0, 0x0f00f00e,
++    0x00e000c0, 0x000f00d2, 0x00d30f00, 0xd10e000f, 0x00000e00, 0xe00d10e0, 0x000f00f0, 0x0f00f00e, 0x00f100d0, 0xf00d2004,
++    0x00f000d0, 0x000f00d2, 0x00d10e00, 0x0f00f0e0, 0x000f00e0, 0x0400f00f, 0x00d10e00, 0xe000d0e0, 0x00e00d10, 0xd10e0001,
++    0x000f0e00, 0x0f00e00f, 0x000f00f0, 0xd20f0004, 0x00f000c0, 0x010f00d2, 0x00d10e00, 0x0f00f0e0, 0x000f00e0, 0x0500f00f,
++    0x000c0d20, 0xe00d10e0, 0x00e00020, 0x0f0e00d1, 0x000e00f0, 0x0f00f00f, 0x00d20050, 0xf00dc00c, 0x000f00f0, 0x0f00f00b,
++    0x000500f0, 0xe000b0d2, 0x000f0dd0, 0x0f00b00f, 0x000f00f0, 0xd20f0004, 0x00e10040, 0xf00030f0, 0x00e00dc0, 0x0b00f00f,
++    0x000f00f0, 0xd00f000c, 0x00040f00, 0xe00d10e0, 0x00e00030, 0x040f00d2, 0x00e00f50, 0xf10e00d1, 0x000f00f0, 0x0f00f00c,
++    0x00d200c0, 0xf00020f0, 0x00f00d20, 0xe00d3003, 0x00e000a0, 0x0f0e00d1, 0x000e00f0, 0x0c00f00f, 0x00e20d30, 0x040e00d2,
++    0x00d20e00, 0xe000a0f0, 0x00e00d10, 0x0e00f00f, 0x000f00f0, 0x060d800d, 0x00f00e10, 0xd10e000b, 0x000f0e00, 0x0f00e00f,
++    0x000e00f0, 0x0f0e00d5, 0x00e00060, 0x0f0e00d1, 0x000e00f0, 0x0f00f00f, 0x00e20f00, 0x0700f0f0, 0x00d10e00, 0x0f00f0e0,
++    0x000f00e0, 0x0f00f00f, 0x00f000c0, 0x0f0f00d1, 0x000e00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f,
++    0x000f00f0, 0x0f00f00f, 0x000f00f0, 0x0f00f00f, 0x00000000,
++};
++static const u32 cs_live_xpan[] = {
++    0x0b02401b, 0x0400f00f, 0x00920010, 0x0f092001, 0x000000a0, 0x91072090, 0x00900720, 0x0f094000, 0x00900030, 0xa00c0070,
++    0x00710c00, 0xc00a00b0, 0x00900700, 0x0f090074, 0x00900020, 0xa00b0070, 0x00710b00, 0x710c00a1, 0x00c00a30, 0x0f090070,
++    0x00900010, 0xa10b0070, 0x00c00700, 0x710c00a1, 0x00c00a40, 0x0f090070, 0x00900000, 0xa10c0070, 0x00b00c00, 0x900700a1,
++    0x00a10700, 0xb00a10b0, 0x00900700, 0x03092001, 0x00030930, 0x70090000, 0x00b00a10, 0x700b00a1, 0x00700900, 0xb00c00a1,
++    0x00700a10, 0x90000090, 0x00900720, 0x73090001, 0x00020900, 0x70090000, 0x00a30b00, 0x900700c0, 0x00a10700, 0x700a10c1,
++    0x00700910, 0xc00b00c0, 0x00910700, 0xb10c1070, 0x00900700, 0x90000001, 0x00c00700, 0x910700a3, 0x00a10700, 0x700a10c1,
++    0x00700900, 0xb00a20b0, 0x00900700, 0x700a4070, 0x00000900, 0x70090001, 0x00b00a20, 0x70091070, 0x00c00a10, 0x700a10b0,
++    0x00700900, 0x710c00a4, 0x00c00a40, 0x01090070, 0x00700900, 0xc00a10b0, 0x00910700, 0xb00a1070, 0x00b00a10, 0xa10c0071,
++    0x00a10c00, 0xa10710c0, 0x00a00b10, 0x900700b0, 0x00900010, 0xa10b0070, 0x00700c00, 0xa4070091, 0x00700c00, 0xc1070090,
++    0x00a10700, 0xa10710c0, 0x00b00c00, 0x900700a1, 0x00900010, 0xa10b0070, 0x00700c00, 0xa3070091, 0x00700c00, 0x90000090,
++    0x00c00700, 0xc00a10b0, 0x00a10710, 0xa10b00c0, 0x00900700, 0x70090001, 0x00b00a20, 0x70091070, 0x00c00a10, 0x00090071,
++    0x00700900, 0xc00a30c0, 0x00a10710, 0xa10b00c0, 0x00900700, 0x70090000, 0x00a30c00, 0x70091070, 0x00c00a10, 0x01090070,
++    0x00700900, 0x710c00a4, 0x00c00a10, 0x700a10b0, 0x00000900, 0xb0070090, 0x00c00a30, 0x70090070, 0x00c00a10, 0x00090070,
++    0x00700900, 0x700a10c0, 0x00c00a10, 0xc00a1071, 0x00a10b00, 0x00090070, 0x00700900, 0xa10b00a1, 0x00700b00, 0xa1070090,
++    0x00700c00, 0x90000090, 0x00b00700, 0xa10700a1, 0x00710c00, 0xb00c00a1, 0x00700a10, 0x70090090, 0x00a10c00, 0xa10b00c0,
++    0x00900700, 0xc00a1070, 0x00900700, 0x70090000, 0x00a10c00, 0xc00a10b0, 0x00a10710, 0xa10b00c0, 0x00900700, 0xb0070090,
++    0x00700a10, 0xc00a10c0, 0x00a10710, 0x900700c0, 0x00900010, 0xc00a4070, 0x00a10710, 0xa10b00c0, 0x00900700, 0xb0070090,
++    0x00b00a00, 0xc00a1071, 0x00a10710, 0x900700c0, 0x00900010, 0xa30c0070, 0x00710c00, 0xb00c00a1, 0x00700a10, 0x70090090,
++    0x00a00c00, 0xb00710c0, 0x00c00a00, 0xa00b0071, 0x00900700, 0x72090003, 0x00a00b00, 0xb00710c0, 0x00700a00, 0xc00a00c0,
++    0x00900700, 0x72090000, 0x00720910, 0x90071091, 0x00920050, 0x71091072, 0x00720900, 0x01000090, 0x00010920, 0x91001092,
++    0x00920090, 0x00091001, 0x00010920, 0x0400f00f, 0x000f00f0, 0x0f00f004, 0x000f0040, 0x0000400f, 0x00000000,
++};
++static const u32 cs_live_21_9[] = {
++    0x0b02401b, 0x0400f00f, 0x00900050, 0x0b090009, 0x00050900, 0x70091003, 0x00050910, 0x90070091, 0x00910080, 0x03091070,
++    0x00900020, 0x710c0071, 0x00020900, 0xc0071091, 0x00900700, 0x71090006, 0x00710c00, 0x01002090, 0x00700900, 0x700a30b0,
++    0x00000900, 0xc0071090, 0x00b00a10, 0x04090070, 0x00700900, 0xb00a20b0, 0x00900700, 0x90000001, 0x00a60700, 0x70090070,
++    0x00a30c00, 0x900700b0, 0x00900030, 0xa40b0070, 0x00700b00, 0x90000090, 0x00c00700, 0xc00b00a1, 0x00a10b00, 0xb00710b0,
++    0x00b00a30, 0x70094070, 0x00a10c00, 0xb00c00b0, 0x00c00a10, 0x90090070, 0x00b00700, 0xb00720a1, 0x00700a10, 0xb0070090,
++    0x00a10c00, 0x900700b0, 0x00900720, 0xa10b0070, 0x00a10720, 0x900700b0, 0x00700900, 0xc00a00c0, 0x00900700, 0xa10b0070,
++    0x00910700, 0xb00a1071, 0x00b00710, 0x710c00a0, 0x00b00a10, 0x70090070, 0x00a10b00, 0x00090070, 0x00720900, 0xa2070091,
++    0x00900700, 0x70090000, 0x00b00a10, 0xa20c0070, 0x00700c00, 0x700b00a1, 0x00700900, 0x700a10b0, 0x00010900, 0xc0070093,
++    0x00c00a10, 0x00090070, 0x00700900, 0x700b00a1, 0x00a20b00, 0xa10700c0, 0x00700b00, 0xa2070090, 0x00900700, 0x70090004,
++    0x00700a20, 0x90001090, 0x00a10700, 0xa10710b0, 0x00710b00, 0xc00a10b0, 0x00c00700, 0x900700a2, 0x00900030, 0xa10b0070,
++    0x00700c00, 0x90001090, 0x00a10700, 0x900700b0, 0x00910720, 0x700a7070, 0x00020900, 0xc0070090, 0x00b00a10, 0x02090070,
++    0x00700900, 0x700b00a1, 0x00000930, 0xc0070090, 0x00b00a50, 0x02090070, 0x00700900, 0x900700a2, 0x00900030, 0xb00a1070,
++    0x00930700, 0x71090001, 0x00b00c00, 0xb00a10c0, 0x00900700, 0x70090001, 0x00a10c00, 0x900700c0, 0x00900030, 0xb00a1070,
++    0x00900700, 0x01090072, 0x00710910, 0xc00a10c0, 0x00900700, 0x70090001, 0x00700a20, 0x90002092, 0x00a10700, 0xc00710b0,
++    0x00c00b00, 0x02090070, 0x00700900, 0x900700a2, 0x00000000, 0xb0070090, 0x00c00a10, 0x01090073, 0x00700900, 0x700b00a1,
++    0x00a20c00, 0x900700c0, 0x00900000, 0xa10c0070, 0x00700c00, 0x90000090, 0x00c00700, 0x700c40a2, 0x00000900, 0xa1070090,
++    0x00700b00, 0xc00a20b0, 0x00910700, 0xa20b0070, 0x00900700, 0x70090001, 0x00a70b00, 0x00090070, 0x00700900, 0x700b00a1,
++    0x00a20c00, 0x70091070, 0x00a20b00, 0x02090070, 0x00700900, 0x700a70b0, 0x00000900, 0xb0070090, 0x00b00a00, 0x700c0072,
++    0x00000900, 0xc0070090, 0x00b00a00, 0x03090070, 0x00900000, 0x02090078, 0x00700900, 0x920700b0, 0x00900700, 0x72090002,
++    0x00040900, 0x04098001, 0x00700900, 0x90002090, 0x00920040, 0x0000f005, 0x000f0900, 0x0f00f002, 0x000f0040, 0x0f00400f,
++    0x000400f0, 0x0400f00f, 0x00000000,
++};
++static const u32 cs_live_5_4[] = {
++    0x0b02401b, 0x0400f00f, 0x000b00f0, 0x05007090, 0x000c0970, 0x90070090, 0x00040060, 0x90077090, 0x009000a0, 0x700c0070,
++    0x00050900, 0x70090003, 0x00a50b00, 0x900700b0, 0x00900080, 0xa00b0070, 0x00700c00, 0x03004090, 0x00700900, 0x700b00a6,
++    0x00070900, 0xc0070090, 0x00b00a10, 0x04090070, 0x00900030, 0xb00a1070, 0x00700c30, 0x93000090, 0x00900030, 0xa10b0070,
++    0x00700b00, 0x03004090, 0x00700900, 0x730c00a1, 0x00000900, 0x90073090, 0x00900010, 0xa20c0070, 0x00700b00, 0x03004090,
++    0x00700900, 0x710c00a1, 0x00000910, 0xc0070090, 0x00c00b10, 0x00090070, 0x00700900, 0xb00a20b0, 0x00900700, 0x90003004,
++    0x00a10700, 0x710c10b0, 0x00700910, 0x700a20b0, 0x00700910, 0xb00a30c0, 0x00900700, 0x90003004, 0x00a50700, 0x900700c0,
++    0x00a30700, 0x70091070, 0x00a30b00, 0x900700b0, 0x00020040, 0xc0070090, 0x00700a60, 0xc0070090, 0x00c00a10, 0x70091070,
++    0x00b00a10, 0x700b00a1, 0x00040900, 0x70090003, 0x00b00a10, 0xa10c0070, 0x00700b00, 0x91073090, 0x00b00700, 0xa10700a1,
++    0x00700b00, 0x04004090, 0x00720900, 0xb0070090, 0x00700a10, 0x90000094, 0x00a10700, 0xa10700b0, 0x00700b00, 0x05004090,
++    0x00700930, 0xc00a10c0, 0x00920700, 0x70090000, 0x00a10b00, 0xa10700c0, 0x00710b00, 0x05003090, 0x00010910, 0xa1070090,
++    0x00700c00, 0x91071090, 0x00a80700, 0x900700c0, 0x00040020, 0x91071090, 0x00c00700, 0x710c00a1, 0x00710b10, 0x700a90c0,
++    0x00020900, 0x70090003, 0x00720b10, 0x710a10b0, 0x00a20b00, 0xa20b4071, 0x00c00b00, 0x02090070, 0x00900020, 0xa10c0070,
++    0x00c00b00, 0xb00a10b0, 0x00a30710, 0x74090070, 0x00b00a10, 0x03090071, 0x00900030, 0xa50b0070, 0x00900700, 0xa10c0070,
++    0x00700c00, 0xa1070094, 0x00700b00, 0x04004090, 0x00700900, 0xb00a20b0, 0x00900700, 0x70090000, 0x00700c10, 0x90003090,
++    0x00a10700, 0x900700b0, 0x00050040, 0xc0071090, 0x00900710, 0x71090002, 0x00040900, 0xb0070090, 0x00c00a00, 0x04090070,
++    0x00910060, 0x04091070, 0x00060910, 0x90072090, 0x00080050, 0x0000f090, 0x00060920, 0x0400f00f, 0x000f00f0, 0x0f00f004,
++    0x000f0040, 0x0000400f, 0x00000000,
++};
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 4f41bed..b7e97d8 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -190,6 +190,13 @@ sign_back = 0x60e4b049;                 /* the left cell's sign lookup past cmp
+ sign_11 = 0x60e4b07b;                   /* ... its case of 5376, 1011, 5374: the -5..+5 table 0x611b58f0 */
+ digit_back = 0x60e4b0ba;                /* the digit lookup past cmp 5376,d0; beq */
+ digit_11 = 0x60e4b0ec;                  /* ... its -5..+5 table 0x611b5948 */
++crop_cell_back = 0x60e51cd8;             /* the cell past the value, the table and its count: the call that maps it */
++choosable_back = 0x608eee76;            /* may a value be chosen, past its entry: movm; add -20,sp */
++crop_size_table = 0x61263a9a;           /* the bar's sizes: the search past its start, and the function's end */
++crop_size_back = 0x60f19b6c;
++crop_size_out = 0x60f19bd1;
++crop_page_back = 0x60e72642;            /* the page's sizes: the search, and what follows a record found */
++crop_page_found = 0x60e72658;
+ str_back = 0x60d52ee3;                  /* the string getter past mov 0x61e53d30,a0 */
+ orig_ui_count = 0x608ef279;             /* UI object +24: d0 id -> d0 the number of values */
+ orig_ui_byidx = 0x608ef4a1;             /* +28: d0 id, d1 index, a1 where (or 0) -> d0 the value, -1 past the end */
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index df16a0e..7d17f56 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -552,6 +552,7 @@ void drv_ui_after_write(void)
+ 
+     if (sh)
+         recalc_if_needed(sh);
++    drv_crop_ui_after();
+     if (drv_ev_ui_after_write_id && !drv_cpu())     /* "om5m2.ui_after_write": after the rebuild, no data */
+         ev_dispatch(drv_ev_ui_after_write_id, 0, ev_none, 0);
+ }
+@@ -612,6 +613,10 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+         *where = drv_nd_ui_read(id, *where);
+         return;
+     }
++    if (id == DRV_ASPECT_ID) {              /* the photo's shape (cropdrv.c): the crops */
++        *where = drv_crop_ui_read(*where, ret);
++        return;
++    }
+     if (drv_ui_owned(id)) {                 /* an extension's (uiown.c) */
+         *where = drv_ui_owner_read(id, *where);
+         return;
+@@ -713,6 +718,8 @@ static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value)
+ 
+     if (id == DRV_ND_ID_NUMBER || id == DRV_ND_ID_CP)       /* Live ND32 and ND64 (nddrv.c): theirs alone */
+         return drv_nd_ui_write(id, value);
++    if (id == DRV_ASPECT_ID)
++        return drv_crop_ui_write(value);
+     if (drv_ui_owned(id))                   /* an extension's (uiown.c) */
+         return drv_ui_owner_write(id, value);
+     if (!sh)
+@@ -2462,39 +2469,53 @@ static u32 look_alt(u32 k)
+ }
+ static u16 *look_text;                      /* the slot's name, UTF-16LE in the arena; 0 - the firmware's own */
+ 
+-/* The slot's name into the loaded language's string table: 1 put, 0 in place or none, -1 not the table we know */
+-static int look_text_put(void)
++/* `text` (UTF-16LE in the arena) in place of string `id` of the loaded language's table: 1 put, 0 in place, -1 not the
++ * table we know. site: drv_core_text_site's number of it */
++static int text_put(u32 site, u32 id, const u16 *text)
+ {
+     volatile u32 *rec = (volatile u32 *)STR_RECORD, *e;
+     u32 list = rec[0], end = rec[1];
+ 
+-    if (!look_at || !look_text)
+-        return 0;
+     if (end - list != 4 * STR_COUNT || list < STR_RECORD || end > STR_RECORD + STR_SPAN)
+         return -1;
+-    e = (volatile u32 *)(list + 4 * look_at->text);
+-    if (*e == (u32)look_text)
++    e = (volatile u32 *)(list + 4 * id);
++    if (*e == (u32)text)
+         return 0;
+     if (*e < STR_RECORD || *e >= STR_RECORD + STR_SPAN)
+         return -1;                          /* not a string of the record: someone else's */
+-    if (hook_core_word((u32)(look_at - look_slots), (u32)e - UNCACHED))
++    if (hook_core_word(site, (u32)e - UNCACHED))
+         return -1;                          /* an extension's claimed word (the broker's log names it) */
+-    *e = (u32)look_text;
++    *e = (u32)text;
+     return 1;
+ }
+ 
+-/* drv_core_site's entries of the loaded string table: the look slots' names (cached alias), wherever the table is now.
+- * 0 *addr; 1 past the last slot; 2 the table is not the one we know (look_text_put writes nothing then) */
+-int drv_look_text_site(u32 k, u32 *addr)
++/* The slot's name into the table; none - 0 */
++static int look_text_put(void)
++{
++    return look_at && look_text ? text_put((u32)(look_at - look_slots), look_at->text, look_text) : 0;
++}
++
++/* The crops' names (cropmenu.c) in place of strings nothing shows, all of them empty in every language */
++static const u16 crop_text[] = {8, 10, 12};
++#define CROP_TEXTS (sizeof(crop_text) / sizeof(crop_text[0]))
++
++int drv_crop_text(u32 k, const u16 *text)
++{
++    return k < CROP_TEXTS ? text_put(LOOK_SLOTS + k, crop_text[k], text) : -1;
++}
++
++/* drv_core_site's entries of the loaded string table: the look slots' names, then the crops' (cached alias), wherever the
++ * table is now. 0 *addr; 1 past the last; 2 the table is not the one we know (text_put writes nothing then) */
++int drv_core_text_site(u32 k, u32 *addr)
+ {
+     volatile u32 *rec = (volatile u32 *)STR_RECORD;
+     u32 list = rec[0], end = rec[1];
+ 
+-    if (k >= LOOK_SLOTS)
++    if (k >= LOOK_SLOTS + CROP_TEXTS)
+         return 1;
+     if (end - list != 4 * STR_COUNT || list < STR_RECORD || end > STR_RECORD + STR_SPAN)
+         return 2;
+-    *addr = list + 4 * look_slots[k].text - UNCACHED;
++    *addr = list + 4 * (k < LOOK_SLOTS ? look_slots[k].text : crop_text[k - LOOK_SLOTS]) - UNCACHED;
+     return 0;
+ }
+ 
+@@ -2961,6 +2982,8 @@ u32 drv_ui_swallow(u32 id, u32 kind, u32 value)
+     u32 k;
+     s32 d;
+ 
++    if ((id & 0xffff) == DRV_ASPECT_ID)     /* the photo's shape: a step through the crops too (cropdrv.c) */
++        return drv_crop_ui_step(kind);
+     if (drv_ui_owned(id & 0xffff))          /* an extension's (uiown.c): a value goes on to ui_write_fix */
+         return drv_ui_owner_step(id & 0xffff, kind);
+     if ((id & 0xffff) >= ROW_SET && (id & 0xffff) < ROW_SET + OMK_OPTICS_ROWS) {   /* an optics row's virtual setting:
+diff --git a/src/platform/om5m2/fw1100/sites.c b/src/platform/om5m2/fw1100/sites.c
+index 686cd01..4510698 100644
+--- a/src/platform/om5m2/fw1100/sites.c
++++ b/src/platform/om5m2/fw1100/sites.c
+@@ -41,8 +41,9 @@ static const span_t jumps[] = {
+     J(0x60e4b0b4, 6), J(0x60d52edb, 8), J(0x60e49d90, 6), J(0x60e4a5a4, 8), J(0x60e3caa4, 5), J(0x60e3c4b2, 12),
+     /* pictprof.c: core.draw's whole-screen renderer and the dial hints */
+     J(0x60ccfaa7, 7), J(0x60dad513, 5),
+-    /* cropdrv.c: the frame line's style */
+-    J(0x60eb0c2b, 5),
++    /* cropdrv.c: the frame line's style; cropmenu.c: the Super Control Panel's cell, a value's choice, the sizes shown */
++    J(0x60eb0c2b, 5), J(0x60e51ccb, 13), J(0x608eee71, 5),
++    J(0x60f19b62, 10), J(0x60e72635, 13),
+     /* ptp.c */
+     J(0x614ba920, 6),
+ };
+@@ -96,12 +97,15 @@ static const span_t data[] = {
+     {0x60580d24, 0x60580d6c - 0x60580d24},
+     {0x60580e2c, 36},
+     {0x60c73130, 0x60c73ab4 - 0x60c73130},
++    {0x6050ffc8, 16},                       /* cropmenu.c REC_ASPECT: the range record's values and size */
++    {0x611b392c, 12}, {0x610f4988, 8},      /* ... lists[]: the bar's, the cell's and the menus' lists of shapes */
++    {0x6118a2ac, 8}, {0x611e9524, 8}, {0x611f97b4, 8}, {0x611db4a8, 16},
+ };
+ 
+ #define NJUMPS (sizeof(jumps) / sizeof(jumps[0]))
+ #define NDATA (sizeof(data) / sizeof(data[0]))
+ 
+-int drv_look_text_site(u32 k, u32 *addr);   /* pictprof.c: the look slots' names in the loaded string table */
++int drv_core_text_site(u32 k, u32 *addr);   /* pictprof.c: core's names in the loaded string table */
+ 
+ int drv_core_site(u32 i, u32 *addr, u32 *len, u32 *kind)
+ {
+@@ -114,8 +118,8 @@ int drv_core_site(u32 i, u32 *addr, u32 *len, u32 *kind)
+     } else if (i - NJUMPS < NDATA) {
+         s = &data[i - NJUMPS];
+         *kind = DRV_OP_REGION;
+-    } else {                                /* the look slots' name entries move with the loaded language's table */
+-        rc = drv_look_text_site(i - NJUMPS - NDATA, addr);
++    } else {                                /* the names' entries move with the loaded language's table */
++        rc = drv_core_text_site(i - NJUMPS - NDATA, addr);
+         *len = 4;
+         *kind = DRV_OP_REGION;
+         return rc;
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index df1a1b4..3d56574 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -622,6 +622,83 @@ _drv_tramp_wake:
+ 
+ # The frame line's style, where its chooser 0x60eb095f stores it and returns (0x60eb0c2b): d0 the style, a3 where it goes.
+ # drv_crop_style(d0) -> d0 (cropdrv.c), then the two instructions, which are the function's end
++# The Super Control Panel's cell of 269 (0x60e51ccb): the value read, the table {value, state} and its count, then the call
++# that gives the state: the shape as shown, our table (cropmenu.c)
++	.global	_drv_tramp_crop_cell
++_drv_tramp_crop_cell:
++	mov	a2,(4,sp)
++	mov	(8,sp),d0
++	add	-12,sp
++	call	_drv_crop_shown,[],0
++	add	12,sp
++	mov	a3,a0
++	mov	_drv_crop_states,a1
++	mov	8,d1
++	jmp	crop_cell_back
++
++# May the value be chosen (0x608eee71, the UI settings object's method +36): d0 id, d1 value, a0 the object. A crop's shape
++# of 269 may where its base may
++	.global	_drv_tramp_choosable
++_drv_tramp_choosable:
++	exthu	d0
++	cmp	269,d0
++	bne	9f
++	cmp	5,d1
++	beq	1f
++	cmp	6,d1
++	beq	2f
++	cmp	7,d1
++	bne	9f
++2:	mov	3,d1
++	bra	9f
++1:	mov	1,d1
++9:	movm	[d2,d3,a2],(sp)
++	add	-20,sp
++	jmp	choosable_back
++
++# The size shown above the bar (0x60f19b62): (24,sp) the shape, (28,sp) the photo size, (16,sp) and (20,sp) where width and
++# height go. A crop's shape - drv_crop_size and out; else the search of the stock table goes on
++	.global	_drv_tramp_crop_size
++_drv_tramp_crop_size:
++	movhu	(24,sp),d0
++	mov	(28,sp),d1
++	mov	(16,sp),a0
++	mov	(20,sp),a1
++	add	-20,sp
++	mov	a0,(12,sp)
++	mov	a1,(16,sp)
++	call	_drv_crop_size,[],0
++	add	20,sp
++	cmp	0,d0
++	bne	1f
++	mov	(28,sp),d1
++	clr	d2
++	exthu	d1
++	mov	crop_size_table,a0
++	jmp	crop_size_back
++1:	jmp	crop_size_out
++
++# The page of Image Aspect (0x60e72635): the read of setting 771 into (60,sp) first; (52,sp) the shape shown. A crop's - a1 our record of sizes, as if found; else the
++# search of the stock ones
++	.global	_drv_tramp_crop_page
++_drv_tramp_crop_page:
++	add	60,a1
++	mov	771,d0
++	calls	(a2)
++	mov	(52,sp),d0
++	add	-12,sp
++	call	_drv_crop_page,[],0
++	add	12,sp
++	mov	d0,a1
++	mov	(60,sp),a0
++	cmp	0,d0
++	bne	1f
++	clr	d0
++	clr	d1
++	mov	(52,sp),d2
++	jmp	crop_page_back
++1:	jmp	crop_page_found
++
+ 	.global	_drv_tramp_style
+ _drv_tramp_style:
+ 	exthu	d0
+diff --git a/src/sdk/include/omk_crop.h b/src/sdk/include/omk_crop.h
+deleted file mode 100644
+index 2a2bd75..0000000
+--- a/src/sdk/include/omk_crop.h
++++ /dev/null
+@@ -1,35 +0,0 @@
+-/* The service "core.crop" (core, crop.c): photo shapes the camera does not have in its Image Aspect - XPan (65:24), 21:9
+- * and 5:4. The camera's own setting keeps a shape of its own, the crop's base (16:9 for XPan and 21:9, 4:3 for 5:4), so
+- * nothing the stock firmware does not know is ever stored; the crop is made of that photo while the base is set. Another
+- * shape chosen in the camera's menus, or the movie mode, lets the crop rest; it is in force again with its base.
+- * In force: the JPEG in the crop's shape (the RAW keeps the whole sensor and says the shape), the frame lines in live
+- * view, the focus areas inside it.
+- * Found with svc_find(self, OMK_CROP_SVC, OMK_CROP_VERSION, ...).
+- *
+- * take(m): from m's init only - m is the owner, the only one that sets the crop. 0; -1 not in its init; -2 the platform
+- *   cannot (the log says why); -3 another owner.
+- * set(m, crop): on CPU 0, from the UI's side (a key handler): the crop, kept over power-off. A crop chosen brings its
+- *   base shape into the camera's setting and a focus target outside it to the nearest place inside. 0; -1 bad value;
+- *   -3 not the owner, or not on CPU 0.
+- * state(): the crop chosen, | OMK_CROP_IN_FORCE while photos are taken in it. */
+-#ifndef OMK_CROP_H
+-#define OMK_CROP_H
+-#include "omk_types.h"
+-
+-#define OMK_CROP_SVC "core.crop"
+-#define OMK_CROP_VERSION 1
+-
+-enum { OMK_CROP_NONE, OMK_CROP_XPAN, OMK_CROP_21_9, OMK_CROP_5_4, OMK_CROPS };
+-#define OMK_CROP_MASK 0xffu
+-#define OMK_CROP_IN_FORCE 0x100u
+-
+-struct omk_mod;
+-
+-typedef struct {
+-    u32 version, size;
+-    int (*take)(struct omk_mod *m);
+-    int (*set)(struct omk_mod *m, u32 crop);
+-    u32 (*state)(void);
+-} omk_crop;
+-
+-#endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 9d80700..56a0877 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1166,16 +1166,6 @@ __attribute__((weak)) int stillready_card_wait(void)
+     return host_card_busy;
+ }
+ 
+-/* crop.c's (test_crop has the real ones) */
+-__attribute__((weak)) void crop_offer(void)
+-{
+-}
+-
+-__attribute__((weak)) void crop_drop_module(struct omk_mod *m)
+-{
+-    (void)m;
+-}
+-
+ /* grain.c's (test_grain has the real ones) */
+ __attribute__((weak)) void grain_boot_large(void)
+ {
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 5c8b538..ddc2605 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -294,8 +294,8 @@ for n in 1 2 3 4 4; do
+     if [ "$out" = ok ]; then pass "core: large layout from the start, large$n"; else fail "core: large layout from the start, large$n"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+-# core.crop (tests/host/test_crop.c): the owner, the choice kept, a run without the owner, a camera without it
+-for m in first kept none; do
++# the crops (tests/host/test_crop.c): the choice kept, a run without the menus, safe mode, a camera without them
++for m in first kept safe none; do
+     out=$("$BIN/test_crop" $m 2>&1)
+     if [ "$?" = 0 ]; then pass "core: crop, $m"; else fail "core: crop, $m"; echo "$out" | sed 's/^/        /'; fi
+ done
+diff --git a/tests/host/test_crop.c b/tests/host/test_crop.c
+index f9e68a5..cea33f3 100644
+--- a/tests/host/test_crop.c
++++ b/tests/host/test_crop.c
+@@ -1,30 +1,27 @@
+-/* core.crop (core/crop.c) against a counted driver and a store in memory: the owner takes it from its init only and is
+- * the only one to set it; the crop is kept and in force again from the next start, before the modules; without its owner
+- * in that run, or when its owner fails, it goes, and the kept one with it; a camera without it is said once */
++/* The crops' part of core (core/crop.c) against a counted driver and a store in memory: the last run's crop is in force
++ * before the modules and the menus come after them; what the menus choose is kept; a camera without the menus' part has
++ * no crop, and one without the crops' tables is left alone */
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <string.h>
+ #include "omk_core.h"
+-#include "omk_crop.h"
+ #include "omk_drv.h"
+ #include "omk_log.h"
+-#include "omk_mod.h"
+ #include "omk_store.h"
+ 
+ static int bad;
+ #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); bad++; } } while (0)
+ 
+-static u32 crop, edits, resting, installs, cpu, sets;
+-static int rc_install;
+-static u32 saved, has_saved;
+-static const omk_crop *svc;
++static u32 crop, resting, installs, menus, services, writes, saved, has_saved;
++static int rc_install, rc_menu;
+ 
+ int drv_crop_install(void) { installs++; return rc_install; }
+-int drv_crop_set(u32 c, int edit) { crop = c; edits += edit != 0; return 0; }
++int drv_crop_menu(void) { menus++; return rc_menu; }
++int drv_crop_set(u32 c) { if (c >= 4) return -1; crop = c; return 0; }
++u32 drv_crop_chosen(void) { return crop; }
+ u32 drv_crop_now(void) { return resting ? 0 : crop; }
+-int drv_crop_service(void) { return 0; }
++int drv_crop_service(void) { services++; return 0; }
+ void drv_crop_stats(u32 *a, u32 *b, u32 *c) { *a = *b = *c = 0; }
+-u32 drv_cpu(void) { return cpu; }
+ int store_get(omk_store *s, u16 key, void *buf, u32 max)
+ {
+     (void)s;
+@@ -39,67 +36,60 @@ int store_set(omk_store *s, u16 key, const void *data, u32 len, u32 flags)
+     CHECK(key == 9 && len == 4 && flags == OMK_STORE_PERSIST);
+     memcpy(&saved, data, 4);
+     has_saved = 1;
+-    sets++;
++    writes++;
+     return 0;
+ }
+ #undef log_printf
+ void log_printf(int level, const char *fmt, ...) { (void)level; (void)fmt; }
+-int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
+-{
+-    CHECK(!strcmp(name, OMK_CROP_SVC) && version == OMK_CROP_VERSION && size == sizeof(omk_crop));
+-    svc = table;
+-    return 0;
+-}
+ 
+ int main(int argc, char **argv)
+ {
+-    static struct omk_mod a, b;
+-    omk_store *st = (omk_store *)&a;
++    static u32 word;
++    omk_store *st = (omk_store *)&word;
+     const char *mode = argc > 1 ? argv[1] : "first";
+ 
+-    crop_offer();
+     if (!strcmp(mode, "none")) {            /* a firmware whose tables are not the ones known */
+         rc_install = 1;
+         saved = has_saved = 1;
+         crop_boot(st);
+-        a.state = MOD_LOADING;
+-        CHECK(svc->take(&a) == -2 && svc->set(&a, 1) == -3 && !crop && !svc->state() && installs == 1);
++        crop_loaded();
++        crop_service();
++        CHECK(installs == 1 && !crop && !menus && !services && saved == 1 && !writes);
+         return bad != 0;
+     }
+-    if (!strcmp(mode, "kept")) {            /* the last run's, and its owner not there */
+-        saved = OMK_CROP_21_9;
++    if (!strcmp(mode, "safe")) {            /* safe mode: crop_boot is not called */
++        crop_loaded();
++        crop_service();
++        CHECK(!installs && !menus && !services);
++        return bad != 0;
++    }
++    if (!strcmp(mode, "kept")) {            /* the last run's; the menus not to be had: nobody could take it off */
++        saved = 2;
+         has_saved = 1;
++        rc_menu = 4;
+         crop_boot(st);
+-        CHECK(crop == OMK_CROP_21_9 && !edits && svc->state() == (OMK_CROP_21_9 | OMK_CROP_IN_FORCE));
++        CHECK(crop == 2 && !menus);
+         crop_loaded();
+-        CHECK(!crop && !svc->state());
++        CHECK(menus == 1 && !crop);
+         crop_service();
+-        CHECK(sets == 1 && !saved);
++        CHECK(writes == 1 && !saved);
+         return bad != 0;
+     }
++    saved = 77;                             /* no such crop */
++    has_saved = 1;
+     crop_boot(st);
+-    CHECK(!installs && !crop);              /* nothing chosen, nothing put in */
+-    CHECK(svc->take(&a) == -1 && svc->take(0) == -1);
+-    a.state = b.state = MOD_LOADING;
+-    CHECK(svc->set(&a, 1) == -3 && svc->take(&a) == 0 && svc->take(&a) == 0 && svc->take(&b) == -3);
++    CHECK(installs == 1 && !crop);
+     crop_loaded();
+-    a.state = MOD_RUNNING;
+-    CHECK(svc->set(&b, 1) == -3 && svc->set(&a, OMK_CROPS) == -1 && !crop);
+-    cpu = 1;
+-    CHECK(svc->set(&a, 1) == -3);
+-    cpu = 0;
+-    CHECK(svc->set(&a, OMK_CROP_XPAN) == 0 && crop == OMK_CROP_XPAN && edits == 1);
+-    CHECK(svc->state() == (OMK_CROP_XPAN | OMK_CROP_IN_FORCE));
++    CHECK(menus == 1);
++    crop = 1;                               /* the camera's menu */
+     crop_service();
+     crop_service();
+-    CHECK(sets == 1 && saved == OMK_CROP_XPAN);
++    CHECK(writes == 1 && saved == 1 && services == 2);
+     resting = 1;
+-    CHECK(svc->state() == OMK_CROP_XPAN);
+     crop_service();
+-    CHECK(sets == 1 && saved == OMK_CROP_XPAN);   /* resting: still the one chosen */
+-    crop_drop_module(&b);
+-    CHECK(svc->state() == OMK_CROP_XPAN);
+-    crop_drop_module(&a);
+-    CHECK(!svc->state() && !crop && svc->set(&a, 1) == -3);
++    CHECK(writes == 1 && saved == 1);       /* resting: still the one chosen */
++    crop = 0;
++    crop_service();
++    CHECK(writes == 2 && !saved);
+     return bad != 0;
+ }
+diff --git a/tests/host/test_cropgeom.c b/tests/host/test_cropgeom.c
+index 5103609..fe899c6 100644
+--- a/tests/host/test_cropgeom.c
++++ b/tests/host/test_cropgeom.c
+@@ -1,7 +1,7 @@
+ /* The crop modes' arithmetic (cropgeom.h): the shapes a stock table must have, the sizes put in, where each layout keeps
+  * them, the focus rows, the frame lines. The sizes here are made up for the test */
+ #include <stdio.h>
+-#include "cropgeom.h"
++#include "cropmenu.h"
+ 
+ static int bad;
+ #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); bad++; } } while (0)
+@@ -80,6 +80,12 @@ int main(void)
+         for (j = 0; j < i; j++)
+             CHECK(cg_lines[j].style != l->style);
+     }
++    /* the values of Image Aspect: a step round all of them and back; the first after one that is none of them */
++    for (i = 0; i < CM_VALUES; i++) {
++        CHECK(cm_step(cm_order[i], 0) == cm_order[(i + 1) % CM_VALUES] && cm_step(cm_step(cm_order[i], 0), 1) == cm_order[i]);
++        CHECK(i < CM_STOCK ? !cg_crop_of(cm_order[i]) : cg_id(cg_crop_of(cm_order[i])) == cm_order[i]);
++    }
++    CHECK(cm_step(9, 0) == CG_ID_5_4 && cm_step(1, 1) == CG_ID_XPAN && cm_step(8, 0) == 1);
+     if (!bad)
+         printf("ok\n");
+     return bad != 0;
+diff --git a/tools/mkcropsigns.py b/tools/mkcropsigns.py
+new file mode 100644
+index 0000000..38cdfe8
+--- /dev/null
++++ b/tools/mkcropsigns.py
+@@ -0,0 +1,121 @@
++#!/usr/bin/env python3
++"""The signs of the photo shapes the camera has no picture of (core.crop): XPan, 21:9 and 5:4, for the bar of Image Aspect
++(80 x 60), the Super Control Panel's cell (128 x 39) and the shooting screen (37 x 28).
++
++    python3 tools/mkcropsigns.py > src/platform/om5m2/fw1100/cropsigns.h
++
++Drawn here from strokes, in the size, weight and outline of the camera's own "16:9"; nothing is copied from the firmware. A
++picture is the firmware's format as cropmenu.c hands it over: the bitmap (format 0x0B, 12-bit codes {palette index << 4 |
++run - 1}, five to a 64-bit word). Standard library only; deterministic."""
++import math
++import struct
++
++CAP = 25.0                                          # the capitals' and digits' height all paths below are drawn in
++
++
++def arc(cx, cy, rx, ry, a0, a1, n=24):
++    """Points on an ellipse, degrees, 0 to the right and 90 down"""
++    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n)))
++            for i in range(n + 1)]
++
++
++# {character: (width of the strokes' middles, [paths])}, y down from the capitals' top; a path of one point is a dot
++GLYPHS = {
++    '1': (4.5, [[(0, 3.6), (4.5, 1.2), (4.5, 24)]]),
++    '2': (10.0, [arc(5, 6.4, 5, 5.0, 190, 380) + [(0, 23.4), (10.4, 23.4)]]),
++    '4': (11.0, [[(8, 25), (8, 1.4), (0, 18.2), (11.4, 18.2)]]),
++    '5': (9.6, [[(9, 1.6), (1, 1.6), (0.6, 11.4)] + arc(4.4, 16.8, 5.2, 6.8, 235, 500)]),
++    '9': (10.0, [arc(5, 7.6, 5, 6.2, 0, 360), [(10, 7.6), (10, 11)] + arc(1.5, 11, 8.5, 12.6, 0, 75)]),
++    ':': (0.0, [[(0, 9.0)], [(0, 21.0)]]),
++    'X': (12.0, [[(0, 0.4), (12, 24.6)], [(12, 0.4), (0, 24.6)]]),
++    'P': (9.0, [[(0, 24.6), (0, 1.6), (4, 1.6)] + arc(4, 7.4, 5.2, 5.8, -90, 90) + [(0, 13.2)]]),
++    'a': (8.6, [arc(4.4, 12.0, 4.2, 3.9, 200, 360) + [(8.6, 24.6)],
++                [(8.6, 15.8), (4.6, 15.8)] + arc(4.4, 19.6, 4.4, 3.8, 270, 90) + [(8.6, 21.6)]]),
++    'n': (8.6, [[(0, 24.6), (0, 8.4)], [(0, 13)] + arc(4.3, 12.6, 4.3, 4.4, 200, 360) + [(8.6, 24.6)]]),
++}
++LETTERS = (('XPAN', 'XPan'), ('21_9', '21:9'), ('5_4', '5:4'))
++# {name: (w, h, the capitals' top and height, the widest the sign may be, stroke, dot, gap, face values, outline)}
++KINDS = (('BAR', 80, 60, 17.5, 25.0, 66, 3.1, 4.6, 3.8, (10, 11, 12), 'bar'),
++         ('CELL', 128, 39, 6.5, 25.0, 100, 2.9, 4.4, 4.8, (13, 14, 15), ''),
++         ('LIVE', 37, 28, 4.0, 17.0, 32.5, 2.3, 3.8, 2.6, (10, 11, 12), 'live'))
++
++
++def sample(paths):
++    """The distance from a place to the nearest path, and to the nearest dot"""
++    segs, dots = [], []
++    for p in paths:
++        if len(p) == 1:
++            dots.append(p[0])
++        segs += zip(p, p[1:])
++
++    def near(x, y):
++        best = 1e9
++        for (x0, y0), (x1, y1) in segs:
++            dx, dy = x1 - x0, y1 - y0
++            t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / ((dx * dx + dy * dy) or 1)))
++            best = min(best, math.hypot(x - x0 - t * dx, y - y0 - t * dy))
++        return best, min((math.hypot(x - a, y - b) for a, b in dots), default=1e9)
++    return near
++
++
++def draw(text, w, h, top, cap, widest, stroke, dot, gap, face, outline):
++    k, inner = cap / CAP, stroke + gap
++    middles = sum(GLYPHS[c][0] for c in text) * k
++    across = min(1.0, (widest - stroke - inner * (len(text) - 1)) / middles)      # a wide word is set narrower
++    x, paths = (w - middles * across - inner * (len(text) - 1)) / 2, []
++    for c in text:
++        width, glyph = GLYPHS[c]
++        paths += [[(x + px * k * across, top + py * k) for px, py in p] for p in glyph]
++        x += width * k * across + inner
++    near, ss, px = sample(paths), 4, [[0] * w for _ in range(h)]
++    for py in range(h):
++        for qx in range(w):
++            hit = 0
++            if near(qx + .5, py + .5)[0] < stroke + 1 or near(qx + .5, py + .5)[1] < dot + 1:
++                for i in range(ss * ss):
++                    d, e = near(qx + (i % ss + .5) / ss, py + (i // ss + .5) / ss)
++                    hit += d <= stroke / 2 or e <= dot / 2
++            c = hit / (ss * ss)
++            px[py][qx] = face[0] if c >= .75 else face[1] if c >= .4 else face[2] if c > .1 else 0
++    if outline:
++        ink = [(x, y) for y in range(h) for x in range(w) if px[y][x]]
++        for y in range(h):
++            for x in range(w):
++                if px[y][x]:
++                    continue
++                d = min((x - a) ** 2 + (y - b) ** 2 for a, b in ink)
++                px[y][x] = (7 if d <= 5 else 0) if outline == 'bar' else 7 if d == 1 else 9 if d <= 4 else 0
++    return px
++
++
++def encode(px):
++    h, w, codes = len(px), len(px[0]), []
++    for row in px:
++        x = 0
++        while x < w:
++            run = 1
++            while x + run < w and run < 16 and row[x + run] == row[x]:
++                run += 1
++            codes.append(row[x] << 4 | run - 1)
++            x += run
++    out = struct.pack('<I', h - 1 | w - 1 << 12 | 0x0b << 24)
++    for i in range(0, len(codes), 5):
++        out += struct.pack('<Q', sum(c << 12 * k for k, c in enumerate(codes[i:i + 5])))
++    return struct.unpack(f'<{len(out) // 4}I', out)
++
++
++def main():
++    print('/* Made by tools/mkcropsigns.py: do not edit. The bitmaps of XPan, 21:9 and 5:4 (cropmenu.c) */\n'
++          '#ifndef CROPSIGNS_H\n#define CROPSIGNS_H\n#include "omk_types.h"\n')
++    for name, w, h, *rest in KINDS:
++        for tag, text in LETTERS:
++            words = encode(draw(text, w, h, *rest))
++            print(f'static const u32 cs_{name.lower()}_{tag.lower()}[] = {{')
++            for i in range(0, len(words), 10):
++                print('    ' + ' '.join(f'0x{v:08x},' for v in words[i:i + 10]))
++            print('};')
++    print('\n#endif')
++
++
++if __name__ == '__main__':
++    main()
+-- 
+2.43.0
+

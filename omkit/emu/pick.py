@@ -51,7 +51,6 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
      'gen-lists gen-looks-colour gen-looks-mono'),
     (r'su_(options|explain)|sk_(new_from|new|do)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-more-grid'),
     (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-more-grid'),
-    (r'(su|sk)_crop\w*', 'gen-more-crop'),
     (r'su_more|sk_more', 'gen-more-grid touch-more'),
     (r'su_name|sk_(save_name|name_from|same)|take_name|name_open', 'gen-more-name gen-more-name-touch'),
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),

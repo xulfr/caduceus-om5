@@ -577,7 +577,6 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     static char b[64];
     const struct strip_ui *u=&s->strip;
     int n=0,none=u->kind!=SK_STOCK&&s->page!=ST_LIBRARY&&(u->kind==SK_MONO?s->mono_ui->source:s->ws->src)<0;
-    if(g==SI_CROP)return u->can>>g&1?"The photo's shape, for every recipe: XPan, 21:9, 5:4.":"This card's OMKit has no crops.";
     if(g==SI_PHOTO)return s->photo_can?"On a photo from the card, not on Live View.":"This card's OMKit cannot show photos.";
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
@@ -1333,38 +1332,11 @@ static const char *su_edited(const struct studio_style *s)      /* the recipe in
     if(s->strip.kind==SK_MONO)return s->mono_ui->source>=0&&s->mono_names?s->mono_names[s->mono_ui->source]:"New recipe";
     return s->ws_title;
 }
-/* The photo's shape (D220): the camera's own, or a crop of ours over the shape it is made from */
-static const struct { const char *name,*chip,*waits; short w,h; } su_crops[OMK_CROPS]={{"Off","Crop",0,96,72},
-    {"XPan 65:24","Crop: XPan","Waits for Image Aspect 16:9 and a photo mode",96,36},{"21:9","Crop: 21:9","Waits for Image Aspect 16:9 and a photo mode",96,41},
-    {"5:4","Crop: 5:4","Waits for Image Aspect 4:3 and a photo mode",90,72}};
-static int su_crop_at(const struct strip_ui *u){return u->crop==CADDRV_NO_CROP?0:strip_at((int)(u->crop&OMK_CROP_MASK),OMK_CROPS);}
-static void su_crop(struct display_list *d,const struct studio_style *s)
-{
-    int at=su_crop_at(&s->strip),in=s->strip.crop&OMK_CROP_IN_FORCE&&s->strip.crop!=CADDRV_NO_CROP;
-    su_scrim(d,260);
-    if(su.hot){
-        int x=28+display_advance(15,"Crop")+18,right=su_ok(d,287,"Done");
-        su_txt(d,28,288,15,100,T_MUTED,"Crop");g_dial_sign(d,x,289,0,T_CREAM);su_txt(d,x+30,288,20,160,T_CREAM,su_crops[at].name);
-        x+=48+su_adv(20,su_crops[at].name,160);
-        const char *m=s->message?s->message:!at?"The camera's own Image Aspect":in?"The JPEG; the RAW keeps it all":su_crops[at].waits;
-        su_txt(d,x,287,14,right-x-8,s->message?su_said(s->message):at&&!in?T_ALERT:T_MUTED,m);
-    }
-    for(int i=0;i<OMK_CROPS;i++){           /* each in the whole sensor's outline */
-        int x=28+i*168,on=i==at,w=su_crops[i].w,h=su_crops[i].h;
-        su_box(d,x,312,160,108,8,on?T_RAISED:T_SURFACE,on?255:0xd0);
-        if(on)su_edge(d,x,312,160,108,8,su.hot?T_CREAM:T_MUTED,su.hot?10:5);
-        su_box(d,x+32,320,96,72,2,T_BG,255);su_edge(d,x+32,320,96,72,2,T_LINE,4);
-        if(i)su_box(d,x+80-w/2,356-h/2,w,h,1,on?T_CREAM:T_MUTED,0x50);
-        su_edge(d,x+80-w/2,356-h/2,w,h,2,on?T_CREAM:T_MUTED,8);
-        su_mid(d,x+80,411,14,150,on?T_CREAM:T_MUTED,su_crops[i].name);
-        hit_add(x-4,308,168,116,HIT_ITEM,i,-1,-1,0,0,0);
-    }
-}
 static void su_more(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
     const struct strip_ui *u=&s->strip;
     const char *n[SI_COUNT]={"New from this","Copy a tool in","Undo changes","Recipe card",s->starred?"Unfavourite":"Favourite","Rename",
-                             "Delete","Settings","Photo",su_crops[su_crop_at(u)].chip},*name;
+                             "Delete","Settings","Photo"},*name;
     int g=strip_at(u->grid,SI_COUNT),can=u->can>>g&1;
     su_scrim(d,258);
     if(su.hot){                             /* what it is about, and what the item picked does to it */
@@ -1583,7 +1555,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
     b[0]=0;
     if(s->strip.kind==SK_STOCK){
         name=at==2?"More":"Its settings";w=at==2?"":s->stock_ed&&s->stock_ed->title?s->stock_ed->title:"";
-    }else if(s->strip.more){name="More";w="new from this, copy a tool in, crop, settings";}
+    }else if(s->strip.more){name="More";w="new from this, copy a tool in, settings";}
     else if(s->strip.kind==SK_MONO){
         const struct mono_look *l=&s->mono_ui->draft;char m[8];int q[6];
         name=su_mono_tools[strip_at(t,MT_COUNT)];
@@ -1715,7 +1687,6 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     }
     if(u->sub==SB_NAME){su_name(d,s);su_under(d,s,lib);return;}
     if(u->sub==SB_SETTINGS){su_settings(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
-    if(u->sub==SB_CROP){su_crop(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
     if(u->sub==SB_PHOTO){su_photo(d,s,lib);if(u->rail)su_railed(d,s,&v,278);if(!lib||u->kind==SK_STOCK)su_rail(d,s,0);return;}
     if((lib&&u->kind!=SK_STOCK)||(u->kind==SK_STOCK&&!u->stk)){
         if(u->kind==SK_STOCK)su_modes(d,s);
