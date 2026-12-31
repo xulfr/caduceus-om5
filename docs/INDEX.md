@@ -34,7 +34,7 @@
 
 ## Release preparation
 
-- [Looks and recipes: the user guide to the files, saving and backups](LOOKS-AND-RECIPES.md)
+- [Your recipes: the user guide to the recipe file, on the camera and in LookLab](RECIPES.md)
 - [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
 - [Next camera day: what to check, how to pack the release and debug cards](CAMERA-DAY-CHECKLIST.md)
 - [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)

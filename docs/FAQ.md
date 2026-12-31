@@ -10,7 +10,7 @@ These answers are for **v0.3.0-alpha1**. Answers about the old flashed builds ar
 
 **How do I open Studio?** **OK** (control panel), **Picture Mode**, **OK**. [Using it](USING-OMKIT.md).
 
-**How do I add my own recipes from a computer?** Make them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5** and put the file in `OMKIT/CADCOLOR` on the card. For v0.3.0-alpha1 press **Save STUDIO.BIN**, under **Caduceus v0.3.0-alpha1 or older?**, and replace the one there.
+**How do I add my own recipes from a computer?** Open the card's `OMKIT/CADCOLOR/RECIPES.TXT` in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), add or change recipes and save it back: [Your recipes](RECIPES.md). (v0.3.0-alpha1 reads `OMKIT/CADCOLOR/STUDIO.BIN` instead.)
 
 **Why can't I see halation, glow or clarity on the screen?** They are applied to the photo only, and the photo takes longer to save.
 
@@ -34,7 +34,7 @@ camera's image processor. Looks made for the OM-3 that use them lose those parts
 
 **Do I need the card in the camera?** Only to choose a look. A chosen look is stored in the camera.
 
-**Can I use look files from the OM-3 or the E-P7?** From the release after v0.3.0-alpha1: put the OM-3's `FILMS.BIN` or `LOOKS.BIN`, or the E-P7's `LOOKS.BIN`, in `OMKIT/CADCOLOR` as it is, or leave it in that camera's own folder, `OM3MOD` or `EP7MOD`, when the card goes in both cameras. Today: open it in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) and save up to ten as `STUDIO.BIN`; the message under the button says what that file has no room for ([formats](FORMATS.md)). LookLab's library
+**Can I use look files from the OM-3 or the E-P7?** From the release after v0.3.0-alpha1, yes: leave them in that camera's own folder on the card, `OM3MOD` or `EP7MOD`, and choose from them under **Add** in Studio, or open them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) and save for the OM-5. LookLab's library
 has the OM-3 project's looks, adapted.
 
 **The look's name did not appear.** The name is the title of the Picture Mode screen while the highlight is on the

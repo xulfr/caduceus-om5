@@ -11,7 +11,7 @@
   <a class="tab" href="../../">Tour</a>
   <a class="tab" href="../install/">Install</a>
   <a class="tab" href="../using/">Using it</a>
-  <a class="tab" href="../looks-and-recipes/">Looks and recipes</a>
+  <a class="tab" href="../recipes/">Your recipes</a>
   <a class="tab" href="../../looklab/">LookLab</a>
   <a class="tab" href="../faq/" aria-current="page">FAQ</a>
   <a class="tab" href="../safety/">Safety</a>
@@ -28,7 +28,7 @@
 <p><strong>Which cameras?</strong> The OM-5 Mark II on firmware 1.1 only. The original OM-5 has a separate <a href="../om5-prealpha/">pre-alpha for testers</a>, with no working version.</p>
 <p><strong>What gets flashed?</strong> OMKit's loader, once. Everything else is files in the <code>OMKIT</code> folder on the SD card. <a href="../install/">Install</a>.</p>
 <p><strong>How do I open Studio?</strong> <strong>OK</strong> (control panel), <strong>Picture Mode</strong>, <strong>OK</strong>. <a href="../using/">Using it</a>.</p>
-<p><strong>How do I add my own recipes from a computer?</strong> Make them in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, choose <strong>OM-5</strong>, press <strong>Save for OM-5</strong> and put the file in <code>OMKIT/CADCOLOR</code> on the card. For v0.3.0-alpha1 press <strong>Save STUDIO.BIN</strong>, under <strong>Caduceus v0.3.0-alpha1 or older?</strong>, and replace the one there.</p>
+<p><strong>How do I add my own recipes from a computer?</strong> Open the card's <code>OMKIT/CADCOLOR/RECIPES.TXT</code> in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, add or change recipes and save it back: <a href="../recipes/">Your recipes</a>. (v0.3.0-alpha1 reads <code>OMKIT/CADCOLOR/STUDIO.BIN</code> instead.)</p>
 <p><strong>Why can't I see halation, glow or clarity on the screen?</strong> They are applied to the photo only, and the photo takes longer to save.</p>
 <p><strong>The camera froze.</strong> It does not restart itself: take the battery out. Then send <code>OMKIT/LOG/CORE.LOG</code> with a <a href="https://github.com/xulfr/caduceus-om5/issues/new">report</a>.</p>
 <p><strong>How do I turn it off?</strong> Take the card out, or hold <strong>OK</strong> while switching on: the camera starts as stock. Holding <strong>INFO</strong> instead starts OMKit without extensions.</p>
@@ -44,7 +44,7 @@ a slot's own settings, which costs almost no code. Ten looks ride on the card an
 <p><strong>Why no grain, Glow, Halation, split toning, Blacks / Whites?</strong> No room, and each needs its own research on this
 camera's image processor. Looks made for the OM-3 that use them lose those parts here.</p>
 <p><strong>Do I need the card in the camera?</strong> Only to choose a look. A chosen look is stored in the camera.</p>
-<p><strong>Can I use look files from the OM-3 or the E-P7?</strong> From the release after v0.3.0-alpha1: put the OM-3's <code>FILMS.BIN</code> or <code>LOOKS.BIN</code>, or the E-P7's <code>LOOKS.BIN</code>, in <code>OMKIT/CADCOLOR</code> as it is, or leave it in that camera's own folder, <code>OM3MOD</code> or <code>EP7MOD</code>, when the card goes in both cameras. Today: open it in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a> and save up to ten as <code>STUDIO.BIN</code>; the message under the button says what that file has no room for (<a href="../formats/">formats</a>). LookLab's library
+<p><strong>Can I use look files from the OM-3 or the E-P7?</strong> From the release after v0.3.0-alpha1, yes: leave them in that camera's own folder on the card, <code>OM3MOD</code> or <code>EP7MOD</code>, and choose from them under <strong>Add</strong> in Studio, or open them in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a> and save for the OM-5. LookLab's library
 has the OM-3 project's looks, adapted.</p>
 <p><strong>The look's name did not appear.</strong> The name is the title of the Picture Mode screen while the highlight is on the
 strip of picture modes, and the top line of the super control panel while its Picture Mode cell is highlighted.

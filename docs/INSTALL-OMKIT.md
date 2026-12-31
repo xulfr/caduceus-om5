@@ -21,62 +21,7 @@ About 20 minutes the first time, a minute for an update.
   or newer.
 - The source code of the [v0.3.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1).
 
-## 1. Coming from a legacy Caduceus build
-
-Skip this if the camera has never had Caduceus, or already runs OMKit.
-
-Legacy builds (v0.1, v0.2 alphas, v0.3.0-devN, the v0.4.0-devN card-only loader) are **flashed** into the camera, and
-they replace more than OMKit's update does: OMKit's file is the main code only, so the legacy resource part would stay
-and OMKit's icons are then refused (first OMKit camera test, 2026-12-05). So:
-
-1. Copy your legacy card to the computer (keep `OM5MOD/LOOKS.BIN`).
-2. Set **Natural** in the current mode and in **C1–C4**.
-3. Flash **OM's own firmware 1.1** ([Safety › Going back](SAFETY.md#going-back-to-oms-firmware)), then delete
-   `DCOLYMP` from the card.
-4. Note the values the legacy build kept in the camera (the look each profile held, Hue / Lightness, WB per profile,
-   tints, curves, ND choice): they cannot be read from the card ([Return to stock](RETURN-TO-STOCK.md)).
-
-Your looks move over in step 3 below.
-
-## 2. Make the card files
-
-In the unzipped source folder run `python3 patch.py` (or double-click **Make SD card files**) and type `UNTESTED` when
-asked. It downloads OM's official firmware 1.1 from OM's server, checks it, applies OMKit's loader patch with OMKit's
-own firmware tool and writes:
-
-| | |
-|---|---|
-| `card/OMKIT/` | the card folder |
-| `card/DCOLYMP/E1489999.BIN` | the loader update, flashed once |
-| `card/restore/DCOLYMP/E1489999.BIN` | OM's own firmware 1.1, to go back. **Keep it** |
-
-If OM's server no longer serves 1.1, put `OLY_E_148_1100_0000_0000.BIN` next to `patch.py` and run again.
-
-## 3. Flash the loader (once)
-
-Skip this if the camera already runs OMKit and no OM firmware was installed since (`python3 patch.py --card-only`
-then makes just the card folder, or download the release's card ZIP).
-
-1. Copy `card/DCOLYMP` to the top of the SD card.
-2. Camera off, **hold OK**, switch on, and follow the camera's update. Do not switch off while it runs.
-3. Check that the camera starts normally, then **delete `DCOLYMP`** from the card: with an update file there, the
-   loader does nothing.
-
-OMKit's [guide for this camera](https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md)
-describes the loader in full.
-
-## 4. Copy the card folder
-
-1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
-2. Copy `card/OMKIT` to the top of the SD card. Keep what is yours when updating: the recipe files
-   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `RECIPES.TXT` or `STUDIO.BIN` from LookLab.
-
-Coming from a legacy Caduceus build, your looks move over with:
-
-```sh
-python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD --dry-run    # see what it would do
-python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD
-```
+## 1. Looks from a legacy build (`OM5MOD`) do not move over to a version after v0.3.0-alpha1.
 
 ## 5. First start
 
@@ -98,7 +43,6 @@ adds:
 | | `home = cc` / `cp` | colour recipes go to Color Creator or to Colour Profiles 1–3 (`cp`, the default since 2026-12-12) |
 | | `studio = off` | no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (`CURRENT.DAT`); the camera's own screens stay. (`shelf` and `fullscreen` went with the old shelf on 2026-12-10) |
 | | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN` (in the package from CADCOLOR 0.25); glow, halation and clarity need `[optics] layer = on` |
-| | `other_looks = auto`, `om3`, `ep7`, `off` | which other camera's look file is read from its own folder on the card: `OM3MOD`, then `EP7MOD` (`auto`, the default), one of them, or neither |
 | | `mono_preview = off` | a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13) |
 | | `lib_preview = off` | the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23) |
 | | `remember = off` | the recipe's name and values not written into the EXIF comment of new photos (after v0.3.0-alpha1, CADCOLOR 0.70; not camera-tested) |
@@ -125,25 +69,11 @@ adds:
 
 ## Your own recipes
 
-Pick or build up to 32 in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5**, and
-put the file, `RECIPES.TXT`, in `OMKIT/CADCOLOR` on the card. They take the place of the built-in colour recipes; delete the file to
-go back. Recipes you saved on the camera stay; favourite marks on built-in ones are cleared. v0.3.0-alpha1 cannot read this file: open
-**Caduceus v0.3.0-alpha1 or older?** in LookLab, press **Save STUDIO.BIN** (up to ten) and replace `OMKIT/CADCOLOR/STUDIO.BIN`.
-
-From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS.BIN`) or for E-P7 (`LOOKS.BIN`) works too:
-copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
-opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
-
-**A recipe from a photo** goes the same way ([how](USING-OMKIT.md#your-own-recipes)).
-
-**One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio
-reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
-is used. A look file in `OMKIT/CADCOLOR` goes before either: delete an old copy there. To choose, put `other_looks = om3`,
-`ep7` or `off` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`. Changes made on the other camera itself are not in its file.
+One file, `OMKIT/CADCOLOR/RECIPES.TXT`, for the camera and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/): [Your recipes](RECIPES.md).
 
 ## Updating
 
-Copy the new release's `OMKIT` folder over the old one, keeping the files listed above, then switch off for 10 seconds.
+Copy the new release's files into the `OMKIT` folder you have, then switch off for 10 seconds.
 The loader is not flashed again unless the release notes say so.
 
 ## Going back

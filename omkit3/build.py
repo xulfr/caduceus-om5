@@ -156,11 +156,6 @@ def card(out, repo, ini, name, files):
         if fname.endswith('.OMM') and (wanted is None or fname[:-4] in wanted):
             (folder / 'MODULES' / fname).write_bytes(path.read_bytes())
     (folder / 'OMKIT.INI').write_bytes(text)
-    for rel, json_src in build020.CARD_FILES.get(ini.stem, {}).items():    # generated, never committed
-        dest = folder / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        src = build020.films_json(json_src, out / f'films-{ini.stem}.json')
-        run([sys.executable, ROOT / 'card/mklooks.py', src, dest], quiet=True)
     if re.search(rb'^\[optics\][^\[]*^effects\s*=\s*on', text, re.M | re.S):   # the phase `raw`: its programs
         run([sys.executable, repo / 'tools/dspset.py', 'copy', 'dsp', folder / 'DSP'], quiet=True)
     if camera and wanted and 'CADCOLOR' in wanted:
@@ -170,10 +165,10 @@ def card(out, repo, ini, name, files):
             'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio uses them as\r\n'
             "its grain types; OMKit core reads every .GRN here at power-on.\r\n", newline='')
         run([sys.executable, repo / 'tools/presetset.py', 'copy', folder / 'FILMLOOK'], quiet=True)
-        (folder / 'FILMLOOK' / 'README.TXT').write_text(     # D111: Studio's Film tab
+        (folder / 'FILMLOOK' / 'README.TXT').write_text(     # D111, D271: Add recipes, Films
             'Film presets from OMKit (github.com/necrostaz/omkit, resources/modules/filmlook/presets),\r\n'
             'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio lists every\r\n'
-            '.ISP file here on its Film tab; add your own beside them. Film names describe a look and\r\n'
+            '.ISP file here under Add recipes, Films; put your own beside them. Film names describe a look and\r\n'
             'are trademarks of their owners, who have no part in this.\r\n', newline='')
 
 

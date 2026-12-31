@@ -6,7 +6,7 @@ flashed loader stays as it is.
     python3 omkit3/pack-card.py OUT card.zip [--debug] [--studio on|off] [--effects on|off]
                                  [--bird left|right|sweep] [--nnt DIR] [--find DIR]
 
-OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
+OUT is an omkit3/build.py output. --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
 --studio (default on; off leaves Studio's screens out, DECISIONS.md D21, D25).
 --effects (default off, the owner's round 28 on the 0.2.0 line): on - Studio's glow, halation, clarity, Star Light, Soft
@@ -156,9 +156,7 @@ sites = sum(len(re.findall(r'(?m)^(?:jump|word|region)\b', (HERE / 'ext' / Path(
 if sites > room:
     ap.error(f'the extensions declare {sites} sites, core has room for {room}')
 files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
-if args.studio == 'on':
-    # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
-    files['OMKIT/CADCOLOR/STUDIO.BIN'] = (HERE.parent / 'releases/v0.4.0-dev3/LOOKS.BIN').read_bytes()
+# No recipe file: an update must never replace the owner's, and Studio starts with its own ten (D270)
 files['CAMERA-TRIAL.md'] = (HERE / ('NNT-TRIAL.md' if args.nnt else 'BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(d).hexdigest()}  {n}\n' for n, d in sorted(files.items())).encode()
 

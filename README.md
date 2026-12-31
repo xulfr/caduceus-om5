@@ -74,7 +74,8 @@ unknown. There is no working version: the one camera report so far, for pre-alph
 | `firmware/om5ii/` | The patch for OM-5 Mark II 1.1 (E148): `hsl.s` (colour editor, profiles), `films.s` (looks), `wb.s` (white balance), `boot.s` (the card's init / start), `loader.s` and `base.s` (the flashed base), `base.ld` / `card.ld` (base and card addresses), `color_profiles.py`, `nd64.py`, and `patch.json` with every changed range and its hashes |
 | `patch.py`, `releases/` | The user installer (Python only) and each release's byte edits and expected hashes |
 | `patches/ports/om-5-i-from-ii/` | The original OM-5 (E144) builder |
-| `card/mklooks.py`, `looklab/` | `LOOKS.BIN` writer in Python, and LookLab (static web app, no build step); format in [FORMATS.md](docs/FORMATS.md) |
+| `looklab/` | LookLab (static web app, no build step): opens and saves the camera's recipe file; formats in [FORMATS.md](docs/FORMATS.md) |
+| `card/mklooks.py` | writer of the older releases' `LOOKS.BIN` |
 | `tools/` | `oly_patch.py` (strict build from source), `oly_patch_record.py` (re-record hashes after a source change), `mkrelease.py`, `mksite.py` (site pages), `fetch_stock.py` (OM's firmware files) |
 | `tools/dev/` | Emulator sessions and tracing (`sess.mjs`, `calls.mjs`, `calltree.py`) and cross-build comparison (`xbuild.mjs`, `sram_compare.py`) |
 | `tests/` | Unit, release-reproduction and emulator regression tests ([how to run](tests/README.md)) |

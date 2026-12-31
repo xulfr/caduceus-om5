@@ -2,14 +2,14 @@
 
 ## Unreleased
 
-- LookLab asks for your camera, OM-5, OM-3 or E-P7, and picks the file. For the OM-5 that is `RECIPES.TXT`, with every setting; `STUDIO.BIN`, for v0.3.0-alpha1 and older,
-  is under "Caduceus v0.3.0-alpha1 or older?".
-- Share a recipe from a photo: new photos carry the whole recipe, and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) opens it from the JPEG or ORF ("Recipe from a photo"),
-  from pasted text ("Paste a code") and copies any look as such a line. `RECIPES.TXT`, a new file LookLab saves for `OMKIT/CADCOLOR`, brings whole recipes back to Studio, film preset
-  and tone curve included. Photos with the earlier note still work. Black and white recipes are not noted in photos. Not camera-tested.
+- One recipe file. Every recipe, colour and black and white, is in `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/)
+  both open and save; Studio keeps a safety copy beside it. The ten starters are ordinary recipes you can change or delete. Films, starters and the looks of an OM-3 or E-P7 card
+  are under **Add**. The recipe libraries of earlier versions (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `STUDIO.BIN`) are not read. [How it works](docs/RECIPES.md). Not camera-tested.
+- Share a recipe from a photo: new photos carry the whole recipe, and LookLab opens it from the JPEG or ORF ("Recipe from a photo"),
+  from pasted text ("Paste a code") and copies any recipe as such a line. Black and white recipes are not noted in photos. Not camera-tested.
+- LookLab asks for your camera, OM-5, OM-3 or E-P7, and picks the file.
 - A recipe can hold its own ISO for photos, colour and black and white (Studio, the ISO tool). The camera changes to it with the recipe, and your own ISO comes back with the
-  next recipe that has none, also after a power-off. The film ISOs in an OM-3's `FILMS.BIN` are read, and LookLab shows, edits and saves them. Once a recipe with an ISO is saved,
-  older versions cannot save to that recipe library: keep a copy of `STUDY2A.DAT` and `STUDY2B.DAT`. Not camera-tested.
+  next recipe that has none, also after a power-off. The film ISOs in an OM-3's `FILMS.BIN` are read, and LookLab shows, edits and saves them.  Not camera-tested.
 - Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
   off before it shows another one on the photo. `[CADCOLOR] remember = off` turns it off. Not camera-tested.
 - Studio can develop a saved photo's own RAW with the recipe when the dial rests, with a close-up at full size. Off unless `[CADCOLOR] photo_raw = on`,
@@ -21,25 +21,20 @@
   that never ran on this line is gone, with its settings `cc_mono` and `mono_home`. After a failed card write every changed recipe is kept, not only the
   last one. Not camera-tested.
 - No pink halo round a blown white light at negative Clarity. Not camera-tested.
-- One card in several cameras: Studio reads the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
-  (`OM3MOD`, `EP7MOD`), so nothing is copied. Those folders are never written to. `[CADCOLOR] other_looks` chooses or turns it off.
-  Not camera-tested.
+- One card in several cameras: Studio lists the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
+  (`OM3MOD`, `EP7MOD`) under Add. Those folders are never written to. Not camera-tested.
 - An OM-3 film file with black and white films from its v0.42 (a Color Filter past Green, or its level) keeps the curves and
   colour mix of the other films; before, they were all dropped and the black and white ones came in colour.
 - Recipes on a photo already taken: in Play, on a RAW, OK, RAW Data Edit, Current, the front dial goes through your recipes, the rear dial
-  through Colour, Film and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
+  through Colour and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
 - Studio can show a saved photo in place of Live View: Options or More, then Photo. Recipes, their edits and the camera's basic picture
   modes are shown on the newest JPEG of the card or on any other; the photo itself is never changed. White balance temperature, grain,
   glow, halation, clarity and sharpness are not shown on it. Not camera-tested.
 - Studio no longer lists the picture modes and ART filters unticked in the camera's menu; with every ART filter unticked there is no
   Art list. Not camera-tested.
-- OM Kit's 32 film presets are in Studio on a Film list, and can be edited and saved as recipes. Once an edited film is saved,
-  v0.3.0-alpha1 cannot read that recipe library: keep a copy of `STUDY2A.DAT` and `STUDY2B.DAT`. Not camera-tested.
-- Studio reads the look files of Caduceus for OM-3 (`FILMS.BIN`, `LOOKS.BIN`) and for E-P7 (`LOOKS.BIN`) as they are, and
-  LookLab opens and saves them. `STUDIO.BIN` cards stay as they were. Not camera-tested.
-  [What carries over](docs/FORMATS.md#looks-from-other-cameras).
+- OM Kit's 32 film presets are in Studio under Add. Not camera-tested.
+- LookLab opens and saves the look files of Caduceus for OM-3 (`FILMS.BIN`, `LOOKS.BIN`) and for E-P7 (`LOOKS.BIN`). [What carries over](docs/FORMATS.md#looks-from-other-cameras).
 - Star Light keeps the colour of each lamp and its rays are thin lines; Clarity deepens shadows as well as brightening. Not camera-tested.
-- Recipes can be saved on a card that has only a `LOOKS.BIN`; before, every save there failed.
 
 ## v0.3.0-alpha1
 

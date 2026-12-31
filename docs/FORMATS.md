@@ -40,16 +40,17 @@ non-ASCII bytes. Older saved names containing these bytes display `?` in their p
 not rewritten. LookLab and the Python writer also reject leading and trailing spaces.
 
 The camera checks the length, magic, version, count, CRC and every byte in the table against its range; a file
-that fails is ignored as a whole. Writers: `card/mklooks.py`, LookLab (`looklab/app.js`), byte-identical.
+that fails is ignored as a whole. Writer: `card/mklooks.py`. The OM5F file belongs to the releases up to
+v0.3.0-alpha1; the current Studio does not read it (D270).
 
 On Caduceus for OMKit (the `omkit/` line, not released) the same file goes in `C:\OMKIT\CADCOLOR\LOOKS.BIN`:
 CADCOLOR reads it with the same checks ([omkit/README.md](../omkit/README.md)).
 
 ## Looks from other cameras
 
-Since CADCOLOR 0.66 (after v0.3.0-alpha1; not camera-tested) Studio also reads the look files of the other two Caduceus
-projects, unchanged and under their own names, from `C:\OMKIT\CADCOLOR`, and since CADCOLOR 0.70 also where those cameras
-keep them, `C:\OM3MOD` and `C:\EP7MOD`, so that one card serves more than one camera:
+Studio reads the look files of the other two Caduceus projects, unchanged and where those cameras keep them, `C:\OM3MOD` and
+`C:\EP7MOD`, so that one card serves more than one camera. It lists their looks under **Add** (since CADCOLOR 0.78, D271; not
+camera-tested): one that is used or edited becomes a recipe in `RECIPES.TXT`. The folders are never written to.
 
 | File | Magic | From | Looks |
 |---|---|---|---|
@@ -57,16 +58,8 @@ keep them, `C:\OM3MOD` and `C:\EP7MOD`, so that one card serves more than one ca
 | `LOOKS.BIN`, with `CURVES.BIN` beside it if there is one | `OM3P`, `OM3K` | OM-3 | up to 20 |
 | `LOOKS.BIN` | `EP7B`, version 3 or 4 | E-P7 | up to 32 |
 
-The first valid one is used, in this order:
-
-1. in `OMKIT\CADCOLOR`: `RECIPES.TXT` ([below](#recipestxt), since CADCOLOR 0.74), `FILMS.BIN`, then another camera's `LOOKS.BIN`
-2. in `OM3MOD`: `FILMS.BIN`, then `LOOKS.BIN`; `CURVES.BIN` and `FILMISO.BIN` (each look's ISO) beside them, where `FILMS.BIN` does not hold them
-3. in `EP7MOD`: `LOOKS.BIN`
-4. in `OMKIT\CADCOLOR`: `STUDIO.BIN`, then our own `LOOKS.BIN`
-
-One file at a time: looks of two files are not mixed. So a copy in `OMKIT\CADCOLOR` hides a newer file in `OM3MOD`. `[CADCOLOR]
-other_looks` chooses: `auto` (2 and 3, the default), `om3` (2 alone), `ep7` (3 alone), `off` (neither). The two folders are only
-read: recipes, stars and edits made in Studio are saved in `OMKIT\CADCOLOR`. What the other cameras change in the camera is
+In `OM3MOD` a `FILMS.BIN` goes before the `LOOKS.BIN` beside it; `CURVES.BIN` and `FILMISO.BIN` (each look's ISO) are read beside
+either, where `FILMS.BIN` does not hold them. What the other cameras change in the camera is
 not in these files (the OM-3 keeps it in its own memory, the E-P7 in `BUNDLES.BIN`), so Studio shows the looks as LookLab or the
 Control Panel wrote them. The log names the file: `OM3MOD\FILMS.BIN: 20 looks from the OM-3`. The formats are described by their projects: [OM-3](https://github.com/androidfanman/caduceus-om3/blob/main/docs/FORMATS.md),
 E-P7 (`tools/ep7_looks_bin.py` and `docs/LOOK_FORMAT_V4.md` in
@@ -127,9 +120,35 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 
 ### RECIPES.TXT
 
-Since CADCOLOR 0.74 (D242): a text file of such lines in `OMKIT\CADCOLOR`, up to 32, each up to 128 characters, so nothing is left out for room. Empty lines and lines that start
-with `#` are passed over; any other line that is not whole is left out and counted in the log. The first line has to be a recipe or a `#` line. It goes before every file in the
-list above and, like them, takes the place of the built-in looks; recipes saved on the camera stay. LookLab writes it for the OM-5 (D266).
+Every recipe of the photographer's, colour and black and white, in one text file in `OMKIT\CADCOLOR` that Studio and LookLab both read and write
+(CADCOLOR 0.78, D270; not camera-tested). Beside it Studio keeps its own safety copy, `RECIPES.BAK`, in the same format.
+
+    # Caduceus recipes 1, save 41
+    41* Caduceus Portra 400: <code>
+    + <code>
+    Caduceus-BW Red Filter: <code>
+    # End: 2 recipes
+
+| Line | What |
+|---|---|
+| `# Caduceus recipes F, save N` | F: the format, 1. N: the number of the camera's last save in this file; a program that writes the file keeps it |
+| `Caduceus NAME: CODE` | a colour recipe: the line [a photo has](#the-recipe-in-a-photo), up to 128 characters, so nothing is left out for room. White balance shift 0/0 that is set, not absent, has a group of its own at the end |
+| `Caduceus-BW NAME: CODE` | a black and white recipe: in the same characters, the same check of two bytes as in a photo's line, then a signed byte for each value (`enum mono_control` in `mono.h`) |
+| `+ CODE` | what Studio mixed the colour recipe above from. Studio's alone: keep it as it is, drop it when the recipe changes |
+| in front of a recipe | the number of the save it was last changed in, then `*` for a favourite, then a space. All of it may be missing |
+| `# End: N recipes` | the number of recipes. Missing, or more than were read: the file was cut short |
+
+Lines end in CR LF (LF is read too). A byte order mark, empty lines and other `#` lines are passed over. Order is the list's order. Up to 100 of
+each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.
+
+**Reading.** A file that is whole (every line good, none missing) is used. Else the safety copy, if that is whole. If neither is, or if the format is a later one or
+there are too many recipes, what can be read is shown and nothing is ever written over it. With no file at all Studio has its starters (`starters.h`).
+
+**Saving.** First `RECIPES.BAK`, read back; then `RECIPES.TXT`, read back. One of the two is whole at every moment. Studio does not save over a file that
+changed since it was read.
+
+**A file from a computer** is one that is whole and is not the safety copy. If the safety copy has recipes with a save number above the file's N that are not in it, they were
+made or changed on the camera after the file was copied off: Studio asks once whether to add them.
 
 ## Where a look lives in the camera
 

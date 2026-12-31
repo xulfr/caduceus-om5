@@ -1,0 +1,50 @@
+# Your recipes
+
+> For the release after **v0.3.0-alpha1**.
+
+**In short:** a **recipe** is a named set of settings: colours, tone, white balance, grain and so on. All your recipes are in one
+file on the SD card, `OMKIT/CADCOLOR/RECIPES.TXT`. Studio on the camera and LookLab on your computer open the same file, and
+both save to it. To back up, copy that file.
+
+## On the camera
+
+A new card starts with ten colour and six black and white recipes. They are yours: change, rename or delete any of them.
+
+| You want to | Do this |
+|---|---|
+| Change a recipe | Choose it, press **Down**, edit. It saves by itself when you leave the tool or leave Studio. |
+| Keep the old one too | **Up**, **New recipe from this**, then edit the copy. |
+| Go back to how it was | **Undo changes**, before you leave Studio. |
+| Get more recipes | Turn the rear dial to **Add**: the ten starters, film presets, and recipes from an OM-3 or E-P7 card. **OK** puts the one you choose in your list and uses it. |
+
+You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
+changes to them stay in the camera.
+
+## On your computer
+
+1. Put the card in the computer and open [LookLab](https://xulfr.github.io/caduceus-om5/looklab/).
+2. **Open a file**, and choose `OMKIT/CADCOLOR/RECIPES.TXT`. (There is no such file until you have saved a recipe on the camera.
+   Then start from the starter recipes in LookLab.)
+3. Add, change or remove recipes, and press **Save**.
+
+In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
+the card, and make sure that it is called `RECIPES.TXT`.
+
+LookLab keeps your black and white recipes as they are; you edit those on the camera.
+
+## What happens to my recipes if...
+
+| | |
+|---|---|
+| **I copy a file from LookLab to the card** | It becomes your list, exactly as you saved it. |
+| **I changed recipes on the camera in the meantime** | Studio notices that they are not in the new file and asks once: **Add them** or **Leave out**. |
+| **I delete a recipe I am shooting with** | Your photos stay the same until you choose another one. |
+| **The card comes out during a save** | Studio keeps a safety copy beside the file, `RECIPES.BAK`, and uses it by itself. |
+| **I update Caduceus** | Copy the new files into the `OMKIT` folder you have. They hold no recipe file, so yours stays. On a Mac, do not choose **Replace** for a folder: that deletes what is in it. |
+| **I use another SD card** | Copy `RECIPES.TXT` to the same folder there. |
+
+## From a photo
+
+A photo taken with a colour recipe carries it. In LookLab press **Recipe from a photo** and choose the camera's own JPEG or
+ORF. **Copy this recipe's code** gives a line of text to send to someone, and **Paste a code** takes one. Apps and websites often
+remove the recipe when they make a copy of a photo.

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your recipes · Caduceus for OM-5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site/doc.css"></head><body>
+<a class="skip" href="#content">Skip to content</a>
+<nav class="topnav" aria-label="Main"><div class="in">
+  <a class="brand" href="../../">Caduceus for OM-5</a>
+  <a class="tab" href="../../">Tour</a>
+  <a class="tab" href="../install/">Install</a>
+  <a class="tab" href="../using/">Using it</a>
+  <a class="tab" href="../recipes/" aria-current="page">Your recipes</a>
+  <a class="tab" href="../../looklab/">LookLab</a>
+  <a class="tab" href="../faq/">FAQ</a>
+  <a class="tab" href="../safety/">Safety</a>
+  <a class="tab" href="../roadmap/">Roadmap</a>
+  <a class="tab" href="../changelog/">Changelog</a>
+  <a class="tab" href="https://github.com/xulfr/caduceus-om5">GitHub ↗</a>
+</div></nav>
+<div class="banner"><strong>Experimental firmware.</strong> Caduceus is an early, unofficial release for the OM-5 Mark II on firmware 1.1. Installing any modified firmware carries a risk to your camera. <a href="../safety/">Read the safety notes.</a></div>
+<main class="wrap" id="content">
+<div class="lead">
+<h1 id="your-recipes">Your recipes</h1>
+<blockquote>
+<p>For the release after <strong>v0.3.0-alpha1</strong>.</p>
+</blockquote>
+<p><strong>In short:</strong> a <strong>recipe</strong> is a named set of settings: colours, tone, white balance, grain and so on. All your recipes are in one
+file on the SD card, <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. Studio on the camera and LookLab on your computer open the same file, and
+both save to it. To back up, copy that file.</p>
+</div>
+<nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#on-your-computer">On your computer</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
+<section class="card">
+<h2 id="on-the-camera">On the camera</h2>
+<p>A new card starts with ten colour and six black and white recipes. They are yours: change, rename or delete any of them.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>You want to</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Change a recipe</td>
+<td>Choose it, press <strong>Down</strong>, edit. It saves by itself when you leave the tool or leave Studio.</td>
+</tr>
+<tr>
+<td>Keep the old one too</td>
+<td><strong>Up</strong>, <strong>New recipe from this</strong>, then edit the copy.</td>
+</tr>
+<tr>
+<td>Go back to how it was</td>
+<td><strong>Undo changes</strong>, before you leave Studio.</td>
+</tr>
+<tr>
+<td>Get more recipes</td>
+<td>Turn the rear dial to <strong>Add</strong>: the ten starters, film presets, and recipes from an OM-3 or E-P7 card. <strong>OK</strong> puts the one you choose in your list and uses it.</td>
+</tr>
+</tbody>
+</table></div>
+<p>You can have 100 colour and 100 black and white recipes. <strong>Camera</strong> and <strong>Art</strong> are the camera's own picture modes, not recipes;
+changes to them stay in the camera.</p>
+</section>
+<section class="card">
+<h2 id="on-your-computer">On your computer</h2>
+<ol>
+<li>Put the card in the computer and open <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>.</li>
+<li><strong>Open a file</strong>, and choose <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. (There is no such file until you have saved a recipe on the camera.
+   Then start from the starter recipes in LookLab.)</li>
+<li>Add, change or remove recipes, and press <strong>Save</strong>.</li>
+</ol>
+<p>In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
+the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
+<p>LookLab keeps your black and white recipes as they are; you edit those on the camera.</p>
+</section>
+<section class="card">
+<h2 id="what-happens-to-my-recipes-if">What happens to my recipes if...</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>I copy a file from LookLab to the card</strong></td>
+<td>It becomes your list, exactly as you saved it.</td>
+</tr>
+<tr>
+<td><strong>I changed recipes on the camera in the meantime</strong></td>
+<td>Studio notices that they are not in the new file and asks once: <strong>Add them</strong> or <strong>Leave out</strong>.</td>
+</tr>
+<tr>
+<td><strong>I delete a recipe I am shooting with</strong></td>
+<td>Your photos stay the same until you choose another one.</td>
+</tr>
+<tr>
+<td><strong>The card comes out during a save</strong></td>
+<td>Studio keeps a safety copy beside the file, <code>RECIPES.BAK</code>, and uses it by itself.</td>
+</tr>
+<tr>
+<td><strong>I update Caduceus</strong></td>
+<td>Copy the new files into the <code>OMKIT</code> folder you have. They hold no recipe file, so yours stays. On a Mac, do not choose <strong>Replace</strong> for a folder: that deletes what is in it.</td>
+</tr>
+<tr>
+<td><strong>I use another SD card</strong></td>
+<td>Copy <code>RECIPES.TXT</code> to the same folder there.</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2 id="from-a-photo">From a photo</h2>
+<p>A photo taken with a colour recipe carries it. In LookLab press <strong>Recipe from a photo</strong> and choose the camera's own JPEG or
+ORF. <strong>Copy this recipe's code</strong> gives a line of text to send to someone, and <strong>Paste a code</strong> takes one. Apps and websites often
+remove the recipe when they make a copy of a photo.</p>
+</section>
+<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RECIPES.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
+</main>
+</body></html>
