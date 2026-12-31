@@ -41,6 +41,9 @@
   .msg { min-height: 1.5em; font-size: .9rem; color: var(--soft); margin: .7rem 0 0; }
   .msg.bad { color: #c62828; font-weight: 600; }
   #code { width: 100%; box-sizing: border-box; font: .82rem var(--mono); margin: .6rem 0 .4rem; padding: .5em; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  #older { margin-top: .8rem; }
+  #older summary { cursor: pointer; }
+  #older button { color: var(--ink); }
   .save { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
   @media (max-width: 1100px) { .lab { grid-template-columns: 15rem minmax(0, 1fr); } .lab .edit { grid-column: 1 / -1; } }
   @media (max-width: 700px) { .lab { grid-template-columns: 1fr; } }
@@ -61,20 +64,24 @@
       <button id="add" type="button">New</button><button id="dup" type="button">Duplicate</button><button id="del" type="button">Remove</button>
       <button id="up" type="button" aria-label="Move up">↑</button><button id="down" type="button" aria-label="Move down">↓</button>
     </div>
-    <label class="hint" for="target">Save for</label>
+    <label class="hint" for="target">Your camera</label>
     <select id="target">
-      <option value="om5">OM-5: STUDIO.BIN</option>
-      <option value="recipes">OM-5, whole recipes: RECIPES.TXT</option>
-      <option value="om3">OM-3 + OM-5: FILMS.BIN</option>
-      <option value="ep7">E-P7 + OM-5: LOOKS.BIN</option>
+      <option value="recipes">OM-5</option>
+      <option value="om3">OM-3</option>
+      <option value="ep7">E-P7</option>
     </select>
     <p class="hint" id="where"></p>
-    <p class="hint">Old flashed builds (up to v0.2.0): rename <code>STUDIO.BIN</code> to <code>LOOKS.BIN</code> and put it in a folder <code>OM5MOD</code> at the top of the card.</p>
     <div class="save">
-      <button class="btn" id="savebin" type="button">Save STUDIO.BIN</button>
+      <button class="btn" id="savebin" type="button">Save for OM-5</button>
       <label class="file">Open a saved file<input id="openbin" type="file" accept=".bin,.BIN,.txt,.TXT"></label>
       <button class="file" id="starter" type="button">Starter looks</button>
     </div>
+    <details class="hint" id="older">
+      <summary>Caduceus v0.3.0-alpha1 or older?</summary>
+      <p>These versions can't read <code>RECIPES.TXT</code>. Save <code>STUDIO.BIN</code> instead: up to ten looks, without the settings under More settings.</p>
+      <p>v0.3.0-alpha1: put it in the folder <code>OMKIT/CADCOLOR</code>, over the one there. Flashed builds, up to v0.2.0: rename it to <code>LOOKS.BIN</code> and put it in the folder <code>OM5MOD</code>.</p>
+      <button class="file" id="saveold" type="button">Save STUDIO.BIN</button>
+    </details>
     <h3>Share a recipe</h3>
     <p class="hint">Photos taken with a Studio recipe carry it. Open one to add its recipe to your looks.</p>
     <div class="save">

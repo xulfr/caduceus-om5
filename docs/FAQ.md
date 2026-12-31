@@ -10,7 +10,7 @@ These answers are for **v0.3.0-alpha1**. Answers about the old flashed builds ar
 
 **How do I open Studio?** **OK** (control panel), **Picture Mode**, **OK**. [Using it](USING-OMKIT.md).
 
-**How do I add my own recipes from a computer?** Make them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN** and replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card.
+**How do I add my own recipes from a computer?** Make them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5** and put the file in `OMKIT/CADCOLOR` on the card. For v0.3.0-alpha1 press **Save STUDIO.BIN**, under **Caduceus v0.3.0-alpha1 or older?**, and replace the one there.
 
 **Why can't I see halation, glow or clarity on the screen?** They are applied to the photo only, and the photo takes longer to save.
 

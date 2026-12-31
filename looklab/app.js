@@ -10,16 +10,16 @@ const SWATCH = ['#f2d600', '#f59a00', '#f05a00', '#e0102a', '#d4157a', '#7a33cc'
 const BANK = typeof module !== 'undefined' ? require('./bank.js') : LookBank;   // the other two cameras' files
 const CODE = typeof module !== 'undefined' ? require('./photocode.js') : PhotoCode;   // the recipe in a photo
 const MAX_FILMS = 10, NAME_MAX = 12;
-// What a save makes: the file's name, how many looks it holds, where it goes
+// What a save makes: the camera, the file's name, how many looks it holds, where it goes. The menu has a camera each; om5 is
+// STUDIO.BIN, for v0.3.0-alpha1 and older alone, behind a button of its own (D266)
 const TARGETS = {
-  om5: { file: 'STUDIO.BIN', max: MAX_FILMS, make: (films) => looksBin(films.map(forStudioBin)), put: 'On the SD card, replace the one in OMKIT/CADCOLOR.',
-    hint: 'For the current release of Caduceus for OM-5. Put it in the folder OMKIT/CADCOLOR, over the one there. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
-  recipes: { file: 'RECIPES.TXT', max: 32, make: CODE.recipesTxt, put: 'On the SD card: OMKIT/CADCOLOR.',
-    hint: 'Whole recipes with every setting Studio has, for the release after v0.3.0-alpha1. Put it in the folder OMKIT/CADCOLOR, where it goes before every other look file. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
-  om3: { file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'OM-3: OM3MOD. OM-5: OM3MOD too, or OMKIT/CADCOLOR.',
-    hint: 'The same file for both cameras, with all the settings. OM-3: the folder OM3MOD (Caduceus for OM-3 v0.41 or later). OM-5 (a release after v0.3.0-alpha1): it is read there too, so one card does for both; or put it in OMKIT/CADCOLOR, which goes before OM3MOD and STUDIO.BIN.' },
-  ep7: { file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'E-P7: EP7MOD. OM-5: EP7MOD too, or OMKIT/CADCOLOR.',
-    hint: 'The same file for both cameras. E-P7: the folder EP7MOD. OM-5 (a release after v0.3.0-alpha1): it is read there too, so one card does for both; or put it in OMKIT/CADCOLOR, which goes before EP7MOD and STUDIO.BIN.' },
+  recipes: { camera: 'OM-5', file: 'RECIPES.TXT', max: 32, make: CODE.recipesTxt, put: 'Put it in the folder OMKIT/CADCOLOR on the SD card.',
+    hint: 'Put the file, RECIPES.TXT, in the folder OMKIT/CADCOLOR on the SD card. It takes the place of the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
+  om3: { camera: 'OM-3', file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'Put it in the folder OM3MOD on the SD card.',
+    hint: 'Put the file, FILMS.BIN, in the folder OM3MOD on the SD card (Caduceus for OM-3 v0.41 or later). An OM-5 reads it there too, so one card does for both.' },
+  ep7: { camera: 'E-P7', file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'Put it in the folder EP7MOD on the SD card.',
+    hint: 'Put the file, LOOKS.BIN, in the folder EP7MOD on the SD card. An OM-5 reads it there too, so one card does for both.' },
+  om5: { file: 'STUDIO.BIN', max: MAX_FILMS, make: (films) => looksBin(films.map(forStudioBin)), put: 'On the SD card, replace the one in OMKIT/CADCOLOR.' },
 };
 const RANGE = { hue: 7, light: 7, sat: 5, wb: 7, contrast: 2, sharpness: 2, shading: 5, tone: 7 };
 const SAMPLES = [['frames', 'Picture frames'], ['portrait', 'Portrait'], ['taxi', 'Yellow taxi'], ['meadow', 'Mountain meadow'], ['ocean', 'Harbour']];
@@ -106,10 +106,11 @@ function readLooks(buf) {
 // ---------------------------------------------------------------- state
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const c of kids) e.append(c); return e; };
-let library = [], films = [], sel = 0, tab = 'sat', srcData = null, showOriginal = false, sample = 'frames', target = 'om5';
+let library = [], films = [], sel = 0, tab = 'sat', srcData = null, showOriginal = false, sample = 'frames', target = 'recipes';
 
+const menu = (t) => (TARGETS[t] && t !== 'om5' ? t : 'recipes');   // STUDIO.BIN's looks are the OM-5's
 function save() { try { localStorage.setItem(STORE, JSON.stringify({ films, sel, sample, target })); } catch (e) { /* private mode */ } }
-function load() { try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.films) && s.films.length) { films = s.films; sel = Math.min(s.sel | 0, films.length - 1); sample = s.sample || sample; target = TARGETS[s.target] ? s.target : target; return true; } } catch (e) { /* none */ } return false; }
+function load() { try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.films) && s.films.length) { films = s.films; sel = Math.min(s.sel | 0, films.length - 1); sample = s.sample || sample; target = menu(s.target); return true; } } catch (e) { /* none */ } return false; }
 const cur = () => films[sel];
 const sgn = (v) => (v > 0 ? '+' + v : v === 0 ? '±0' : String(v));
 function say(text, bad) { const m = $('msg'); m.textContent = text; m.className = bad ? 'msg bad' : 'msg'; }
@@ -121,10 +122,10 @@ function drawList() {
     ul.append(el('li', { class: k === sel ? 'on' : '', onclick: () => { sel = k; drawAll(); } },
       el('span', { class: 'num' }, String(k + 1)), el('span', { class: 'nm' }, f.name || '(no name)')));
   });
-  const { max, file, hint } = TARGETS[target];
+  const { max, camera, hint } = TARGETS[target];
   $('count').textContent = `${films.length} of ${max}`;
   $('add').disabled = $('dup').disabled = films.length >= max;
-  $('target').value = target; $('savebin').textContent = `Save ${file}`; $('where').textContent = hint;
+  $('target').value = target; $('savebin').textContent = `Save for ${camera}`; $('where').textContent = hint; $('older').hidden = target !== 'recipes';
   $('del').disabled = films.length <= 1; $('up').disabled = sel === 0; $('down').disabled = sel >= films.length - 1;
 }
 
@@ -175,12 +176,10 @@ function drawEditor() {
   ed.append(el('p', { class: 'hint' }, 'Sharpness is not shown in the preview. The shift is applied to whatever white balance mode the camera is on.'));
 }
 
-// The settings the OM-3's and E-P7's files have and STUDIO.BIN has not
+// The settings STUDIO.BIN has not
 function drawMore(f, ed) {
-  const more = Object.keys(BANK.MORE).some((k) => f[k] != null && JSON.stringify(f[k]) !== JSON.stringify(BANK.MORE[k]));
-  if (target === 'om5' && !more) return;
   const row = (label, key, n, lo) => slider(label, () => f[key] || 0, (v) => { f[key] = v; }, n, '', lo);
-  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'In every file but STUDIO.BIN. The preview does not show them.'));
+  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'The preview does not show them.'));
   const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, target === 'recipes' || f.clarity < 0 ? -5 : 0), row('Grain', 'grain', 3, 0), ...(target === 'recipes' ? [row('Border (black to white)', 'border', 5)] : []));
   const iso = el('select', { id: 'iso', onchange: () => { f.iso = Number(iso.value); changed(); } });
   for (const n of [0, ...BANK.ISO_LIST]) { const o = el('option', { value: n }, n ? `ISO ${n}` : "None (the camera's stays)"); if ((f.iso || 0) === n) o.selected = true; iso.append(o); }
@@ -198,7 +197,7 @@ function drawMore(f, ed) {
   if (!n) return;
   const only = [n.film && `the film preset ${CODE.FILMS[n.film] || 'of a file OMKit does not come with'} as its base`, n.curve.length && 'a tone curve', n.grade.some(Boolean) && 'a colour grade', n.tints[3] && 'a midtone tint',
     n.gnd[0] && 'a graduated ND', n.art.some(Boolean) && 'an art effect'].filter(Boolean);
-  if (only.length) ed.append(el('p', { class: 'hint' }, `This recipe also has ${only.join(', ').replace(/, ([^,]*)$/, ' and $1')}. The preview does not show ${only.length > 1 ? 'them' : 'it'}, and only RECIPES.TXT holds ${only.length > 1 ? 'them' : 'it'}.`));
+  if (only.length) ed.append(el('p', { class: 'hint' }, `This recipe also has ${only.join(', ').replace(/, ([^,]*)$/, ' and $1')}. The preview does not show ${only.length > 1 ? 'them' : 'it'}, and only the OM-5 has ${only.length > 1 ? 'them' : 'it'}.`));
 }
 
 // What a photo from an earlier card did not say, for the message
@@ -209,28 +208,27 @@ function missingText(n) {
 }
 // Recipes from photos or pasted text, after the looks that are there
 function addRecipes(notes, from) {
-  if (target === 'om5') target = 'recipes';
   const room = TARGETS[target].max - films.length;
-  if (notes.length > room) { drawAll(); throw new Error(`${TARGETS[target].file} holds ${TARGETS[target].max} looks: remove ${notes.length - room} first.`); }
+  if (notes.length > room) { drawAll(); throw new Error(`The ${TARGETS[target].camera}'s file holds ${TARGETS[target].max} looks: remove ${notes.length - room} first.`); }
   notes.forEach((n) => films.push(CODE.look(n)));
   sel = films.length - 1; drawAll();
   say(`${from}: ${notes.length > 1 ? `${notes.length} recipes` : cur().name} added.${notes.length === 1 ? missingText(notes[0]) : ''}`);
 }
 
 // What the looks lose in the file being saved, for the message under the button
-function lostText() {
+function lostText(kind = target) {
   const all = {};
-  films.forEach((f) => (BANK.lost(f, target) || []).forEach((w) => { (all[w] = all[w] || []).push(f.name); }));
+  films.forEach((f) => (BANK.lost(f, kind) || []).forEach((w) => { (all[w] = all[w] || []).push(f.name); }));
   const parts = Object.entries(all).map(([what, names]) => `${what} (${names.length > 3 ? `${names.length} looks` : names.join(', ')})`);
   return parts.length ? ` Not in this file: ${parts.join('; ')}.` : '';
 }
-function saveFile() {
-  const { file, max, make, put } = TARGETS[target], out = films.filter((f) => !BANK.lost(f, target)).map((f) => f.name);
-  if (out.length) throw new Error(`${out.join(', ')}: ${target === 'ep7' ? 'a Channel Swap look is for the OM-3 only' : target === 'om3' ? 'a black and white look is for the E-P7 only' : 'black and white and Channel Swap looks are for their own camera only'}. Remove ${out.length > 1 ? 'them' : 'it'} first.`);
+function saveFile(kind = target) {
+  const { file, max, make, put } = TARGETS[kind], out = films.filter((f) => !BANK.lost(f, kind)).map((f) => f.name);
+  if (out.length) throw new Error(`${out.join(', ')}: ${kind === 'ep7' ? 'a Channel Swap look is for the OM-3 only' : kind === 'om3' ? 'a black and white look is for the E-P7 only' : 'black and white and Channel Swap looks are for their own camera only'}. Remove ${out.length > 1 ? 'them' : 'it'} first.`);
   if (films.length > max) throw new Error(`${file} holds ${max} looks: remove ${films.length - max} first.`);
   for (const f of films) { const p = nameProblem(f.name); if (p) throw new Error(`${f.name || 'A look'}: ${p}`); }
   const b = make(films); download(b, file);
-  say(`${file} saved (${films.length} looks, ${b.length} bytes). ${put} If your browser added a number to the name, rename it to ${file}.${lostText()}`);
+  say(`${file} saved (${films.length} looks, ${b.length} bytes). ${put} If your browser added a number to the name, rename it to ${file}.${lostText(kind)}`);
 }
 function openFile(buf) {
   if (/^(\xef\xbb\xbf)?(#|Caduceus[ :])/.test(String.fromCharCode(...new Uint8Array(buf).subarray(0, 16)))) {
@@ -291,6 +289,7 @@ async function start() {
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
   $('reset').onclick = () => { const n = cur().name, own = cur().from && cur().from.om5; if (own) { films[sel] = { ...CODE.look(own), name: n }; drawAll(); say(`${n}: back to the recipe as it came.`); return; } const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
   $('savebin').onclick = () => { try { saveFile(); } catch (e) { say(e.message, true); } };
+  $('saveold').onclick = () => { try { saveFile('om5'); } catch (e) { say(e.message, true); } };
   $('fromphoto').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (!list.length) return; try {
     const notes = [], without = [];
     for (const file of list) {
@@ -313,8 +312,8 @@ async function start() {
     catch (err) { $('pastebox').hidden = false; $('code').value = text; $('code').select(); say('Copy the code from the box.'); }
   } catch (err) { say(err.message, true); } };
   $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try {
-    const got = openFile(await file.arrayBuffer()); films = got.films; target = got.camera; sel = 0; drawAll();
-    say(`${file.name}: ${films.length} looks opened${{ om5: '', recipes: ' from RECIPES.TXT', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.`); } catch (err) { say(err.message, true); } };
+    const got = openFile(await file.arrayBuffer()); films = got.films; target = menu(got.camera); sel = 0; drawAll();
+    say(`${file.name}: ${films.length} looks opened${{ om5: '', recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.`); } catch (err) { say(err.message, true); } };
   $('starter').onclick = () => { films = starter.map((n) => library.find((f) => f.name === n)).filter(Boolean).map(fromLib); sel = 0; drawAll(); say('The ten starter looks.'); };
   const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));

@@ -109,7 +109,7 @@ describes the loader in full.</p>
 <ol>
 <li>If the card already has an <code>OMKIT</code> folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.</li>
 <li>Copy <code>card/OMKIT</code> to the top of the SD card. Keep what is yours when updating: the recipe files
-   (<code>OMKIT/CADCOLOR/*.DAT</code>), <code>OMKIT/STORE/</code> and your own <code>STUDIO.BIN</code> from LookLab.</li>
+   (<code>OMKIT/CADCOLOR/*.DAT</code>), <code>OMKIT/STORE/</code> and your own <code>RECIPES.TXT</code> or <code>STUDIO.BIN</code> from LookLab.</li>
 </ol>
 <p>Coming from a legacy Caduceus build, your looks move over with:</p>
 <pre><code class="language-sh">python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD --dry-run    # see what it would do
@@ -284,13 +284,14 @@ adds:</p>
 </section>
 <section class="card">
 <h2 id="your-own-recipes">Your own recipes</h2>
-<p>Pick or build up to ten in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, press <strong>Save STUDIO.BIN</strong>, and
-replace <code>OMKIT/CADCOLOR/STUDIO.BIN</code> on the card with it. They take the place of the built-in colour recipes. Recipes
-you saved on the camera stay; favourite marks on built-in ones are cleared.</p>
+<p>Pick or build up to 32 in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, choose <strong>OM-5</strong>, press <strong>Save for OM-5</strong>, and
+put the file, <code>RECIPES.TXT</code>, in <code>OMKIT/CADCOLOR</code> on the card. They take the place of the built-in colour recipes; delete the file to
+go back. Recipes you saved on the camera stay; favourite marks on built-in ones are cleared. v0.3.0-alpha1 cannot read this file: open
+<strong>Caduceus v0.3.0-alpha1 or older?</strong> in LookLab, press <strong>Save STUDIO.BIN</strong> (up to ten) and replace <code>OMKIT/CADCOLOR/STUDIO.BIN</code>.</p>
 <p>From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (<code>FILMS.BIN</code>) or for E-P7 (<code>LOOKS.BIN</code>) works too:
 copy it into <code>OMKIT/CADCOLOR</code> as it is, beside <code>STUDIO.BIN</code>. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files (<a href="../formats/#looks-from-other-cameras">what carries over</a>).</p>
-<p><strong>Whole recipes</strong>, also from a photo: LookLab's <code>RECIPES.TXT</code>, in the same place (<a href="../using/#your-own-recipes">how</a>).</p>
+<p><strong>A recipe from a photo</strong> goes the same way (<a href="../using/#your-own-recipes">how</a>).</p>
 <p><strong>One card in several cameras.</strong> On a card that also has the OM-3's folder <code>OM3MOD</code> or the E-P7's <code>EP7MOD</code>, copy nothing: Studio
 reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
 is used. A look file in <code>OMKIT/CADCOLOR</code> goes before either: delete an old copy there. To choose, put <code>other_looks = om3</code>,

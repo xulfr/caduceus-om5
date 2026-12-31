@@ -69,7 +69,7 @@ describes the loader in full.
 
 1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
 2. Copy `card/OMKIT` to the top of the SD card. Keep what is yours when updating: the recipe files
-   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `STUDIO.BIN` from LookLab.
+   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `RECIPES.TXT` or `STUDIO.BIN` from LookLab.
 
 Coming from a legacy Caduceus build, your looks move over with:
 
@@ -125,15 +125,16 @@ adds:
 
 ## Your own recipes
 
-Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and
-replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
-you saved on the camera stay; favourite marks on built-in ones are cleared.
+Pick or build up to 32 in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5**, and
+put the file, `RECIPES.TXT`, in `OMKIT/CADCOLOR` on the card. They take the place of the built-in colour recipes; delete the file to
+go back. Recipes you saved on the camera stay; favourite marks on built-in ones are cleared. v0.3.0-alpha1 cannot read this file: open
+**Caduceus v0.3.0-alpha1 or older?** in LookLab, press **Save STUDIO.BIN** (up to ten) and replace `OMKIT/CADCOLOR/STUDIO.BIN`.
 
 From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS.BIN`) or for E-P7 (`LOOKS.BIN`) works too:
 copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
-**Whole recipes**, also from a photo: LookLab's `RECIPES.TXT`, in the same place ([how](USING-OMKIT.md#your-own-recipes)).
+**A recipe from a photo** goes the same way ([how](USING-OMKIT.md#your-own-recipes)).
 
 **One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio
 reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's

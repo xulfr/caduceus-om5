@@ -32,17 +32,18 @@ black and white already has that look, and the new one comes on top. A card with
 
 ## Your own recipes
 
-Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and
-replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
-you saved on the camera stay; favourite marks on built-in ones are cleared.
+Pick or build up to 32 in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5**, and
+put the file, `RECIPES.TXT`, in `OMKIT/CADCOLOR` on the card. They take the place of the built-in colour recipes; delete the file to
+go back. Recipes you saved on the camera stay; favourite marks on built-in ones are cleared. v0.3.0-alpha1 cannot read this file: open
+**Caduceus v0.3.0-alpha1 or older?** in LookLab, press **Save STUDIO.BIN** (up to ten) and replace `OMKIT/CADCOLOR/STUDIO.BIN`.
 
 From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS.BIN`) or for E-P7 (`LOOKS.BIN`) works too:
 copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
 **A recipe from a photo.** From the release after v0.3.0-alpha1, a photo taken with a colour recipe carries it. In LookLab press **Recipe from a photo** and
-choose the JPEG or ORF: the recipe joins your looks. **Copy this look's code** gives a line of text to send to someone, **Paste a code** takes one. Save as
-`RECIPES.TXT` and put it in `OMKIT/CADCOLOR` to have whole recipes, film preset and tone curve included, in Studio; delete it to go back. Apps and
+choose the JPEG or ORF: the recipe joins your looks. **Copy this look's code** gives a line of text to send to someone, **Paste a code** takes one. **Save for OM-5** keeps
+all of it, film preset and tone curve included. Apps and
 sites that make a new copy of a photo often drop the recipe, so share the camera's own file. `[CADCOLOR] remember = off` keeps recipes out of new photos.
 
 **One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio

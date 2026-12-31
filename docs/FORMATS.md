@@ -129,7 +129,7 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 
 Since CADCOLOR 0.74 (D242): a text file of such lines in `OMKIT\CADCOLOR`, up to 32, each up to 128 characters, so nothing is left out for room. Empty lines and lines that start
 with `#` are passed over; any other line that is not whole is left out and counted in the log. The first line has to be a recipe or a `#` line. It goes before every file in the
-list above and, like them, takes the place of the built-in looks; recipes saved on the camera stay. LookLab writes it ("OM-5, whole recipes").
+list above and, like them, takes the place of the built-in looks; recipes saved on the camera stay. LookLab writes it for the OM-5 (D266).
 
 ## Where a look lives in the camera
 
