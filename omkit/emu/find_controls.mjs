@@ -26,7 +26,7 @@ async function run(name, steps, want, settings) {
   fs.cpSync(from, card, { recursive: true });
   for (const n of ['ANIMAL', 'BIRD']) fs.writeFileSync(path.join(card, `OMKIT/CADFIND/${n}.BIN`), 'none\n');
   const ini = path.join(card, 'OMKIT/OMKIT.INI');
-  fs.writeFileSync(ini, fs.readFileSync(ini, 'latin1').replace('subject = LIGHT', 'subject = BIRD'), 'latin1');
+  fs.writeFileSync(ini, fs.readFileSync(ini, 'latin1').replace('subject = none', 'subject = BIRD'), 'latin1');
   execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148', '--force'], { cwd: emu });
   const s = await openSession({ model: 'E148', patch: [path.join(build, 'OMKit/release/platforms/om5m2/fw1100/patch.json')],
     card: blank, cardDir: [card], nand: 'bin', modCode: ['0x6345a000-0x6375a000'], out: dir, goOn: true });

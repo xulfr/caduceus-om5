@@ -1,13 +1,13 @@
 # OM-5 firmware development handover
 
-State at 2026-12-28. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-31. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
 
-- **Current line: `omkit3/`**, Caduceus on OMKit: core patches, the CADDRV extension and native modules. `main` (the alpha) is on
-  OMKit 0.3.0; branch `claude/project-thread-k2aaus` moves it to OM Kit `main` at `46af8e3` (0.4.0) with 5 patches in place of 41.
-  [README](omkit3/README.md) for layout and status, [DECISIONS.md](omkit3/DECISIONS.md) for the reason behind a choice
+- **Branch `claude/next-alpha`** holds all open work towards the next alpha (D260): start from it. Nothing of it is on `main`; merging waits for the owner.
+- **Current line: `omkit3/`**, Caduceus on OMKit 0.4.0 (`main` at `46af8e3`): core patches, the CADDRV, CADFIND and CADBIRD extensions and native modules. `main` of this
+  repository (the alpha) is on OMKit 0.3.0. [README](omkit3/README.md) for layout and status, [DECISIONS.md](omkit3/DECISIONS.md) for the reason behind a choice
   (search it for the D number, do not read it whole).
 - **`omkit/`** is the older 0.2.0 line, kept building. Its OM-Emu runners (`omkit/emu/`) still serve both lines.
 - The base build, the card-only loader and v0.4.0-dev3 are **frozen**. How they fit together:
@@ -33,23 +33,19 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0041** (`dd836365`; `4d98e270` is the same with the HSL tap fix, the base of the alpha release): 0039 and D98 to D105. **Not camera-tested** step by step.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
-- **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the alpha's Studio on OMKit 0.4.0 (D106-D110), film
-  presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114), Star Light and Clarity (D115, D116), no unticked modes (D117). A tester builds from that branch:
-  do not change it. **Not camera-tested.**
-- **The combined card of 28 December** (`caduceus3-0070-25cdf6e6-debug-effects-strip.zip`, SHA-256 `695124e7…2daa`, branch `claude/project-thread-6tl57r`; replaces 0062-`2b23f20c`, branch ydtub0, after a review: D200-D203): 0056 with the photo features (D118-D120), photos that remember their recipe (D130-D134), one card in several
-  cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
-  first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
-  0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
-- **The refactored card** (`caduceus3-0070-4ecdfae2-refactor-debug-effects-strip.zip`, branch `claude/project-thread-0eqrto`): the combined card (0070-`25cdf6e6`) with stage two of the Studio refactoring (D185-D192).
-  Nothing new to see; tested after the combined card, which it can then replace. **Not camera-tested.**
+- **Card 0056-`f19f827a`** (branch `claude/project-thread-zkf4th`): a tester builds from that branch: do not change it. **Not camera-tested.**
+- **The one card** (from `claude/next-alpha`; takes the place of every card between 0054 and 0081, of `engine`, `subject` and `bird`): **not camera-tested.** What to test:
+  `omkit3/CAMERA-TRIAL.md`, one list. The older lists: `docs/archive/CAMERA-TRIAL-2026-12-30.md`. It is finished when the trained BIRD is on it.
 
 ## Active work
 
-1. The combined card of 28 December waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
+1. The one card waits for the trained bird and eye model (branch `claude/bird-eye-detector`, trained on the owner's PC), then for the owner's test. `claude/next-alpha` is merged to `main` only on the
+   owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
+   Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `BIRD.BIN`, `BIRD.DSP`.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. A library with an edited film in it is format 5: only CADCOLOR 0.66 and later (cards 0055 and 0056) read it. LookLab never opens the library, only look
+4. A library with an edited film in it is format 5: with an ISO in it format 6: older cards read neither. LookLab never opens the library, only look
    files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
 
 ## Open

@@ -417,7 +417,7 @@ static void change(void)
                 find_has_eyes(&head) ? " and their eyes" : "", head.memory >> 10, (u32)head.heads, net.est_us);
         }
     }
-    if (!picture && saves && (picture = (u8 *)eng->memory(self, FRONT_W * FRONT_H_ * 4u)) != 0) {
+    if (!picture && !model_n && saves && (picture = (u8 *)eng->memory(self, FRONT_W * FRONT_H_ * 4u)) != 0) {
         net_memory = picture;
         front_par[3] = (u32)(uptr)picture;
     }
