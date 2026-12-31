@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -22,6 +23,8 @@ MOST = 32                                    # boxes a picture
 LEAST = 6                                    # a bird under this many pixels (after scaling) is not judged
 EYE_LEAST = 24                               # nor the eye of a bird under this size: it is not a pixel wide
 HEAD_LEAST = 16
+
+SMALL = 640          # the longer side of the copies that small.py makes
 
 
 def bars(im, b, e, d, size, where, flip=False, fine=1.0):
@@ -101,6 +104,13 @@ class Pictures(Dataset):
         for what in ('eyes', 'heads'):
             path = Path(data) / f'{split}-{what}.json'
             setattr(self, what, json.loads(path.read_text()) if path.exists() else {})
+        path = Path(data) / f'{split}-sizes.json'              # so that a view needs to open each file once
+        if not path.exists():
+            with ThreadPoolExecutor(16) as pool:
+                path.write_text(json.dumps(dict(pool.map(self.measured, [n for n, _ in self.items]))))
+        self.sizes = json.loads(path.read_text())
+        path = Path(data) / f'{split}-pack.json'
+        self.pack, self.packed = json.loads(path.read_text()) if train and path.exists() else {}, None
         self.close = -1                      # set for the last epochs: single pictures only
         self.shots = [(i, -1) for i in range(len(self.items))]
         if near and not train:
@@ -109,12 +119,15 @@ class Pictures(Dataset):
                 if not boxes:
                     self.shots.append((i, -1))
                     continue
-                with Image.open(self.folder / f'{name}.jpg') as f:
-                    w, h = f.size
+                w, h = self.sizes[name]
                 s = min(camera.LIVE[0] / w, camera.LIVE[1] / h)
                 for k, x in enumerate(boxes):
                     if not x[4] and (x[2] - x[0]) * w * s < camera.LIVE[0] / 4 and (x[3] - x[1]) * h * s < camera.LIVE[1] / 4:
                         self.shots.append((i, k))
+
+    def measured(self, name):
+        with Image.open(self.folder / f'{name}.jpg') as f:     # reads the size only
+            return name, f.size
 
     def __len__(self):
         return len(self.shots)
@@ -125,11 +138,17 @@ class Pictures(Dataset):
         side, number"""
         name, boxes = self.items[i]
         path, how = str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR
-        if need <= 512:
-            with Image.open(path) as f:      # reads the size only
-                if max(f.size) >= 2 * need:
-                    how = cv2.IMREAD_REDUCED_COLOR_2
-        im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
+        if need <= 1.3 * SMALL and name in self.pack:
+            if self.packed is None:          # each worker opens its own
+                self.packed = open(self.folder.with_suffix('.pack'), 'rb', buffering=0)
+            at, size = self.pack[name]
+            self.packed.seek(at)
+            how = cv2.IMREAD_REDUCED_COLOR_2 if 2 * need <= SMALL else cv2.IMREAD_COLOR
+            im = cv2.imdecode(np.frombuffer(self.packed.read(size), np.uint8), how | cv2.IMREAD_IGNORE_ORIENTATION)
+        else:
+            if max(self.sizes[name]) >= 2 * need:
+                how = cv2.IMREAD_REDUCED_COLOR_2
+            im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
         h, w = im.shape[:2]
         eyes, heads = (x.get(name) or [None] * len(boxes) for x in (self.eyes, self.heads))
         b = np.array([[*x, e is not None, d is not None, k] for k, (x, e, d) in enumerate(zip(boxes, eyes, heads))],
@@ -147,8 +166,7 @@ class Pictures(Dataset):
         most) wanted of one, in Live View's pixels; now and then the whole picture with black beside it, as other shapes have"""
         width, height = size
         name, boxes = self.items[i]
-        with Image.open(self.folder / f'{name}.jpg') as f:     # reads the size only
-            w, h = f.size
+        w, h = self.sizes[name]
         cover = max(width / w, height / h)
         scale, flip = cover * math.exp(rng.uniform(0, math.log(2.5))), rng.random() < 0.5
         t = None

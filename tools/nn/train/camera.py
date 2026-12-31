@@ -3,6 +3,8 @@ from there to 512 x 384, for the whole picture or for the closer look at a half 
 
 FRONT.DSP adds two rows and four pixels a sample and takes the nearest sample. The conversion between Y Cb Cr and R G B is
 linear, so the same sums on R G B are the same but for rounding."""
+import functools
+
 import cv2
 import numpy as np
 
@@ -16,15 +18,18 @@ def _places(n, size):
     return ((4 * y + 2) * n - n) // (4 * size), ((4 * y + 2) * n + n) // (4 * size)
 
 
+@functools.lru_cache(8)
+def _maps(h, w, width, height):
+    i = np.clip(((2 * np.arange(width) + 1) * (w // 2) + width) // (2 * width), 1, w // 2 - 1) * 2
+    return [np.stack(np.broadcast_arrays(i[None], r[:, None]), -1).astype(np.int16) for r in _places(h, height)]
+
+
 def front(im, width=512, height=384):
     """im: rows x columns x 3 bytes, 4:3"""
-    h, w = im.shape[:2]
-    a, b = _places(h, height)
-    pairs = w // 2
-    i = np.clip(((2 * np.arange(width) + 1) * pairs + width) // (2 * width), 1, pairs - 1)
-    p = im[:, 0::2].astype(np.uint16) + im[:, 1::2]
-    s = p[:, i - 1] + p[:, i]
-    return ((s[a] + s[b] + 4) >> 3).astype(np.uint8)
+    upper, lower = _maps(*im.shape[:2], width, height)
+    four = cv2.boxFilter(im, cv2.CV_16U, (4, 1), anchor=(2, 0), normalize=False)      # columns 2 i - 2 .. 2 i + 1
+    rows = [cv2.remap(four, m, None, cv2.INTER_NEAREST) for m in (upper, lower)]
+    return cv2.convertScaleAbs((cv2.add(*rows) + 4) >> 3)
 
 
 def look(im, rng, much=1.0):
@@ -55,5 +60,7 @@ def stripes(im, rng):
     phase = 2 * np.pi * (u + bend.astype(np.float32))
     shift = rng.uniform(0, 2 * np.pi) + rng.normal(0, 1.2, 3)
     deep = rng.uniform(0.04, 0.3)
-    wave = np.stack([cv2.multiply(np.cos(phase + float(s)), float(deep * rng.uniform(0.5, 1))) for s in shift], -1)
-    return (im * (1 + wave)).clip(0, 255).astype(np.uint8)
+    c, s = np.cos(phase), np.sin(phase)
+    part = [(float(np.cos(q)), float(-np.sin(q)), float(deep * rng.uniform(0.5, 1))) for q in shift]
+    wave = cv2.merge([cv2.addWeighted(c, x * k, s, y * k, 1) for x, y, k in part])
+    return cv2.multiply(im, wave, dtype=cv2.CV_8U)
