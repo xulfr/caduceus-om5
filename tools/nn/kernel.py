@@ -97,7 +97,7 @@ class Kernel:
             live = {(v.t + 1 + i) % self.length for i in range(n)}
             for i in range(v.file.size):
                 r = v.file[i]
-                if r.index == 31 or r in self.fixed or used.get(r, set()) & live:
+                if r.index in (0, 31) and v.file in (A, B, G) or r in self.fixed or used.get(r, set()) & live:
                     continue
                 used.setdefault(r, set()).update(live)
                 v.reg = r

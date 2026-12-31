@@ -19,10 +19,12 @@ from fenykl.dsp import (A, B, F0, F1, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R
 
 from kernel import Kernel, V, phys
 
-# No address register of ours is number 31 of A, B or G, the idle value of the fields that name one (D276; the camera reads them right)
+# B0 holds 1 in every program known to run on the camera, set in its first word and left alone: the stream engine takes a value or a wait
+# only then, and drops it without a sign otherwise (D279). A0 and G0 are set in the same place (the ends of the lane and the local
+# memory). `start` does all three, and nothing of ours writes them again (kernel.py, encoding_check.py)
 LP = G[28]                                   # the list pointer, a byte address in local memory
 NEXT = G[30]
-BASE = B[0]                                  # the blob's address in main memory
+BASE = B[31]                                 # the blob's address in main memory
 MARK, CHUNKS = G[27], G[26]                  # the address of the trail (MARKS), the list's chunks begun
 LAST = B[15]                                 # the value handed to the stream engine last: what a wait has to name (D274)
 SHIFT, LEAK = F1[15], F1[14]
@@ -32,6 +34,7 @@ WEIGHTS, WEIGHTS_SIZE = 0x0000, 0x1400
 LIST, LIST_CHUNK = 0x1400, 0x400             # two chunks
 RESULT = 0x1f00
 MARKS = RESULT + 4                           # the trail: the entry begun last (its local address), the list's chunks begun
+STREAM, LANE_TOP, LOCAL_TOP = 1, 0x400, 0x2000          # B0, A0 and G0 of every program
 DONE = 0x4e4e4f4b
 EARLY = 0x4e4e4557                           # the result when the list was not there after the first wait (`early`)
 # constants of the transfers, set once
@@ -394,10 +397,16 @@ def upsample(half):
 
 # the program ------------------------------------------------------------------------------------------------
 
+def preamble():
+    """The first ten words of every program: the camera's own and OMKit's, 34 looked at, all have these"""
+    first = OP.jump(10, rr=R[4]) | X0.mov_imm_u(LANE_TOP) | to(A[0], X0) | X1.mov_imm(STREAM) | to(B[0], X1)
+    return [first, li(G[1], 5), li(G[0], LOCAL_TOP), NOP, NOP, OP.halt(), NOP, NOP, NOP, NOP]
+
+
 def start(extra=()):
     """The frame every program of the engine has (word 5 stops), then the constants and the list's first chunk.
     `extra`: registers for parameters after the first two"""
-    w = [OP.jump(10, rr=R[4]), li(G[1], 5), NOP, NOP, NOP, OP.halt(), NOP, NOP, NOP, NOP]
+    w = preamble()
     w += [li(LP, PARAM - 4)] + [li(r, v) for v, r in K.items()]
     w += [li(r, v) for name in KEYS for r, v in zip(KEY_REGS[name], KEYS[name]) if r not in K.values()]
     w += [li(MARK, MARKS), li(CHUNKS, 1), OP.mov(CHUNKS) | to(R[1], OP), OP.stw(MARK, 1, rr=R[1])]
