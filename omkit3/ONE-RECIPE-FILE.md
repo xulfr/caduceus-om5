@@ -73,6 +73,6 @@ v0.3.0-alpha1 reads nothing else.
 2. Studio: one list, Add recipes, the question after a replaced file. Remove origin, Restore, bank.
 3. LookLab.
 4. pack-card, docs/FORMATS.md, LOOKS-AND-RECIPES.md rewritten short.
-5. Emulator cases `omkit3/emu/pick.py` names; then one trial card for the owner.
+5. Emulator cases `omkit/emu/pick.py` names; then one trial card for the owner.
 
 To check in the build: the start-up time with 200 lines, and memory against today's (`rec_buf`, `studio_archive`).
