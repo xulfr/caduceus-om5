@@ -9,7 +9,7 @@
 #define FIND_DONE 0x4e4e4f4bu               /* the program's result: it ran to its end */
 #define FIND_HEAD_BYTES 256u
 #define FIND_MEMORY_MAX 0x200000u
-#define FIND_START 0                        /* a new subject's least score, 16.16 before the sigmoid: 50 % */
+#define FIND_START (-26573)                 /* a new subject's least score, 16.16 before the sigmoid: 40 % (D265) */
 #define FIND_KEEP (-55705)                  /* the present one's: 30 % */
 #define FIND_EYE_LEAST (-55525)             /* an eye: 30 % */
 #define FIND_EYE_SCORE 5u                   /* its channels in its map: the score, then the place */

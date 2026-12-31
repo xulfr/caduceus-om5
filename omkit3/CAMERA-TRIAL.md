@@ -18,6 +18,7 @@ The first eight matter most. The rest can wait for another day.
 3. **Saving.** Take a burst of about 20. While the card light is on, change a recipe in Studio and half-press to leave. A minute later, off and on: the change is there.
 4. **Bird.** Press OK for the control panel. Where Face & Eye Detection was is now Subject Detection: turn it to **Birds**. Point at a bird, or at a large bird photo on a computer screen. Is there a
    frame round the bird, and a small one on its eye? Do they follow when you pan? Is Live View as smooth as before? If no frame comes within 10 seconds, send the log.
+   Then point at a few things without a bird: how often does a frame come up there?
 5. **Focus on the eye.** C-AF, all focus targets, a bird that does not fill the picture. Half-press and hold: is the eye sharp in the photo? The same with Subject Detection **Off**, to compare.
 6. **Shooting with it on.** Three single photos, then a burst of 20 with C-AF. All are saved, and the frame comes back afterwards.
 7. **Crop.** Studio, More, Crop, **XPan**, OK. Lines show the shape, the focus target stays between them, and the JPEG is 5184 x 1920. The RAW is whole. Off and on: still XPan. Then crop Off, and Image Aspect back to 4:3.
