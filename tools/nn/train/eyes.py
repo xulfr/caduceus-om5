@@ -62,11 +62,24 @@ class Teacher:
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
         self.torch, self.kind = torch, 'molmo' if 'molmo' in name.lower() else 'qwen'
+        # Windows lends a full card main memory, and all runs ten times slower: better to run out and halve the batch
+        torch.cuda.set_per_process_memory_fraction(0.8)
         self.proc = AutoProcessor.from_pretrained(name)
         self.proc.tokenizer.padding_side = 'left'
         self.model = AutoModelForImageTextToText.from_pretrained(name, dtype=torch.bfloat16, device_map='cuda').eval()
 
     def __call__(self, pictures):
+        try:
+            return self.ask(pictures)
+        except self.torch.OutOfMemoryError:
+            if len(pictures) == 1:
+                raise
+        self.torch.cuda.empty_cache()
+        k = len(pictures) // 2
+        a, b = self(pictures[:k]), self(pictures[k:])
+        return a[0] + b[0], a[1] + b[1]
+
+    def ask(self, pictures):
         """For each picture its points [x, y] in its own pixels, or None if the answer cannot be read; and the texts"""
         from PIL import Image
         ims = [Image.fromarray(np.ascontiguousarray(p)) for p in pictures]
