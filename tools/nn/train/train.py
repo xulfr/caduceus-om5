@@ -254,6 +254,31 @@ def colours(im, rng):
     return im
 
 
+def again(im, b, e, d):
+    """The same batch turned left to right, in another light: a step more for no more decoding"""
+    n, wide = len(im), im.shape[3]
+    gain = torch.randn(n, 1, 1, 1, device=im.device).mul(0.25).exp() * torch.randn(n, 3, 1, 1, device=im.device).mul(0.06).exp()
+    im = (im.flip(3).float().div(255).mul(gain).clamp(0, 1) ** torch.randn(n, 1, 1, 1, device=im.device).mul(0.15).exp() * 255)
+    b, e, d = b.clone(), e.clone(), d.clone()
+    real = b[..., 2] > b[..., 0]
+    b[..., [0, 2]] = torch.where(real[..., None], wide - b[..., [2, 0]], b[..., [0, 2]])
+    for p in (e, d):
+        p[..., 0] = torch.where(p[..., 2] > 0, wide - p[..., 0], p[..., 0])
+    return im.round().to(torch.uint8), b, e, d
+
+
+def batches(loader, device, echo):
+    """Each batch, and `echo` - 1 times one of the last 24 again"""
+    kept = []
+    for x in loader:
+        x = [v.to(device, non_blocking=True) for v in x]
+        yield x
+        if echo > 1:
+            kept = kept[-23:] + [x]
+            for _ in range(echo - 1):
+                yield again(*kept[int(torch.randint(len(kept), ()))])
+
+
 @torch.no_grad()
 def measure(run, loader, device):
     """`run`: pictures -> heads"""
@@ -299,6 +324,7 @@ def main():
     a.add_argument('--fit', type=float, default=2.5, help='weight of how well the boxes fit')
     a.add_argument('--small', type=float, default=0, help='more weight on small birds: (96 / size) to this power, up to 3')
     a.add_argument('--near', type=float, default=0.35, help='the share of closer looks')
+    a.add_argument('--echo', type=int, default=1, help='steps for each batch decoded')
     a.add_argument('--weights', type=Path, help='how often each picture comes (weigh.py)')
     a.add_argument('--start', type=Path, help="a trained network's best.pt to begin with")
     a = a.parse_args()
@@ -319,7 +345,7 @@ def main():
     best = torch.optim.AdamW([{'params': decay, 'weight_decay': 0.02}, {'params': rest, 'weight_decay': 0}], a.rate)
     mean = torch.optim.swa_utils.AveragedModel(
         net_, avg_fn=lambda old, new, n: old + (new - old) * (1 - min(0.9998, (1 + n) / (10 + n))), use_buffers=True)
-    per = len(train) // a.batch
+    per = len(train) // a.batch * a.echo
     if not per:
         raise SystemExit(f'{len(train)} training pictures, fewer than one batch of {a.batch}')
     first, steps, top = 0, per * a.epochs, 0.0
@@ -343,13 +369,12 @@ def main():
         loader = DataLoader(train, a.batch, drop_last=True, **order, **kw)
         net_.train()
         seen, begin = torch.zeros(5, device=device), time.time()
-        for i, (im, b, e, d) in enumerate(loader):
+        for i, (im, b, e, d) in enumerate(batches(loader, device, a.echo)):
             step = epoch * per + i
             rate = a.rate * min(1, (step + 1) / min(1000, steps // 10 + 1)) * (0.01 + 0.99 * (1 + math.cos(math.pi * step / steps)) / 2)
             for g in best.param_groups:
                 g['lr'] = rate
-            im = im.to(device, non_blocking=True).float().to(memory_format=torch.channels_last)
-            b, e, d = (x.to(device, non_blocking=True) for x in (b, e, d))
+            im = im.float().to(memory_format=torch.channels_last)
             with torch.autocast(device, torch.bfloat16, enabled=device == 'cuda'):
                 heads = net_(im)
             parts = m.loss(heads, b[..., :4], b[..., 4] > 0, weight=a.fit, small=a.small)
@@ -364,7 +389,7 @@ def main():
             seen += torch.stack([total.detach(), *parts[1:], eye.detach(), skull.detach()])
             if i % 100 == 99:
                 t = time.time() - begin
-                print(f'\r  epoch {epoch + 1}: {i + 1}/{per}, {(i + 1) * a.batch / t:.0f} pictures/s ', end='', flush=True)
+                print(f'\r  epoch {epoch + 1}: {i + 1}/{per}, {(i + 1) * a.batch / a.echo / t:.0f} pictures/s ', end='', flush=True)
         line = f'\repoch {epoch + 1}/{a.epochs}: loss {" ".join(f"{x:.3f}" for x in (seen / per).tolist())}'
         if epoch % 5 == 4 or epoch + 1 == a.epochs:
             r = {k: measure(mean.module.eval(), v, device) for k, v in held.items()}
