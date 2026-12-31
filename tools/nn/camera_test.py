@@ -31,27 +31,6 @@ SETS = [('NN1', d.NARROW, 256, 64, 2, 30000, True), ('NN2', d.WIDE, 512, 32, 5, 
         ('NN3', net.BIRD, net.WIDTH, net.HEIGHT, 11, 6000, False)]
 
 
-def words(seed, n):
-    """x = 1103515245 x + 12345, 32 bits"""
-    out, x = np.empty(n, np.uint32), seed
-    for i in range(n):
-        x = (x * 1103515245 + 12345) & 0xffffffff
-        out[i] = x
-    return out
-
-
-def picture(seed, width, height):
-    """R G B 0 bytes: each pixel bits 8 to 31 of the next word"""
-    return (words(seed, width * height) >> 8).astype('<u4').tobytes()
-
-
-def hashed(data):
-    h = 2166136261
-    for w in np.frombuffer(data, '<u4').tolist():
-        h = (((h << 5 | h >> 27) & 0xffffffff) ^ w) * 0x9e3779b1 & 0xffffffff
-    return h
-
-
 def counted(raw, valid):
     """The bytes that count: the first `valid` of every vector"""
     return np.frombuffer(raw, np.uint8).reshape(-1, 64)[:, :valid].tobytes()
@@ -60,7 +39,7 @@ def counted(raw, valid):
 def make(out, name, layers, width, height, seed, size, keep):
     weights = net.random_weights(layers, seed, size)
     plan = Plan(layers, weights, width, height, keep=keep)
-    raw = picture(seed, width, height)
+    raw = package.picture(seed, width, height)
     want = net.run(layers, weights, np.frombuffer(raw, np.uint8).reshape(height, width, 4)[..., :3])
     maps = b''
     names = [n.name for n in layers if keep or n.name in net.HEADS]
@@ -69,11 +48,11 @@ def make(out, name, layers, width, height, seed, size, keep):
         v = np.zeros((h, c, vectors(w) * LANES), '<i2')
         v[..., :w] = want[n].transpose(1, 0, 2)
         valid = 2 * min(w, LANES)
-        maps += struct.pack('<8s6I', n.encode(), plan.address(n), h * c * vectors(w), valid, hashed(counted(v.tobytes(), valid)), 0, 0)
+        maps += struct.pack('<8s6I', n.encode(), plan.address(n), h * c * vectors(w), valid, package.hashed(counted(v.tobytes(), valid)), 0, 0)
     maps += bytes(-len(maps) % 64)
     est = int(timing.estimate(plan)[0] * 1000)
     head = struct.pack('<4sHH7I', b'NNTT', 1, len(names), len(plan.blob), plan.size, plan.address('image'), width * height, seed, est,
-                       hashed(plan.blob))
+                       package.hashed(plan.blob))
     (out / f'{name}.DSP').write_bytes(package.image(plan, name))
     (out / f'{name}.NNT').write_bytes(head.ljust(64, b'\0') + maps + plan.blob)
     print(f'{name}: {len(plan.program.words)} words, {plan.size >> 10} KB, {len(names)} maps, about {est / 1000:.2f} ms', flush=True)
@@ -86,17 +65,17 @@ def check(out, name):
     code = Program(tuple(Word.from_bytes(dsp[64 + 64 * i:][:40]) for i in range(n)))
     _, _, maps, size, _, place, pixels, seed, _, crc = struct.unpack_from('<4sHH7I', f)
     blob = f[64 + (32 * maps + 63 & ~63):]
-    assert len(blob) == size and hashed(blob) == crc
+    assert len(blob) == size and package.hashed(blob) == crc
     boot = Boot()
     boot.put(emulate.MEMORY, blob, 'blob')
-    boot.put(emulate.MEMORY + place, picture(seed, pixels, 1), 'picture')
+    boot.put(emulate.MEMORY + place, package.picture(seed, pixels, 1), 'picture')
     with emulate.any_size(True):
         job = boot.run(code, request=[(r.PARAM, struct.pack('<II', emulate.MEMORY, 0))], limit=20_000_000)
     ok = str(job.flow.stop) == 'Stop.HALT'
     for i in range(maps):
         title, at, vecs, valid, want = struct.unpack_from('<8s4I', f, 64 + 32 * i)
         got = boot.read(emulate.MEMORY + at, vecs * 64)
-        same = all(counted(bytes(got.known), valid)) and hashed(counted(bytes(got.data), valid)) == want
+        same = all(counted(bytes(got.known), valid)) and package.hashed(counted(bytes(got.data), valid)) == want
         ok &= same
         print(f'  {title.rstrip(bytes(1)).decode()}: {"right" if same else "WRONG"}')
     print(f'{name}: {"all right" if ok else "WRONG"}, {len(job.flow.steps)} words run', flush=True)
