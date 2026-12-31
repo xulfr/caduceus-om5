@@ -42,7 +42,6 @@ The first seven matter most, the rest can wait for another day. **Bird detection
 At the end send `OMKIT/LOG/CORE.LOG`, one XPan JPEG and the focus stack.
 
 **Known, not faults**
-- Subject Detection does not find anything yet: leave it Off.
 - High Res Shot and movies ignore the crop and the border.
 - Before you take this card out for good, use a stock mode: otherwise the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9, 5:4 at 4:3.
 
