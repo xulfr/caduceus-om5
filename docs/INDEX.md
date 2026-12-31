@@ -84,7 +84,7 @@
 - [Clarity and Shading on Color Profiles: Soft Focus weights are constants (no getter); where key 11 drops shading (2026-12-06, static)](../research/OM5II-CLARITY-SHADING-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
-- [The bird detector's freezes and restarts on the camera, and the wait register behind them (2026-12-31; cause inferred)](../research/OM5II-BIRD-FREEZE-2026-12-31.md)
+- [The bird detector's freezes and restarts on the camera, three camera runs of the engine programs and what they rule out (2026-12-31; cause open)](../research/OM5II-BIRD-FREEZE-2026-12-31.md)
 - [Subject Detection from Live View to the frame, and the firmware's own dormant controls for it (2026-12-28)](../research/OM5II-SUBJECT-DETECTION-2026-12-28.md)
 - [The bird network on the image engine: layers, size, time, training, what is unproven (2026-12-28)](../research/OM5II-BIRD-ENGINE-2026-12-28.md)
 - [Bird detection AF with our own network: what is public, what moves the AF point, CADBIRD, the plan (2026-12-24)](../research/OM5II-BIRD-DETECT-2026-12-24.md)

@@ -5,13 +5,13 @@ the bird and eye detector. It replaces every earlier card and list. **Not camera
 
 **Before you start**
 1. Move the whole `OMKIT` folder from your present card to your computer. It is your way back.
-2. Put this card's `OMKIT` folder on in its place. From the cards `0083-210bfdbb` and `0083-ec0cca24` your recipes can come along: copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one.
+2. Put this card's `OMKIT` folder on in its place. From the cards named `0083-` your recipes can come along: copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one.
    **Recipes from cards before that do not come along**: this card starts with ten colour and six mono recipes. To keep an old colour recipe,
    open a photo taken with it in `looklab-next-alpha.html` (Recipe from a photo), and save it for the OM-5.
 3. P mode, RAW+JPEG, Image Aspect 4:3. After a copy over USB: lever off, wait 10 seconds, on, twice.
 
 **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the number of the test. "Off and on" means lever off, wait 10 seconds, on.
-**Test 4 first**: the two cards before froze or restarted there. Then the rest of the first eight, which matter most. The rest can wait for another day.
+**Test 4 first**: Birds has not worked on any card yet. The last one stopped before it looked at a picture. Then the rest of the first eight, which matter most. The rest can wait for another day.
 
 ## The first eight
 

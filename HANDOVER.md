@@ -39,8 +39,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. **The one card** (`caduceus3-0083-78bb1ab8-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
-   The two before it, `0083-210bfdbb` and `0083-ec0cca24`, froze or restarted once Birds was chosen (the owner, 31 December). The cause is inferred, not confirmed: D274 to D277, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
+1. **The one card** (`caduceus3-0083-9c5a2235-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
+   The two before it, `0083-210bfdbb` and `0083-ec0cca24`, froze or restarted once Birds was chosen (the owner, 31 December). `0083-78bb1ab8` did not: its engine tests were right, the network ended at its first step and nothing was detected. The cause is still open: D274 to D278, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
    `claude/next-alpha` is merged to `main` only on the
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
    Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `PROBE.DSP` (`tools/nn/probe.py DIR`), `BIRD.BIN`, `BIRD.DSP`; `tools/nn/encoding_check.py` on them first.
@@ -64,7 +64,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
 - The card itself, with the trained model (its engine check taken out, which OM-Emu cannot run): `studio_raw.mjs` plain, `colour` and `off`, `omkit-camera-card`. The model's own check passed in fenykl's engine emulator.
-- After it, for card `78bb1ab8` (CADFIND and the detector's programs only): `apply`, `looks-tabs`, `menu-shooting`, `saves`, `omkit-camera-card`, `find_controls.mjs`, and a start after a run that ended while a detector was tried (it stays off, and can be chosen again). The steps after the first engine question run on a camera alone. Its programs: `encoding_check.py`, `front_check.py`, `detector_check.py`, `self_check.py`.
+- After it, for the cards `78bb1ab8` and `9c5a2235` (CADFIND and the detector's programs only): `apply`, `looks-tabs`, `menu-shooting`, `saves`, `omkit-camera-card`, `find_controls.mjs`, and a start after a run that ended while a detector was tried (it stays off, and can be chosen again). The steps after the first engine question run on a camera alone. Its programs: `encoding_check.py`, `front_check.py`, `detector_check.py`, `self_check.py`.
 - Emulator-tested to: `9235a05` (card `210bfdbb`, one recipe file): the 50 strip cases `pick.py` gave since `84830d4` (those the last Base and Copy from change does not reach, on the build before it), `raw_edit.py`,
   `usb_looks.py`, `studio_raw.mjs`, `omkit-camera-card`, `studio-scp-natural`. The detector's files are unchanged since `e401ee5` (the one card with the stand-in detector LIGHT, OM-Emu `main` `7b8ada8`): the 18 strip cases `pick.py` gave since `1214f3b` (all 47 for the combination on the build before
   patches 0082 and 0083), `find_controls.mjs`, `studio_raw.mjs` plain, `colour` and `off`, `raw_edit.py`, `usb_looks.py`, `focus_stack.py`, `omkit-camera-card`, `omkit-cadkeyt-keys`, `studio-scp-natural`, `-dest`, `-timeout`, and

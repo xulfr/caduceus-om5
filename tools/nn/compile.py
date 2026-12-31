@@ -40,13 +40,14 @@ class Plan:
         self.blocks, self.events, self.base = [], [], {}
         self.tag, self.low = 0, 0
         self.lane_top = {}
-        self.marks = []
+        self.marks, self.cuts = [], []
         self.zero = self.block(bytes(max(width * 4, 24 * VEC)))
         for n in layers:
             self.marks.append((n.name, len(self.chunks) - 1, len(self.chunks[-1])))
             self.events = []
             getattr(self, n.kind)(n)
             self.place(n)
+            self.cuts.append((n.name, len(self.chunks) - 1, len(self.chunks[-1]), len(self.queue)))
         self.finish()
 
     # the list -----------------------------------------------------------------------------------------------
@@ -405,6 +406,18 @@ class Plan:
         image += [0] * (r.LIST_CHUNK // 4)
         self.blob = struct.pack(f'<{len(image)}I', *image) + b''.join(b.data for b in self.blocks)
         assert len(self.blob) == self.arena
+
+    def cut(self, name):
+        """(byte offset in the list, words): written there, they end the job after layer `name`, its transfers waited for"""
+        chunk, entries, n = next(c[1:] for c in self.cuts if c[0] == name)
+        at = sum(len(e) for e in self.chunks[chunk][:entries])
+        words = []
+        while n:
+            words.append(self.program.at['wait', min(n, WAITS)])
+            n -= min(n, WAITS)
+        words.append(self.program.at['stop'])
+        assert at + len(words) <= r.LIST_CHUNK // 4
+        return chunk * r.LIST_CHUNK + 4 * at, words
 
     def address(self, name):
         """A map's place in the blob"""

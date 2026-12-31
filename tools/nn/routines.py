@@ -19,8 +19,7 @@ from fenykl.dsp import (A, B, F0, F1, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R
 
 from kernel import Kernel, V, phys
 
-# No address register of ours is number 31 of A, B or G: that is also the idle value of the fields that name one, and no program
-# known to run on the camera reads an address through it (D276)
+# No address register of ours is number 31 of A, B or G, the idle value of the fields that name one (D276; the camera reads them right)
 LP = G[28]                                   # the list pointer, a byte address in local memory
 NEXT = G[30]
 BASE = B[0]                                  # the blob's address in main memory
@@ -34,7 +33,7 @@ LIST, LIST_CHUNK = 0x1400, 0x400             # two chunks
 RESULT = 0x1f00
 MARKS = RESULT + 4                           # the trail: the entry begun last (its local address), the list's chunks begun
 DONE = 0x4e4e4f4b
-EARLY = 0x4e4e4557                           # the result when the first wait did not wait (`early`)
+EARLY = 0x4e4e4557                           # the result when the list was not there after the first wait (`early`)
 # constants of the transfers, set once
 K = {0: B[24], 1: B[25], 0x20: B[26], 8: B[27], 16: B[28], 2: B[29], 4: B[30]}
 KEYS = {'in16': (0x20, 0x00), 'out16': (0x60, 0x46), 'local': (0xa0, 0x80), 'in8': (0xe0, 0xc0)}
@@ -75,10 +74,8 @@ def transfer(kind, base=BASE):
     regs += [key, mem, dram] if store else [key, dram, mem]
     assert regs[-1] is LAST
     w = params(n, lines, at, mem)
-    w[6] = w[6] | X1.hand(regs[0])           # the block key: a constant, so beside the last load's arrival
     w += [X1.add(at, base) | to(dram, X1)]
-    w += [X1.hand(r) for r in regs[1:]]
-    return w + tail(5)
+    return w + [X1.hand(r) for r in regs] + tail(5)     # one after another, as the camera has run them (D278)
 
 
 def wait():
@@ -405,18 +402,34 @@ def start(extra=()):
     w += [li(r, v) for name in KEYS for r, v in zip(KEY_REGS[name], KEYS[name]) if r not in K.values()]
     w += [li(MARK, MARKS), li(CHUNKS, 1), OP.mov(CHUNKS) | to(R[1], OP), OP.stw(MARK, 1, rr=R[1])]
     w += params(BASE, B[3], *extra)
-    w += [S3.zero() | li(B[1], LIST_CHUNK // 4), to(ZERO_L3, S3) | li(B[2], LIST_CHUNK // 16),
-          S3.save_hi(ZERO_L3) | to(ZERO_U, S3) | li(LAST, LIST), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
+    w += [S3.zero(), to(ZERO_L3, S3), S3.save_hi(ZERO_L3) | to(ZERO_U, S3), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
           to(HALF_L3, S1)]
-    body = transfer('local')[7:-9]           # with its registers set above
-    w += [X1.hand(KEY_REGS['local'][0])] + body + [wait(), li(LP, LIST)]
+    w += first_chunk() + [li(LP, LIST)]
     return w + [OP.ldw(LP, 0), NOP, NOP, to(NEXT, OP), OP.ret(NEXT, rr=R[0]), NOP, NOP, NOP, NOP]
+
+
+def first_chunk():
+    """The list's first chunk from BASE + B3, waited for. Every register is set in a word that does nothing else, and the values are
+    handed one after another: the form of the transfers that a camera has run (PROBE.DSP's `wait`). Written shorter, with
+    the lane constants beside and the address worked out between two hands, the chunk was not there after the wait (D278)"""
+    w = [li(B[1], LIST_CHUNK // 4), li(B[2], LIST_CHUNK // 16), li(LAST, LIST), X1.add(B[3], BASE) | to(B[3], X1)]
+    return w + transfer('local')[8:-9] + [wait()]
 
 
 def stop(word=DONE):
     """Entry: nothing. Leaves `word` at RESULT and ends the job"""
     return [li(G[2], word & 0xffff), OP.orhi(G[2], word >> 16) | to(G[2], OP), OP.mov(G[2]) | to(R[1], OP), li(G[3], RESULT),
             OP.stw(G[3], 0, rr=R[1]), OP.ret(G[1], rr=R[0]), NOP, NOP, NOP, NOP]
+
+
+def early():
+    """What the first transfer was asked with, and the list's first and last word, after the trail; then the job ends with EARLY"""
+    w = [li(G[3], RESULT), li(G[4], LIST)]
+    for i, b in enumerate((BASE, B[3], B[1], B[2], LAST)):
+        w += [X1.mov(b) | to(G[5], X1), NOP, OP.mov(G[5]) | to(R[1], OP), OP.stw(G[3], 3 + i, rr=R[1])]
+    for i, at in enumerate((0, LIST_CHUNK // 4 - 1)):
+        w += [OP.ldw(G[4], at), NOP, NOP, to(G[5], OP), OP.mov(G[5]) | to(R[1], OP), OP.stw(G[3], 8 + i, rr=R[1])]
+    return w + stop(EARLY)
 
 
 def goto():
@@ -433,7 +446,7 @@ class Program:
         self._add('start', start(extra))
         self._add('stop', stop())
         self._add('goto', goto())
-        self._add('early', stop(EARLY))
+        self._add('early', early())
         for kind in KEYS:
             self._add(kind, transfer(kind))
         for n in range(1, 5):
@@ -469,7 +482,7 @@ class Program:
         return assemble(self.words)
 
 
-def image(program, par_bytes, est_us, name, result=16):
+def image(program, par_bytes, est_us, name, result=64):
     """The program as an OMKit image (docs/formats/dsp.md there), with its constants"""
     words, const = program.assemble().words, program.constants()
     body = b''.join(w.to_bytes() + bytes(24) for w in words) + const
