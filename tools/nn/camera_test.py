@@ -70,7 +70,7 @@ def check(out, name):
     boot.put(emulate.MEMORY, blob, 'blob')
     boot.put(emulate.MEMORY + place, package.picture(seed, pixels, 1), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(r.PARAM, struct.pack('<II', emulate.MEMORY, 0))], limit=20_000_000)
+        job = boot.run(code, request=[(r.PARAM, struct.pack('<II', emulate.MEMORY, 0)), (r.LIST, dsp[64 + 64 * n:])], limit=20_000_000)
     ok = str(job.flow.stop) == 'Stop.HALT'
     for i in range(maps):
         title, at, vecs, valid, want = struct.unpack_from('<8s4I', f, 64 + 32 * i)

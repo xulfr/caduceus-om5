@@ -6,6 +6,7 @@
 #include "cadfind.h"
 
 #define MODELS 8u
+#define TRIAL_BYTES 17u
 
 typedef struct {
     char file[9];                           /* without its extension */
@@ -55,6 +56,40 @@ static inline u32 model_find(const model_name *m, u32 n, const char *file)
         if (model_same(m[i].file, file))
             return i + 1;
     return 0;
+}
+
+/* A line of TRIAL.TXT, 17 bytes: a word of six letters, a space, a detector's crc, CR LF */
+static inline void trial_line(char *out, const char *word, u32 crc)
+{
+    static const char hex[] = "0123456789abcdef";
+    u32 i;
+
+    for (i = 0; i < 6; i++)
+        out[i] = word[i];
+    out[6] = ' ';
+    for (i = 0; i < 8; i++)
+        out[7 + i] = hex[crc >> (28 - 4 * i) & 15];
+    out[15] = '\r', out[16] = '\n';
+}
+
+/* 1 - the line has this word; its crc then (0: not wanted) */
+static inline int trial_is(const char *line, const char *word, u32 *crc)
+{
+    u32 i, v = 0;
+
+    for (i = 0; i < 6; i++)
+        if (line[i] != word[i])
+            return 0;
+    for (i = 7; i < 15; i++) {
+        char c = line[i];
+
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            return 0;
+        v = v << 4 | (u32)(c <= '9' ? c - '0' : c - 'a' + 10);
+    }
+    if (crc)
+        *crc = v;
+    return 1;
 }
 
 /* The CRC-32 of a file's blob (zlib's), four bits at a time: the memory is past the cache, read by words */

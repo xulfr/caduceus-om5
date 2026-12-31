@@ -1,0 +1,24 @@
+# The bird detector froze and restarted the camera (31 December 2026)
+
+Card `caduceus3-0083-210bfdbb-next-alpha.zip`, the owner's test and CORE.LOG. The first camera run of our own image engine programs.
+
+**What the log shows.** After Birds was chosen, every start began with the network's self-check, before any Live View picture was read.
+In five starts it ended with `the engine's outcome 2, result a111`: the firmware's 100 ms deadline and reset of the engine slot, three times in a
+row. In others the camera restarted within about a second. The application then stood in state 5101, half-press was dead and the lever
+could not switch off. The rescue restarted it twice, 27 s and 14.5 s after the lever went off. The choice was stored, so each start tried again.
+
+**Cause (inferred, not confirmed on a camera).** The stream unit's wait (X1 head 0x1d) has a register field, bits 115-119. Ours named the idle
+register 31 in all 22 waits (BIRD 11, FRONT 11). In OMKit's programs, which run on this camera, all 118 name the register handed last. In the
+firmware's own 408 of 474 do; the others name another live register, and the four with 31 come after code that wrote it. nsud-dev's public notes
+report waits failing on an E-M5 III with a wrong register there. If the wait returns early, the program jumps through a list that has not
+arrived. fenykl's emulator ignores the field, so every check on the computer passed. The other fields compared showed no difference.
+
+**Change.** D274 (the register, and a list that ends the job if it is read too early) and D275 (one failure stops it; `TRIAL.TXT`).
+
+**Checked on the computer.** `encoding_check.py`: the old files wrong, the new ones right. `front_check.py` 5 of 5 and `detector_check.py` 7 of 7
+exact in fenykl's emulator. Not shown: that the `EARLY` end works, since fenykl stops at the first unknown register when a wait does not wait.
+
+**Side effect seen.** Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
+A new core or a changed file tries it again.
+
+**Not looked into.** CADFIND's periodic call took 0.3 to 1.9 s at start, probably its icon pictures.

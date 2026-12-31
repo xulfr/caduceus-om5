@@ -18,7 +18,7 @@ import package
 
 def main():
     file, dsp = (Path(p).read_bytes() for p in sys.argv[1:3])
-    _, _, head, words, row, size, _, at = struct.unpack_from('<IHHI4H', dsp)
+    _, _, head, words, row, size, _, at, consts, consts_at = struct.unpack_from('<IHHI6H', dsp)
     code = Program(tuple(Word.from_bytes(dsp[head + i * row:][:size]) for i in range(words)))
     tag, _, heads, blob, _, picture, w, h, crc = struct.unpack_from('<4sHHIIIHHI', file)
     check, seed, want = struct.unpack_from('<4s2I', file, 196)
@@ -28,7 +28,7 @@ def main():
     boot.put(emulate.MEMORY, blob, 'blob')
     boot.put(emulate.MEMORY + picture, package.picture(seed, w, h), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0))], limit=20_000_000)
+        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, dsp[head + words * row:][:consts])], limit=20_000_000)
     out = b''
     for i in range(heads):
         place, cols, rows, _, c, per = struct.unpack_from('<I5H', file, 32 + 36 * i)

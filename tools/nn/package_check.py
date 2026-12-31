@@ -35,8 +35,8 @@ def main():
     a.add_argument('picture')
     a = a.parse_args()
     dsp, file = (a.run / 'BIRD.DSP').read_bytes(), (a.run / 'BIRD.BIN').read_bytes()
-    magic, version, head, words, row, size, _, at = struct.unpack_from('<IHHI4H', dsp)
-    assert (magic, version, len(dsp)) == (0x444b4d4f, 1, head + words * row)
+    magic, version, head, words, row, size, _, at, consts, consts_at = struct.unpack_from('<IHHI6H', dsp)
+    assert (magic, version, len(dsp)) == (0x444b4d4f, 1, head + words * row + consts)
     code = Program(tuple(Word.from_bytes(dsp[head + i * row:][:size]) for i in range(words)))
     tag, version, heads, blob, memory, picture, w, h, crc = struct.unpack_from('<4sHHIIIHHI', file)
     blob = file[256:256 + blob]
@@ -50,7 +50,7 @@ def main():
     boot.put(emulate.MEMORY, blob, 'blob')
     boot.put(emulate.MEMORY + picture, np.concatenate([im, np.zeros((h, w, 1), np.uint8)], axis=2).tobytes(), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0))], limit=20_000_000)
+        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, dsp[head + words * row:])], limit=20_000_000)
     ok = str(job.flow.stop) == 'Stop.HALT'
     print(f'{len(job.flow.steps)} words run, {job.flow.stop}')
     for i, name in enumerate(net.HEADS):

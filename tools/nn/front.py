@@ -11,9 +11,7 @@ BT.601:
     y8 = 8 Y, cb4 = 4 (Cb - 128), cr4 = 4 (Cr - 128)
     r8 = y8 + round(cr4 * CR_R / 2^13), g8 = y8 - round(cb4 * CB_G / 2^13) - round(cr4 * CR_G / 2^13),
     b8 = y8 + round(cb4 * CB_B / 2^13);  each / 8 rounded, kept in 0..255.     (round: half to even)"""
-import struct
 import sys
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -212,13 +210,7 @@ def header(p):
 
 
 def image(p, est_us, name='FRONT'):
-    words = p.assemble().words
-    rows = b''.join(w.to_bytes() + bytes(24) for w in words)
-
-    def head(crc):
-        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, PARAM_BYTES, r.PARAM, 0, 0, 16, r.RESULT,
-                           est_us, 1, crc, name.encode(), 1, 100, 0)
-    return head(zlib.crc32(head(0) + rows)) + rows
+    return r.image(p, PARAM_BYTES, est_us, name)
 
 
 # the exact model --------------------------------------------------------------------------------------------

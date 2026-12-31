@@ -331,6 +331,18 @@ static void test_models(void)
     CHECK(model_find(m, 3, "DOG") == 2 && !model_find(m, 3, "-") && !model_find(m, 3, "BIRDS") && !model_find(m, 3, "BIR"));
 }
 
+static void test_trial(void)
+{
+    char line[TRIAL_BYTES + 1] = "";
+    u32 crc = 0;
+
+    trial_line(line, "passed", 0x0b1fd09fu);
+    CHECK(!strcmp(line, "passed 0b1fd09f\r\n"));
+    CHECK(trial_is(line, "passed", &crc) && crc == 0x0b1fd09fu && !trial_is(line, "trying", 0));
+    line[8] = 'x', crc = 1;
+    CHECK(!trial_is(line, "passed", &crc) && crc == 1);
+}
+
 /* No site, no region: this extension only reads the firmware and calls it */
 int main(void)
 {
@@ -343,6 +355,7 @@ int main(void)
     test_follow();
     test_view();
     test_models();
+    test_trial();
     if (!failed)
         puts("ok");
     return failed != 0;

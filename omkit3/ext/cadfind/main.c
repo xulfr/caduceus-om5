@@ -23,7 +23,8 @@
 #define POLL_MS 5u                          /* between looks for a new picture */
 #define REST_MS 60u                         /* between looks when there is nothing to do */
 #define KEEP_MS 300u                        /* the autofocus goes on with a box without a new one */
-#define BAD_MAX 3u                          /* passes in a row that did not end: no more */
+#define BAD_MAX 3u                          /* requests in a row that the engine never started: no more */
+#define PASSES_GOOD 10u                     /* passes on pictures after which a detector counts as tried */
 #define REPORT_MS 10000u
 #define SAVE_MS 5000u
 #define TASK_PRIORITY 66u                   /* core's own; its stack comes from the kernel's pool */
@@ -32,6 +33,7 @@
 #define KEY_CHOICE 1
 #define KEY_LAST 2                          /* the last one that was not off: a press of the button brings it back */
 #define KEY_BUTTONS 3
+#define TRIAL "TRIAL.TXT"
 
 #define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
 #define APP_SHOOT 0x5100u
@@ -181,7 +183,9 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
     did.bad++;
     did.outcome = r.outcome;
     did.result = r.outcome == OMK_ENGINE_OK ? r.words[0] : r.result;
-    if (r.outcome == OMK_ENGINE_GIVEN_UP || ++bad_row >= BAD_MAX) {
+    /* A program that ran and did not end as it should is not run again. The firmware resets the engine at its deadline, but
+     * the camera's own jobs then stood still: three tries in a row froze it or made it restart (the log of 31 December, D275) */
+    if ((r.outcome != OMK_ENGINE_REJECTED && r.outcome != OMK_ENGINE_REFUSED) || ++bad_row >= BAD_MAX) {
         stop = 1;
         return -1;
     }
@@ -382,6 +386,57 @@ static const char *net_load(const model_name *m)
     return 0;
 }
 
+/* TRIAL.TXT: whether a detector has passed its check and its first pictures on this camera. The line is on the card before its program runs the
+ * first time, so that a start after a freeze or a restart in it finds "trying" and leaves the subject off (D275) */
+static u32 passed;                          /* the crc of the detector the file says "passed" for */
+
+/* 0; -1 the card is busy: ask again. A card that takes no files (its lock) is no reason to wait */
+static int trial_write(const char *word, u32 crc)
+{
+    char line[TRIAL_BYTES];
+    omk_file *f;
+    u32 n = 0;
+
+    if (api->card_busy())
+        return -1;
+    trial_line(line, word, crc);
+    f = api->file_open(self, TRIAL, "w");
+    if (f) {
+        n = api->file_write(f, line, sizeof(line));
+        api->file_close(f);
+    }
+    if (n != sizeof(line))
+        LOG(OMK_LOG_WARN, TRIAL " not written");
+    return 0;
+}
+
+/* 1 - the run before ended while a detector was tried */
+static int trial_read(void)
+{
+    char line[TRIAL_BYTES];
+    omk_file *f = api->file_open(self, TRIAL, "r");
+    u32 n;
+
+    if (!f)
+        return 0;
+    n = api->file_read(f, line, sizeof(line));
+    api->file_close(f);
+    if (n != sizeof(line))
+        return 0;
+    if (trial_is(line, "passed", &passed))
+        return 0;
+    return trial_is(line, "trying", 0);
+}
+
+/* The check's result to the file, when the card is free. Core task */
+static void trial_step(void)
+{
+    if (check == CHECK_RIGHT && !stop && did.passes >= PASSES_GOOD && passed != head.crc && !trial_write("passed", head.crc))
+        passed = head.crc;
+    else if (stop && passed && !trial_write("trying", head.crc))       /* it passed before, and failed now */
+        passed = 0;
+}
+
 /* 0 - the last detector's program is given back; -7 not yet */
 static int net_drop(void)
 {
@@ -402,7 +457,7 @@ static void change(void)
     u32 want = choice;
 
     go = 0;
-    if (!resting || net_drop())
+    if (!resting || (want && api->card_busy()) || net_drop())
         return;                             /* the next step asks again */
     if (want) {
         why = net_load(&models[want - 1]);
@@ -410,6 +465,9 @@ static void change(void)
             LOG(OMK_LOG_WARN, "%s: %s: not used", models[want - 1].file, why);
             told = want;
             net_drop();
+        } else if (check == CHECK_ASK && passed != head.crc && trial_write("trying", head.crc)) {
+            net_drop();
+            return;                         /* the card is busy: the next step asks again */
         } else {
             loaded = want;
             LOG(OMK_LOG_INFO, "looking for %s%s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
@@ -456,8 +514,10 @@ static void report(u32 now)
         ends = 1;
         if (check == CHECK_WRONG)
             LOG(OMK_LOG_ERROR, "engine check WRONG: %x, not %x: nothing until the next start", did.result, head.check.hash);
+        else if (did.outcome == OMK_ENGINE_OK && did.result == FIND_EARLY)
+            LOG(OMK_LOG_ERROR, "the engine did not wait for the list: nothing until the next start");
         else
-            LOG(OMK_LOG_ERROR, "stopped until the next start: the engine's outcome %u, result %x", did.outcome, did.result);
+            LOG(OMK_LOG_ERROR, "the engine's outcome %u, result %x: nothing until the next start", did.outcome, did.result);
     }
     if (check != checked) {
         checked = check;
@@ -543,6 +603,7 @@ static void tick(void *ctx)
         stop = 1;
         LOG(OMK_LOG_ERROR, "somebody else writes in the detector's memory");
     }
+    trial_step();
     report(now);
 }
 
@@ -636,6 +697,10 @@ static void find_models(void)
     stored_last = last_choice;
     if (choice)
         last_choice = choice;
+    if (trial_read() && choice) {
+        choice = 0;                         /* the button or the panel tries it again */
+        LOG(OMK_LOG_WARN, "the run before ended while %s was tried: off now", models[last_choice - 1].file);
+    }
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)

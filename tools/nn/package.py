@@ -28,14 +28,7 @@ SEED = 20261231                              # the self check's picture
 
 def image(plan, name=NAME):
     """The program as an OMKit image"""
-    words = plan.program.assemble().words
-    rows = b''.join(w.to_bytes() + bytes(24) for w in words)
-    est = int(timing.estimate(plan)[0] * 1000)
-
-    def head(crc):
-        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, 8, r.PARAM, 0, 0, 16, r.RESULT, est, 1,
-                           crc, name.encode(), 1, 100, 0)
-    return head(zlib.crc32(head(0) + rows)) + rows
+    return r.image(plan.program, 8, int(timing.estimate(plan)[0] * 1000), name)
 
 
 def lcg(seed, n):

@@ -7,6 +7,7 @@
 #define FIND_HEADS 4u
 #define FIND_BOXES 8u                       /* kept of a pass */
 #define FIND_DONE 0x4e4e4f4bu               /* the program's result: it ran to its end */
+#define FIND_EARLY 0x4e4e4557u              /* its first wait did not wait: ended before it did anything */
 #define FIND_HEAD_BYTES 256u
 #define FIND_MEMORY_MAX 0x200000u
 #define FIND_START (-26573)                 /* a new subject's least score, 16.16 before the sigmoid: 40 % (D265) */

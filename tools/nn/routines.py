@@ -10,6 +10,8 @@ The arithmetic of every layer (DECISIONS D170), all int16:
 One job runs a list of entries from local memory. An entry starts with the word index of its routine; the routine reads
 the rest, does its work and goes to the next entry. All planning (rows, buffers, transfers, waits) is done on the
 computer by compile.py; the engine only follows the list."""
+import struct
+import zlib
 from dataclasses import dataclass
 
 from fenykl.dsp import (A, B, F0, F1, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R, S0, S1, S2, S3, S2_HI, U, X0, X1, Label,
@@ -20,6 +22,7 @@ from kernel import Kernel, V, phys
 LP = G[31]                                   # the list pointer, a byte address in local memory
 NEXT = G[30]
 BASE = B[31]                                 # the blob's address in main memory
+LAST = B[15]                                 # the value handed to the stream engine last: what a wait has to name (D274)
 SHIFT, LEAK = F1[15], F1[14]
 ZERO_U, ZERO_L3, HALF_L3 = U[15], L3[15], L3[14]
 PARAM = 0x1600                               # local memory: the job's parameters (address of the blob, list, its first bytes)
@@ -27,6 +30,7 @@ WEIGHTS, WEIGHTS_SIZE = 0x0000, 0x1400
 LIST, LIST_CHUNK = 0x1400, 0x400             # two chunks
 RESULT = 0x1f00
 DONE = 0x4e4e4f4b
+EARLY = 0x4e4e4557                           # the result when the first wait did not wait (`early`)
 # constants of the transfers, set once
 K = {0: B[24], 1: B[25], 0x20: B[26], 8: B[27], 16: B[28], 2: B[29], 4: B[30]}
 KEYS = {'in16': (0x20, 0x00), 'out16': (0x60, 0x46), 'local': (0xa0, 0x80), 'in8': (0xe0, 0xc0)}
@@ -59,25 +63,35 @@ def params(*dsts, first=1):
 def transfer(kind, base=BASE):
     """Entry: vectors (or local words), 16-byte lines, main-memory offset from `base`, lane or local byte address"""
     block, key = KEY_REGS[kind]
-    lane = kind != 'local'
-    n, lines, dram, mem = B[0 + 1], B[2], B[3], B[4]
+    lane, store = kind != 'local', kind == 'out16'
+    n, lines, at = B[1], B[2], B[3]          # at: the entry's main-memory offset
+    dram, mem = (LAST, B[4]) if store else (B[3], LAST)
     unit, fmt = {'in16': (K[0x20], K[8]), 'out16': (K[0x20], K[8]), 'local': (K[4], K[16]), 'in8': (K[0x20], K[16])}[kind]
     regs = [block, K[1] if lane else K[2], K[0], unit, n, K[0], fmt, lines, K[1]]
-    regs += [key, mem, dram] if kind == 'out16' else [key, dram, mem]
-    w = params(n, lines, dram, mem)
+    regs += [key, mem, dram] if store else [key, dram, mem]
+    assert regs[-1] is LAST
+    w = params(n, lines, at, mem)
     w[6] = w[6] | X1.hand(regs[0])           # the block key: a constant, so beside the last load's arrival
-    w += [X1.add(dram, base) | to(dram, X1)]
+    w += [X1.add(at, base) | to(dram, X1)]
     w += [X1.hand(r) for r in regs[1:]]
     return w + tail(5)
 
 
+def wait():
+    """Until the oldest transfer is over. It names the register handed last, as the waits of the camera's own programs and of
+    OMKit's do. The idle register in its place was the one thing our transfers had that none of those has, and on the OM-5
+    Mark II the program did not end (D274); nsud-dev's E-M5 Mark III did not wait with a wrong one either. fenykl's emulator
+    does not read the field, so encoding_check.py looks at it"""
+    return X1.wait(b=LAST)
+
+
 def waits(n):
-    return [X1.wait()] * n + tail(1)
+    return [wait()] * n + tail(1)
 
 
 def reserved():
     """What every loop leaves alone"""
-    return (G[1], SHIFT, LEAK, LP, NEXT, BASE, ZERO_U, ZERO_L3, HALF_L3, *K.values(), *(r for p in KEY_REGS.values() for r in p))
+    return (G[1], SHIFT, LEAK, LP, NEXT, BASE, LAST, ZERO_U, ZERO_L3, HALF_L3, *K.values(), *(r for p in KEY_REGS.values() for r in p))
 
 
 def term(k, m, x, w, before, after):
@@ -387,16 +401,16 @@ def start(extra=()):
     w += [li(r, v) for name in KEYS for r, v in zip(KEY_REGS[name], KEYS[name]) if r not in K.values()]
     w += params(BASE, B[3], *extra)
     w += [S3.zero() | li(B[1], LIST_CHUNK // 4), to(ZERO_L3, S3) | li(B[2], LIST_CHUNK // 16),
-          S3.save_hi(ZERO_L3) | to(ZERO_U, S3) | li(B[4], LIST), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
+          S3.save_hi(ZERO_L3) | to(ZERO_U, S3) | li(LAST, LIST), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
           to(HALF_L3, S1)]
     body = transfer('local')[7:-9]           # with its registers set above
-    w += [X1.hand(KEY_REGS['local'][0])] + body + [X1.wait(), li(LP, LIST)]
+    w += [X1.hand(KEY_REGS['local'][0])] + body + [wait(), li(LP, LIST)]
     return w + [OP.ldw(LP, 0), NOP, NOP, to(NEXT, OP), OP.ret(NEXT, rr=R[0]), NOP, NOP, NOP, NOP]
 
 
-def stop():
-    """Entry: nothing. Leaves DONE at RESULT and ends the job"""
-    return [li(G[2], DONE & 0xffff), OP.orhi(G[2], DONE >> 16) | to(G[2], OP), OP.mov(G[2]) | to(R[1], OP), li(G[3], RESULT),
+def stop(word=DONE):
+    """Entry: nothing. Leaves `word` at RESULT and ends the job"""
+    return [li(G[2], word & 0xffff), OP.orhi(G[2], word >> 16) | to(G[2], OP), OP.mov(G[2]) | to(R[1], OP), li(G[3], RESULT),
             OP.stw(G[3], 0, rr=R[1]), OP.ret(G[1], rr=R[0]), NOP, NOP, NOP, NOP]
 
 
@@ -414,6 +428,7 @@ class Program:
         self._add('start', start(extra))
         self._add('stop', stop())
         self._add('goto', goto())
+        self._add('early', stop(EARLY))
         for kind in KEYS:
             self._add(kind, transfer(kind))
         for n in range(1, 5):
@@ -437,10 +452,27 @@ class Program:
             self._add(key, r.words)
         return self.at[key]
 
+    def constants(self):
+        """What the CPU puts at LIST before the program starts: an entry that ends the job with EARLY. The first chunk of the
+        list lands over it. If the first wait does not wait, the program ends there, and does not run on into whatever the
+        memory held"""
+        return struct.pack('<I', self.at['early']).ljust(64, b'\0')
+
     def assemble(self):
         if len(self.words) > 8192:
             raise RuntimeError(f'{len(self.words)} words, the engine takes 8192')
         return assemble(self.words)
+
+
+def image(program, par_bytes, est_us, name):
+    """The program as an OMKit image (docs/formats/dsp.md there), with its constants"""
+    words, const = program.assemble().words, program.constants()
+    body = b''.join(w.to_bytes() + bytes(24) for w in words) + const
+
+    def head(crc):
+        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, par_bytes, PARAM, len(const), LIST, 16,
+                           RESULT, est_us, 1, crc, name.encode(), 1, 100, 0)
+    return head(zlib.crc32(head(0) + body)) + body
 
 
 def relabel(w, name):

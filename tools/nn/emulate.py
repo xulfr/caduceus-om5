@@ -45,7 +45,7 @@ def run(plan, image, limit=20_000_000, sizes=False):
     boot.put(MEMORY, plan.blob, 'blob')
     boot.put(MEMORY + plan.address('image'), picture(plan, image), 'picture')
     with any_size(sizes):
-        job = boot.run(plan.program.assemble(), request=[(r.PARAM, struct.pack('<II', MEMORY, 0))], limit=limit)
+        job = boot.run(plan.program.assemble(), request=[(r.PARAM, struct.pack('<II', MEMORY, 0)), (r.LIST, plan.program.constants())], limit=limit)
     maps = {}
     for n in plan.layers:
         if not plan.keep and n.name not in net.HEADS and n is not plan.layers[-1]:

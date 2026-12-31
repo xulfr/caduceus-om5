@@ -87,7 +87,7 @@ def case(name, width, height, part, seed, rows):
     boot.put(SOURCE, source.tobytes(), 'source')
     boot.put(TARGET, bytes([0xee]) * (384 * 2048), 'target')
     with emulate.any_size(True):
-        job = boot.run(p.assemble(), request=[(r.PARAM, struct.pack('<4I', BLOCK, 0, SOURCE, TARGET))], limit=20_000_000)
+        job = boot.run(p.assemble(), request=[(r.PARAM, struct.pack('<4I', BLOCK, 0, SOURCE, TARGET)), (r.LIST, p.constants())], limit=20_000_000)
     got = boot.read(TARGET, 384 * 2048)
     v = np.frombuffer(bytes(got.data), np.uint8).reshape(384, 512, 4)
     known = np.frombuffer(bytes(got.known), np.uint8).reshape(384, 512, 4)
