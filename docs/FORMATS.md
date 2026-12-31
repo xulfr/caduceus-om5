@@ -49,7 +49,7 @@ CADCOLOR reads it with the same checks ([omkit/README.md](../omkit/README.md)).
 ## Looks from other cameras
 
 Studio reads the look files of the other two Caduceus projects, unchanged and where those cameras keep them, `C:\OM3MOD` and
-`C:\EP7MOD`, so that one card serves more than one camera. It lists their looks under **Add** (since CADCOLOR 0.78, D271; not
+`C:\EP7MOD`, so that one card serves more than one camera. It lists their looks under **Add recipes** (since CADCOLOR 0.78, D271, D290; not
 camera-tested): one that is used or edited becomes a recipe in `RECIPES.TXT`. The folders are never written to.
 
 | File | Magic | From | Looks |

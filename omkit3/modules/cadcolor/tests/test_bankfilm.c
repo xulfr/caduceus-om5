@@ -20,20 +20,22 @@ static void both_flow(void)
     struct cm_state s;
     u32 id;
 
-    /* the film Portra 400 in force on profile 1: a recipe */
-    take(FILM(1));CHECK(as_film(0));EQ(held[0].index,C(0)+1);
+    /* the film Portra 400 in force on profile 1, no recipe made */
+    open_visit();to_lists();film(1);K(OMK_KEY_OK);rest();steps(3);open_visit();to_lists();
+    CHECK(as_film(0));EQ(held[0].index,FILM(1)+1);EQ(library.count,0);
     id=prof[0].film;CHECK(id!=0);state_get(0,&s);s.used=1;s.k=0;K(OMK_KEY_MENU);
 
     ep7_card("Portra 400");again();
-    EQ(bank_n,FIRST+32);EQ(film_looks,3);EQ(imported,FIRST+35);EQ(nlooks,C(1));CHECK(archive_writable);
+    EQ(bank_n,FIRST+32);EQ(film_looks,3);EQ(imported,FIRST+35);EQ(nlooks,C(0));CHECK(archive_writable);
     CHECK(!strcmp(shelf_names[FIRST],"Portra 400") && !strcmp(shelf_names[FILM(1)],"Portra 400"));
-    state_put(&s);EQ(held[0].index,C(0)+1);EQ(stepped[0],C(0)+1);CHECK(prof[0].film==id);   /* the recipe, not a look of its name */
+    state_put(&s);EQ(held[0].index,FILM(1)+1);EQ(stepped[0],FILM(1)+1);CHECK(prof[0].film==id);   /* the film, not a look of its name */
 
     /* each kind's own values */
     resolve(FIRST+31,&r);EQ(r.v[EV_BLACKS],-3);EQ(r.x[RX_CLARITY],2);CHECK(!film_id_get(r.x+RX_FILM));
     resolve(FILM(1),&r);EQ(r.v[EV_BLACKS],0);EQ(r.x[RX_CLARITY],0);CHECK(film_id_get(r.x+RX_FILM)==id);
-    /* a look of the name a recipe has already: a recipe beside it, with a name of its own */
-    take(FIRST);EQ(library.count,2);CHECK(!strcmp(shelf_names[C(1)],"Portra 400 2"));
+    /* a recipe made from the film, and that look, whose name the film has: each with a name of its own */
+    open_visit();to_lists();film(1);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,1);CHECK(!strcmp(shelf_names[C(0)],"Portra 400 2"));
+    take(FIRST);EQ(library.count,2);CHECK(!strcmp(shelf_names[C(1)],"Portra 400 3"));
     EQ(held[0].index,C(1)+1);CHECK(!prof[0].film && prof[0].blacks==-3 && !film_on);
     look(C(0));steps(2);CHECK(as_film(0));K(OMK_KEY_OK);rest();steps(3);
     CHECK(as_film(0) && prof[0].film==id && !prof[0].blacks && !own_x[0][RX_CLARITY]);

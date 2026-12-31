@@ -1,9 +1,11 @@
 /* Studio's library (R5-16, owner 2026-12-11: "looks are recipes"; D271): its lists, drawn as a filmstrip.
  *   Colour   New recipe, then your colour recipes
- *   Mono     the same for black and white
+ *   Film     the card's film presets (D290), when there are any: to shoot with as they are; an edit is a recipe of yours
+ *   Mono     as Colour for black and white: the recipes of a Monochrome Profile and those made on a black and white film
  *   Stock    the camera's own picture modes, then its ART filters (only the ones with a name), then its Picture Mode
  *            screen. The strip (D96, lib_split) lists the two apart, Camera and Art, one line each
- *   Add      what a recipe can be made from: the starters, the card's film presets, another camera's looks
+ *   Add      what a recipe can be made from: the starters, another camera's looks. On the strip it is no list of the dial's: the
+ *            options open it
  * Favourites first on Colour and Mono. A row is an item: a recipe's list index (>= 0) or a marker. Shared by the drawing
  * (studioui.c) and the keys (cadcolor.c). Plain C, also built on the host */
 #ifndef LIBLIST_H
@@ -26,7 +28,11 @@ enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR
 #define LR_MODE(k) (LR_MODE_BASE - (k))
 #define LR_MODE_INDEX(it) (LR_MODE_BASE - (it))
 /* The tabs (R5-16) */
-enum { LT_COLOUR, LT_MONO, LT_STOCK, LT_CAMERA = LT_STOCK, LT_ART, LT_ADD, LIB_TABS_ALL };
+enum { LT_COLOUR, LT_MONO, LT_STOCK, LT_CAMERA = LT_STOCK, LT_ART, LT_FILM, LT_ADD, LIB_TABS_ALL };
+/* The first film preset of the colour items: from here to the first recipe they are films; -1 none. And by colour item, 1 - a
+ * recipe on a black and white film: listed in Mono (0: none are). Set by the caller */
+extern int lib_film_at;
+extern const unsigned char *lib_bw;
 /* 1 - four tabs: Stock is Camera (the picture modes) and Art (the filters), and no list holds Settings or the camera's
  * Picture Mode screen. Set by the caller before any of these */
 extern int lib_split;

@@ -228,9 +228,12 @@ function download(bytes, name) { const a = el('a', { href: URL.createObjectURL(n
 function fillLibrary() {
   const s = $('lib'); s.replaceChildren(el('option', { value: '' }, 'Add a recipe from the library…'));
   const groups = { neg: 'Colour negative', slide: 'Slide film', fuji: 'Fujifilm simulations', instant: 'Instant film', print: 'Cinema print' };
-  for (const [g, label] of Object.entries(groups)) { const og = el('optgroup', { label }); library.filter((f) => f.group === g).forEach((f) => og.append(el('option', { value: f.name, title: f.desc }, f.name))); if (og.children.length) s.append(og); }
+  for (const [g, label] of Object.entries(groups)) { const og = el('optgroup', { label }); library.filter((f) => f.group === g).forEach((f) => og.append(el('option', { value: f.name, title: f.desc }, libName(f)))); if (og.children.length) s.append(og); }
 }
-const fromLib = (f) => ({ name: f.name, hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });
+// Five have a name of their own: OMKit's film presets, which Studio lists beside the recipes, are called that already (D291)
+const OWN_NAMES = { 'Portra 400': 'Soft Warm', 'Portra 160': 'Soft Natural', 'Gold 200': 'Golden Hour', 'Ektar 100': 'Bold Colour', 'Pro 400H': 'Cool Pastel' };
+const libName = (f) => OWN_NAMES[f.name] || f.name;
+const fromLib = (f) => ({ name: libName(f), hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });
 // The ten that a card without a recipe file starts with too (starters.h)
 const STARTERS = ['Portra 400', 'Portra 160', 'Gold 200', 'Ektar 100', 'Kodachrome64', 'CineStill800', 'Velvia 50', 'Provia 100F', 'Pro 400H', 'Superia 400'];
 const starters = (all = library) => STARTERS.map((n) => all.find((f) => f.name === n)).filter(Boolean).map(fromLib);
@@ -249,7 +252,7 @@ async function start() {
   $('del').onclick = () => { films.splice(sel, 1); sel = Math.min(sel, films.length - 1); drawAll(); };
   $('up').onclick = () => { [films[sel - 1], films[sel]] = [films[sel], films[sel - 1]]; sel--; drawAll(); };
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
-  $('reset').onclick = () => { const n = cur().name, own = cur().from && cur().from.om5; if (own) { films[sel] = { ...CODE.look(own), name: n, ...(cur().file ? { file: cur().file } : {}) }; drawAll(); say(`${n}: back to the recipe as it came.`); return; } const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
+  $('reset').onclick = () => { const n = cur().name, own = cur().from && cur().from.om5; if (own) { films[sel] = { ...CODE.look(own), name: n, ...(cur().file ? { file: cur().file } : {}) }; drawAll(); say(`${n}: back to the recipe as it came.`); return; } const lib = library.find((x) => libName(x) === n || x.name === n); films[sel] = lib ? { ...fromLib(lib), name: n } : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
   $('savebin').onclick = async () => { try { await saveFile(); } catch (e) { say(e.message, true); } };
   $('fromphoto').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (!list.length) return; try {
     const notes = [], without = [];
@@ -284,4 +287,4 @@ async function start() {
   drawList(); drawEditor(); loadSample(sample);
 }
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = { nameProblem, openFile, fromLib, starters };
+if (typeof module !== 'undefined') module.exports = { nameProblem, openFile, fromLib, libName, starters };

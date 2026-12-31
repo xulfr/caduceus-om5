@@ -41,6 +41,8 @@ int film_find(const struct film *f, int n, u32 id);
 /* The id in a recipe's fields and back (4 bytes, little endian) */
 u32 film_id_get(const signed char *x);
 void film_id_put(signed char *x, u32 id);
+/* 1 - one of OMKit's black and white films, whether it is on the card or not */
+int film_is_mono(u32 id);
 /* A look's settings for film_edit */
 void film_cells(const look_t *l, signed char cells[FILM_CELLS]);
 

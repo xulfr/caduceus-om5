@@ -459,11 +459,15 @@ static void su_film(struct display_list *d,const struct film *f,int x,int y,int 
     su_box(d,x,y+h/4,cw,h/2,0,c,255);
     su_box(d,x+3,y+h/2-1,cw-6,2,0,0x1b1c20u,0xb0);
 }
-static void su_colour_tile(struct display_list *d,const struct studio_style *s,const struct recipe *r,int x,int y,int w,int h,int on)
+static void su_colour_tile(struct display_list *d,const struct studio_style *s,const struct recipe *r,int own,int x,int y,int w,int h,int on)
 {
     int cw=(h-20)*3/4,t[6]={0},lw=w-cw-26;
     const struct film *f=s->film?s->film(r):0;
-    if(f){su_film(d,f,x+12,y+10,w-26,h-20,on);return;}
+    if(f){
+        su_film(d,f,x+12,y+10,w-26,h-20,on);
+        if(own&&on)su_txt(d,x+12+(h-20)*2/3+8,y+h/2+4,13,w-40-(h-20)*2/3,T_CREAM,f->name);   /* yours: the film it is made on, on its leader */
+        return;
+    }
     su_shape(d,r,x+8,y+8,lw,h-16,h>70?7:h>46?5:3,h>70?8:h>46?6:5);lib_tone(r,t);
     st_line(d,x+w-cw-10,y+h-10,x+w-12,y+10,3,T_DIM);
     mini_curve(d,x+w-cw-10,y+10,cw-2,h-20,t,on?T_CREAM:T_MUTED);
@@ -487,7 +491,7 @@ static void su_look(struct display_list *d,const struct studio_style *s,int it,i
     if(it>=s->colour_count){
         const struct mono_look *m=s->lib_mono?s->lib_mono(it-s->colour_count):0;
         if(m)su_mono_tile(d,m,x,y,w,h,on);
-    }else if(s->lib_recipe&&!s->lib_recipe(it,&r))su_colour_tile(d,s,&r,x,y,w,h,on);
+    }else if(s->lib_recipe&&!s->lib_recipe(it,&r))su_colour_tile(d,s,&r,it>=s->colour_adds,x,y,w,h,on);
 }
 static const char *su_item_words(const struct studio_style *s,int it)
 {
@@ -502,9 +506,10 @@ static const char *su_item_words(const struct studio_style *s,int it)
 static const char *su_title(const struct studio_style *s,int it){return it==LR_NEW||it==LR_NEW_MONO?"New recipe":lib_name(s,it);}
 static void su_tabs(struct display_list *d,const struct studio_style *s,int y)      /* the lists: the rear dial's */
 {
-    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Add"};
+    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Film","Add recipes"};
     int x=60;
     g_dial_sign(d,28,y+1,0,T_CREAM);
+    if(s->lib->tab==LT_ADD){su_txt(d,x,y,15,220,T_CREAM,t[LT_ADD]);return;}      /* no list of the dial's: a turn goes back */
     for(int i=0;i<lib_tab_count();i++){          /* by place */
         const char *n=t[lib_tab_at(i)];
         int w=display_advance(15,n),on=lib_tab_at(i)==s->lib->tab;
@@ -532,7 +537,7 @@ static void su_count(struct display_list *d,const struct studio_style *s,int y,c
     su_txt(d,692-w,y,14,292,c,say);
     g_dial_sign(d,692-w-30,y+1,1,T_CREAM);
 }
-static const struct su_key su_start[1]={{OMK_KEY_OK,"OK","Start",-1}},su_mode_keys[2]={{OMK_KEY_DOWN,0,"Its settings",2},{OMK_KEY_OK,"OK","Shoot",-1}},
+static const struct su_key su_start[2]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_OK,"OK","Start",-1}},su_mode_keys[2]={{OMK_KEY_DOWN,0,"Its settings",2},{OMK_KEY_OK,"OK","Shoot",-1}},
     su_list_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Shoot",-1}},
     su_add_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Add, shoot",-1}},
     su_card_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Close",-1},{OMK_KEY_OK,"OK","Shoot",-1}};
@@ -564,7 +569,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
         hit_add(bx-4,by,bw+8,108,HIT_SECTOR,r,-1,-1,0,0,0);
     }
     if(s->strip.rail)return;                /* behind the rail (su_home) */
-    if(new)su_foot(d,su_start,1);else su_foot(d,l->tab==LT_ADD?su_add_keys:su_list_keys,4);
+    if(new)su_foot(d,su_start,2);else su_foot(d,l->tab==LT_ADD?su_add_keys:su_list_keys,4);
 }
 /* What each thing that can be done with a recipe does, or why it cannot be done now */
 static const char *su_explain(const struct studio_style *s,int g,const char *name)
@@ -577,7 +582,9 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
         if(none)return "Not saved yet: change something first.";
-        if((g==SI_RENAME||g==SI_DELETE||g==SI_FAV)&&s->page==ST_LIBRARY&&s->lib&&s->lib->tab==LT_ADD)return "Not one of your recipes yet: OK adds it.";
+        if((g==SI_RENAME||g==SI_DELETE||g==SI_FAV)&&s->page==ST_LIBRARY&&s->lib&&s->lib->tab>=LT_FILM)return s->lib->tab==LT_FILM?"Films stay as they are. An edit is saved as a recipe.":"Not one of your recipes yet: OK adds it.";
+        if(g==SI_ADD&&s->lib&&s->lib->tab==LT_ADD)return "You are in it: OK adds the one shown.";
+        if(s->lib_item<0&&g!=SI_ADD)return "Not for a new recipe.";
         return "RECIPES.TXT on this card is read only.";
     }
     switch(g){
@@ -587,17 +594,18 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     case SI_RECIPE:return "Its colours, curve and settings on one screen.";
     case SI_FAV:return s->starred?"Back to its place in the list.":"Favourites come first in the list.";
     case SI_RENAME:return "Give it another name.";
+    case SI_ADD:return "The starters, and looks from an OM-3 or E-P7 card.";
     case SI_DELETE:return "Takes it out of your recipes. Asks first.";
     default:return "The profiles recipes go to, and Studio's colours.";
     }
 }
-const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE,SI_PHOTO};
+const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE,SI_PHOTO,SI_ADD};
 /* Up in a list (D96): the recipe, what can be done with it, and what the one picked does */
 static void su_options(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename","Delete","See it on a photo"};
-    const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose","Open"},*name=lib_name(s,s->lib_item);
+    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename","Delete","See it on a photo","Add recipes"};
+    const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose","Open","Open"},*name=su_title(s,s->lib_item);
     int o=strip_at(u->opt,SO_COUNT),can=u->can>>so_item[o]&1;
     su_scrim(d,278);
     su_box(d,28,300,196,88,ST_R,T_RAISED,255);su_edge(d,28,300,196,88,ST_R,T_CREAM,10);
@@ -1337,7 +1345,7 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
         else{
             name=su_edited(s);
             su_box(d,28,274,120,54,ST_R,T_SURFACE,0xd0);
-            if(u->kind==SK_MONO)su_mono_tile(d,&s->mono_ui->draft,28,274,120,54,0);else su_colour_tile(d,s,v,28,274,120,54,0);
+            if(u->kind==SK_MONO)su_mono_tile(d,&s->mono_ui->draft,28,274,120,54,0);else su_colour_tile(d,s,v,0,28,274,120,54,0);
         }
         su_txt(d,162,296,20,300,T_CREAM,name);
         su_txt(d,162,320,14,530,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,g,name));

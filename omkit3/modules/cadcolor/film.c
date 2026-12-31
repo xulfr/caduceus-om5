@@ -116,6 +116,25 @@ int film_list(const char (*names)[FILM_FILE_NAME], u32 n, struct film *out)
     return count;
 }
 
+int film_is_mono(u32 id)
+{
+    static u32 ids[KNOWN_FILMS];            /* 0 a colour film */
+
+    for (u32 k = 0; k < KNOWN_FILMS && id; k++) {
+        u32 len = 0;
+
+        if (!known_films[k].mono)
+            continue;
+        while (known_films[k].stem[len])
+            len++;
+        if (!ids[k])
+            ids[k] = looks_crc32((const u8 *)known_films[k].stem, len);
+        if (ids[k] == id)
+            return 1;
+    }
+    return 0;
+}
+
 int film_find(const struct film *f, int n, u32 id)
 {
     for (int i = 0; i < n && id; i++)

@@ -101,7 +101,7 @@ static int near_to(u32 p,int r,int g,int b){
 static void browse_flow(void){
     open_visit();look(C(1));
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
-    K(OMK_KEY_UP);front(SI_COUNT);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
+    K(OMK_KEY_UP);front(4);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
     CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
     no_work=1;K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
     front(1);turns();EQ(ph_why(),PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());EQ(works,3);
@@ -161,7 +161,7 @@ static void more_photo_flow(void){
     to_lists();K(OMK_KEY_MENU);CHECK(!visit);step(0);CHECK(!layer&&!photo_file_open);waited=0;
     open_visit();CHECK(!ph.on&&!layer);step(0);CHECK(!layer);
     /* closed while a photo is read: its file too */
-    K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     ph_since(0);ph.state=PH_FIND;ph_open();CHECK(photo_file_open);K(OMK_KEY_MENU);CHECK(!visit);queued=0;ph.job=0;waited=0;
     step(0);CHECK(!layer&&!photo_file_open);
 }
@@ -176,7 +176,7 @@ static void noted_flow(void){
     static struct recipe r;
     char t[PN_FIELD+1];
     u32 plain,same;
-    open_visit();look(C(1));K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    open_visit();look(C(1));K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     /* taken with the look the strip is on: that look gives the photo as it is, whatever its settings are */
     CHECK(sk_item()>=0&&sk_item()<nlooks);resolve(sk_item(),&r);
     memset(&n,0,sizeof(n));n.slot=1;strcpy(n.name,"Old one");
@@ -222,11 +222,11 @@ static void undo_flow(void){
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;
     ph.have=ph.loaded=0;
-    open_visit();K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
+    open_visit();K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
     front(1);turns();EQ(ph_why(),PHF_CARD);
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
     photo=0;                                /* a core without the service */
-    open_visit();K(OMK_KEY_UP);front(SI_COUNT);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");
+    open_visit();K(OMK_KEY_UP);front(4);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);
 }
 static int comment_kept(omk_mod *m,const char *t){(void)m;strcpy(photos_note,t?t:"");return 0;}

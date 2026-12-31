@@ -34,7 +34,7 @@ camera's image processor. Looks made for the OM-3 that use them lose those parts
 
 **Do I need the card in the camera?** Only to choose a look. A chosen look is stored in the camera.
 
-**Can I use look files from the OM-3 or the E-P7?** From the release after v0.3.0-alpha1, yes: leave them in that camera's own folder on the card, `OM3MOD` or `EP7MOD`, and choose from them under **Add** in Studio, or open them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) and save for the OM-5. LookLab's library
+**Can I use look files from the OM-3 or the E-P7?** From the release after v0.3.0-alpha1, yes: leave them in that camera's own folder on the card, `OM3MOD` or `EP7MOD`, and choose from them in Studio (**Up**, **Add recipes**), or open them in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) and save for the OM-5. LookLab's library
 has the OM-3 project's looks, adapted.
 
 **The look's name did not appear.** The name is the title of the Picture Mode screen while the highlight is on the

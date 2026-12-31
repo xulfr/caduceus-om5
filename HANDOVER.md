@@ -48,7 +48,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. One recipe file (D270-D273): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side:
+4. One recipe file and the Film list (D270-D273, D290-D293): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side:
    run `tests/bank_test.cjs` and `test_archive.c`, which share `recipe_file.h`. `tools/profile-studio/camera-copies.mjs` and `tools/migrate_legacy_card.py` know only the older libraries.
 
 ## Open

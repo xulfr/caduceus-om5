@@ -165,10 +165,10 @@ def card(out, repo, ini, name, files):
             'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio uses them as\r\n'
             "its grain types; OMKit core reads every .GRN here at power-on.\r\n", newline='')
         run([sys.executable, repo / 'tools/presetset.py', 'copy', folder / 'FILMLOOK'], quiet=True)
-        (folder / 'FILMLOOK' / 'README.TXT').write_text(     # D111, D271: under Add
+        (folder / 'FILMLOOK' / 'README.TXT').write_text(     # D111, D290: the Film list
             'Film presets from OMKit (github.com/necrostaz/omkit, resources/modules/filmlook/presets),\r\n'
             'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio lists every\r\n'
-            '.ISP file here under Add; put your own beside them. Film names describe a look and\r\n'
+            '.ISP file here under Film; put your own beside them. Film names describe a look and\r\n'
             'are trademarks of their owners, who have no part in this.\r\n', newline='')
 
 

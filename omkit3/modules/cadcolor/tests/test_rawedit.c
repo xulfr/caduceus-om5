@@ -80,11 +80,16 @@ static void raw_flow(void){
     /* a recipe on a film: the preset's own tables, byte for byte */
     rfront(-1);CHECK(!strcmp(got_title,"Colour: Portra 400"));EQ(raw_row[0],raw_n-1);steps(4);
     EQ(ready_gen,gen_now);CHECK(as_film(0) && film_on);CHECK(noted(raw_name,1));
+    /* the films, each to develop with as it is */
+    rrear(1);EQ(raw_tab,1);EQ(raw_n,3);EQ(raw_row[1],0);rfront(1);CHECK(!strcmp(got_title,"Film: Portra 400"));steps(4);EQ(ready_gen,gen_now);CHECK(as_film(0));
     /* Mono: the camera's own tables, every monochrome setting */
-    rrear(1);EQ(raw_tab,1);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
+    rrear(1);EQ(raw_tab,2);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
     CHECK(got.wb==-1);steps(3);EQ(ready_gen,gen_now);CHECK(!last_block_on);CHECK(!raw_text[0]&&!comment[0]);
+    /* and a recipe on a black and white film, which is a colour recipe */
+    rfront(-2);CHECK(!strcmp(got_title,"Mono: Tri-X 400") && got_look && !OMK_PROF_IS_MONO(got.prof));steps(4);EQ(ready_gen,gen_now);CHECK(as_film(1));
+    rfront(2);steps(3);CHECK(OMK_PROF_IS_MONO(got.prof));
     rrear(1);EQ(raw_tab,0);EQ(raw_row[0],raw_n-1);             /* round; a list is where it was left */
-    rrear(-1);EQ(raw_tab,1);
+    rrear(-1);EQ(raw_tab,2);
 
     /* refused by CADDRV: the camera's dial, no look under way */
     refuse=1;rfront(1);EQ(not_mine,1);CHECK(!raw_gen);refuse=0;not_mine=0;
@@ -135,7 +140,8 @@ int main(void){
     for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100+50*i);film_files[i].len=FILM_FILE_SIZE;}
     api=&fake;cad=&cadfake;names_on=1;
     files[F_TXT].len=0;reboot();CHECK(library.count==STUDIO_COPIES && mono_lib.count==MONO_PRESETS);      /* a first card: the starters */
-    {struct studio_copy *c=&library.copies[library.count-1];*c=(struct studio_copy){0};c->look=looks[FILM(1)];film_id_put(c->x+RX_FILM,films[1].id);sync_copies();}      /* and a film added */
+    {struct studio_copy *c=&library.copies[library.count-1];*c=(struct studio_copy){0};c->look=looks[FILM(1)];film_id_put(c->x+RX_FILM,films[1].id);
+     c[-1]=c[0];c[-1].look=looks[FILM(2)];film_id_put(c[-1].x+RX_FILM,films[2].id);sync_copies();}      /* and one of a colour film, one of a black and white one */
     CHECK(studio_on && archive_writable);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
     note_on=1;

@@ -1,6 +1,9 @@
-{"name": "look-folder-ep7", "about": "D140, D271: the E-P7's LOOKS.BIN left in EP7MOD: its 32 looks under Add, after the starters; one edited, so a recipe (saved in our folder), and used", "looks": "ep7",
+{"name": "look-folder-ep7", "about": "D140, D271: the E-P7's LOOKS.BIN left in EP7MOD: its 32 looks under Add recipes, after the starters; one edited, so a recipe (saved in our folder), and used", "looks": "ep7",
  "steps": [
-  ["turn:sub-2", {"kind": 0, "item": 1000}],
+  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["up", {"sub": 6}],
+  ["turn:main+5", {"grid": 5}],
+  ["ok", {"sub": 0, "kind": 0, "item": 1000}],
   ["turn:main+15", {"kind": 1, "item": 1105}],
   ["main+1", {"kind": 0, "item": 1010}],
   ["turn:main+31", {"item": 1041}],

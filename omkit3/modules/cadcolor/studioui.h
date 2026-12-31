@@ -42,9 +42,9 @@ enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,  
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
                  SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
-enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT };
+enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT /* the options' alone */ };
 #define SI_LINE 5                           /* More's items a line */
-enum { SO_COUNT = 5 };                      /* the options, by strip_item: so_item (stripui.h) */
+enum { SO_COUNT = 6 };                      /* the options, by strip_item: so_item (stripui.h) */
 extern const signed char so_item[SO_COUNT];
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
@@ -57,6 +57,7 @@ struct strip_ui {
     int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 More */
     int opt, opts;                          /* the option picked; 1 - the screen up was opened from the options (MENU: back there) */
     int grid, choice;                       /* More's item; Delete's answer (0 keep) */
+    int adding;                             /* the Add list is up: 1 + the list it was opened from */
     int bring;                              /* SB_BRING: how many */
     unsigned can;                           /* More's items that can be done now, a bit each (enum strip_item) */
     int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */
