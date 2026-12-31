@@ -33,6 +33,11 @@ the rare lane operations work in Live View. Then the network ended with `EARLY` 
 Two differences from the transfer that worked: three registers set in the same words as lane operations (`li` to B beside S3 head 0x1e, or beside head 6, is in none of the 34 known programs), and the address worked out
 between the first two values handed (the firmware does that too). The place in local memory differs as well (0x1400, not 0x800), and the source is the start of the network's memory. D278 removes the first two and asks about each.
 
+**Fourth camera run (card `9c5a2235`, 18:32 to 18:33): eight questions right, the ninth (`chunk`) all zeros, in the old and the new form, twice. This explains every run before it.** `chunk` and the
+network share one thing that no other question has: an address in B0. The hand and the wait (X1 heads 0x1c, 0x1d) name B0 in their other register field, and all 34 known programs put 1 there in their very first word and never
+use it for anything else (one writes it once more, in a loop). So B0's value selects the stream engine, and with another value both do nothing. Ours never set it, and the first cards' loops overwrote it (D279). With that rule in the
+emulator each of the four cards fails there as it did on the camera. Earlier comparisons looked at the words that hand values, not at what the register they name holds.
+
 **Side effect seen.** Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
 A new core or a changed file tries it again.
 

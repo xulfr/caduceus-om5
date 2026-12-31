@@ -18,6 +18,7 @@ import numpy as np
 from fenykl.dsp import A, B, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R, S0, S1, S3, X0, X1, Boot, Label, assemble, li, to
 from fenykl.dsp import F1, U
 
+import emulate                               # the camera's own rule for the stream engine (D279)
 import routines as r
 
 STARTED = 0x4e4e5354
@@ -31,7 +32,7 @@ STEPS = {'alive': 0, 'registers': 0, 'load': 0, 'wait': 0, 'lanes': 0x200, 'addr
 
 # What the later steps and the detector rest on: a bit a result word, then a bit a vector written (from bit 16). Without these
 # right the CPU goes no further: a wrong address register would have the engine write anywhere
-NEED = {'alive': 0x3, 'registers': 0xb3, 'load': 0x3, 'wait': 0x7, 'lanes': 0xff0001, 'address31': 0x10001, 'operations': 0x1, 'shared': 0x1, 'chunk': 0x7}
+NEED = {'alive': 0x3, 'registers': 0xb3, 'load': 0x3, 'wait': 0x7, 'lanes': 0xff0001, 'address31': 0x10001, 'operations': 0x1, 'shared': 0x1, 'chunk': 0x1}
 
 
 def source(seed):
@@ -74,11 +75,11 @@ def registers():
     w = [li(G[7], LOCAL), li(G[31], LOCAL)]
     for i in range(3):                       # three words in local memory, the middle one is asked for
         w += [li(G[8], 7000 + i), OP.mov(G[8]) | to(R[1], OP), OP.stw(G[7], i, rr=R[1])]
-    w += [li(B[6], 3000), li(B[7], 4001), li(B[31], 4002), li(B[0], 4004), NOP]
+    w += [li(B[6], 3000), li(B[7], 4001), li(B[31], 4002), li(B[22], 4004), NOP]
     asks = [[X1.add(B[6], B[7]) | to(G[9], X1)],             # 7001: two plain registers
             [X1.add(B[6], B[31]) | to(G[9], X1)],            # 7002: B31, the detector's base address until now
             [X1.add(B[31], B[6]) | to(G[9], X1)],            # 7002: B31 as the first one
-            [X1.add(B[6], B[0]) | to(G[9], X1)],             # 7004: B0, the base address now
+            [X1.add(B[6], B[22]) | to(G[9], X1)],            # 7004: a third plain one (B0 before: it is not ours to write, D279)
             [OP.ldw(G[7], 1), NOP, NOP, to(G[9], OP)],       # 7001: local memory through a plain register
             [OP.ldw(G[31], 1), NOP, NOP, to(G[9], OP)],      # 7001: through G31, the list's pointer until now
             [li(G[10], LOCAL + 8), OP.ldw(G[10], 0), NOP, NOP, to(G[9], OP)],                        # 7002
@@ -163,7 +164,7 @@ def chunk():
 class Probe:
     def __init__(self, moves=True):
         from fenykl.dsp.asm import bundle
-        w = [OP.jump(10, rr=R[4]), li(G[1], 5), NOP, NOP, NOP, OP.halt(), NOP, NOP, NOP, NOP]
+        w = r.preamble()
         w += [li(RES, r.RESULT), li(G[2], STARTED & 0xffff), OP.orhi(G[2], STARTED >> 16) | to(G[2], OP), *put(G[2], 0)]
         w += [li(G[3], r.PARAM), OP.ldw(G[3], 0), OP.ldw(G[3], 1), OP.ldw(G[3], 2), to(BLOCK, OP), to(AT, OP), to(SEED, OP), NOP]
         w += [OP.ret(AT, rr=R[0]), *[NOP] * 4]
@@ -183,8 +184,9 @@ def run(p, name, seed=1):
     """(its results' words, what it wrote) in fenykl's emulator"""
     boot = Boot()
     boot.put(0xA0000000, source(seed) + bytes(OUT + 0x400 - SOURCE_BYTES), 'block')
+    emulate.DROPPED.clear()
     job = boot.run(p.assemble(), request=[(r.PARAM, struct.pack('<III', 0xA0000000, p.at[name], seed))], limit=200000)
-    assert str(job.flow.stop) == 'Stop.HALT', (name, job.flow)
+    assert str(job.flow.stop) == 'Stop.HALT' and not emulate.DROPPED, (name, job.flow, emulate.DROPPED)
     res = [boot.u32(r.RESULT + 4 * i) for i in range(RES_WORDS)]
     return job, res, bytes(boot.read(0xA0000000 + OUT, STEPS[name]).data) if STEPS[name] else b''
 
