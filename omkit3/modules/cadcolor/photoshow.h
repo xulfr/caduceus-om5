@@ -63,6 +63,8 @@ static struct {
 static struct ph_look ph_want, ph_now;
 static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is (their layout) */
 static struct pc_node *ph_node;
+static const cadfind_subject *ph_lender;      /* the bird detector, 0 without: ph_photo is lent by it for a visit, both do not fit */
+static int ph_lent;
 /* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D186) */
 static struct ph_mem {
     struct pj_dec dec;
@@ -166,14 +168,20 @@ static void ph_put(u32 *to,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
     }
 }
 static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,ph_m->dec.ow,ph_m->dec.oh,y,rgb,n);}
-static int ph_memory(void)
+static int ph_memory(void)                  /* 1; 0 none; -1 later */
 {
-    if(ph_node)return 1;
+    if(!ph_photo&&ph_lender){
+        void *p=0;
+        int rc=ph_lender->lend(&p);
+        if(rc>0)return -1;
+        if(!rc){ph_photo=p;ph_lent=1;}
+    }
+    if(ph_node&&ph_photo)return 1;
     for(int i=0;i<2;i++)if(!ph_face[i])ph_face[i]=photo->alloc(self,PH_BYTES);
     if(!ph_photo)ph_photo=photo->alloc(self,PH_BYTES);
     if(!ph_m)ph_m=photo->work(self,sizeof(*ph_m));
     if(!ph_face[0]||!ph_face[1]||!ph_photo||!ph_m)return 0;
-    ph_node=photo->alloc(self,PC_NODES*sizeof(struct pc_node));
+    if(!ph_node)ph_node=photo->alloc(self,PC_NODES*sizeof(struct pc_node));
     return ph_node!=0;
 }
 /* The file's head, then its preview or the picture itself made ready to decode: 0, or why not */
@@ -368,10 +376,13 @@ static void ph_work(void)
         pr_drop();
         if(ph.shown)ph_layer(0);
         ph_close();ph.state=PH_IDLE;ph.look_done=0;
+        if(!visit&&ph_lent){ph_lent=0;ph_photo=0;ph.loaded=0;ph_lender->give_back();}
         return;                             /* what is loaded stays: the same photo again is there at once */
     }
     if(ph_asked()){                         /* another photo: whatever is under way is dropped */
-        if(!ph_memory()){(void)ph_take(&newest);ph_failed(PHF_MEMORY);return;}
+        int m=ph_memory();
+        if(m<0)return;
+        if(!m){(void)ph_take(&newest);ph_failed(PHF_MEMORY);return;}
         if(api->card_busy())return;         /* a picture is being written: the next turn */
         go=ph_take(&newest);
         pr_drop();
@@ -389,7 +400,9 @@ static void ph_work(void)
     }
     while(ph_since(t0)<PH_TURN_MS)switch(ph.state){
     case PH_FIND:{
-        int why=ph_open();
+        int m=ph_memory(),why;
+        if(m<0)return;
+        why=m?ph_open():PHF_MEMORY;
         if(why){ph_failed(why);return;}
         ph.state=PH_DECODE;break;}
     case PH_DECODE:
@@ -411,7 +424,7 @@ static void ph_work(void)
         u32 seq=ph.look_seq;
         int rc;
         if(ph_why()){if(pr.open)pr_drop();return;}
-        if(!ph.loaded){if(!ph.have)return;ph.state=PH_FIND;break;}
+        if(!ph.loaded){if(!ph.have)return;ph.t0=t0;ph.state=PH_FIND;break;}
         if(seq==ph.look_done){pr_turn(t0);return;}
         if(seq&1)return;
         ph_now=ph_want;
@@ -561,5 +574,7 @@ static void ph_find_service(void)
         return;
     }
     photo=t;
+    t=0;
+    if(!api->svc_find(self,CADFIND_SVC,CADFIND_SVC_VERSION,&t,&size)&&size>=sizeof(cadfind_subject)&&CADFIND_LEND>=PH_BYTES)ph_lender=t;
     pr_start();
 }

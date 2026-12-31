@@ -87,7 +87,7 @@ def host_tests(repo, out, tc):
             exe = out / 'module-tests' / f'{name}-{test.stem}'
             exe.parent.mkdir(parents=True, exist_ok=True)
             run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
-                 '-I', repo / 'src/sdk/include', '-I', HERE / 'ext/caddrv', '-I', test.parent.parent, test, '-o', exe],
+                 '-I', repo / 'src/sdk/include', '-I', HERE / 'ext/caddrv', '-I', HERE / 'ext/cadfind', '-I', test.parent.parent, test, '-o', exe],
                 quiet=True)
             r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if r.returncode or r.stdout.strip() != 'ok':
@@ -125,7 +125,7 @@ def build_kind(repo, out, tc, bid, kind):
         mod = HERE / 'modules' / name      # native 0.3.0 modules: OMKit's own module rules, CADDRV's public header
         run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'MODDIR={mod}', f'BUILD={kind}',
              f'VERSION={(mod / "VERSION").read_text().strip()}', f'OUT={dest}', f'TC={tc}',
-             f'EXTRA=-I{HERE / "ext/caddrv"}'], cwd=repo)
+             f'EXTRA=-I{HERE / "ext/caddrv"} -I{HERE / "ext/cadfind"}'], cwd=repo)
         built[f'{name.upper()}.OMM'] = dest / f'{name.upper()}.OMM'
     for name, version in listed('UPSTREAM_MODULES'):
         run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'VERSION={version}', f'BUILD={kind}', 'RES_OVER=',

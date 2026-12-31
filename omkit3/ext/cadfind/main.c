@@ -72,6 +72,7 @@ static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
 /* Between the two, both on CPU 0 */
 static volatile u32 choice, last_choice;    /* 0 off; the last one that was not */
 static volatile u32 go, resting = 1, power = 1;
+static volatile u32 lent;                   /* the network's working memory is a photo's (cadfind.h) */
 static volatile u32 photos;                 /* the dial is at a mode for photos */
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
@@ -300,7 +301,7 @@ static int shooting(void)
 static void task(void)
 {
     for (;;) {
-        if (!go || stop || !power || !photos || !shooting()) {
+        if (!go || lent || stop || !power || !photos || !shooting()) {
             lose();
             last_picture = 0;
             resting = 1;
@@ -308,7 +309,7 @@ static void task(void)
             continue;
         }
         resting = 0;
-        if (!go)                            /* the core task saw it at rest just before */
+        if (!go || lent)                    /* the core task saw it at rest just before */
             continue;
         if (save_ready) {
             find_sleep(REST_MS);
@@ -529,7 +530,7 @@ static void tick(void *ctx)
         keep();
     controls_tick(now);
     photos = photo_mode();
-    if (!stop && (choice != loaded || !go) && choice != told)
+    if (!stop && !lent && (choice != loaded || !go) && choice != told)
         change();
     if (save_ready && !api->card_busy()) {
         save();
@@ -592,7 +593,25 @@ static int svc_set(u32 c)
     return 0;
 }
 
-static const cadfind_subject table = {CADFIND_SVC_VERSION, sizeof(cadfind_subject), svc_count, svc_name, svc_get, svc_set};
+/* The end of the memory: the network's picture and maps, made again in every pass, whichever detector is in front of them */
+static int svc_lend(void **p)
+{
+    if (!net_memory || net_room < CADFIND_LEND || stop)     /* stop: the engine may still have it, or somebody else */
+        return -1;
+    if (!resting || save_ready || lent)
+        return 1;
+    lent = 1;
+    *p = (u8 *)net_memory + net_room - CADFIND_LEND;
+    return 0;
+}
+
+static void svc_give_back(void)
+{
+    lent = 0;
+}
+
+static const cadfind_subject table = {CADFIND_SVC_VERSION, sizeof(cadfind_subject), svc_count, svc_name, svc_get, svc_set,
+                                      svc_lend, svc_give_back};
 
 static void find_models(void)
 {

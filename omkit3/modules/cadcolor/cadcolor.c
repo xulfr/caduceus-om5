@@ -34,6 +34,7 @@
  * Studio's monochrome library and palette are read after ready from the core loop (they are only Studio's): a visit
  * opened before shows the mono presets alone and cannot save mono recipes until the read is in. */
 #include "caddrv.h"
+#include "cadfind.h"
 #include "omk_ispb.h"
 #include "omk_stillready.h"
 #include "omk_folder.h"
@@ -5298,7 +5299,7 @@ static void step(void *ctx)
     (void)ctx;
     late_read();
     save_waits();
-    if(visit?ph_waits():ph.shown||ph.f||ph.state||pr.open)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
+    if(visit?ph_waits():ph.shown||ph.f||ph.state||ph_lent||pr.open)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
     /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
        camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
        tables and store, the draft's save - wait while the camera is busy or going down (core 0068: card_busy), as
