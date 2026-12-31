@@ -1500,7 +1500,7 @@ static const char *library_status(struct studio_style *s)
     static const char *const slots[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
                                            "Monochrome 1","Monochrome 2","Monochrome 3"};
     u32 p=mode_now(), n=OMK_PROF_NUM(p);
-    s->colour_count=nlooks;s->colour_names=shelf_names;s->mono_names=mono_names;
+    s->colour_count=nlooks;s->colour_adds=imported;s->colour_names=shelf_names;s->mono_names=mono_names;
     s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
     s->stock_n=stocks;s->stock_mode=stock_mode;s->stock_on=stock_on;
     s->applied_item=-1;
@@ -2997,7 +2997,7 @@ static void ws_texts(void)
     static char what[40],base[20];
     u32 n=0;
     style.ws=&wsd;
-    style.lib_recipe=lib_recipe_cb;style.film=lib_film_cb;style.colour_count=nlooks;style.colour_names=shelf_names;   /* round 30: Base's strips */
+    style.lib_recipe=lib_recipe_cb;style.film=lib_film_cb;style.colour_count=nlooks;style.colour_adds=imported;style.colour_names=shelf_names;   /* round 30: Base's strips */
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
     if(wsd.src>=0&&wsd.src<imported)style.ws_title=shelf_names[wsd.src];
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";

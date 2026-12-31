@@ -98,7 +98,7 @@ struct studio_style {
     /* The library list (ST_LIBRARY) */
     const struct lib_list *lib;
     int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK / LR_MODE(k) */
-    int colour_count;
+    int colour_count, colour_adds;          /* the colour items, the first of which are Add's */
     const char (*colour_names)[SHELF_NAME+1], (*mono_names)[SHELF_NAME+1];
     const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */

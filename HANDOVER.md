@@ -39,15 +39,15 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. **The one card** (`caduceus3-0083-f6fbe11a-next-alpha.zip`, SHA-256 `7de7cef9…c3e9`, debug, effects, trained bird and eye model of 31 December) is with the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
+1. **The one card** (`caduceus3-0083-210bfdbb-next-alpha.zip`, SHA-256 `81bebe61…2860`, debug, effects, trained bird and eye model of 31 December, one recipe file) is with the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
    `claude/next-alpha` is merged to `main` only on the
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
    Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `BIRD.BIN`, `BIRD.DSP`.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. A library with an edited film in it is format 5: with an ISO in it format 6: older cards read neither. LookLab never opens the library, only look
-   files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
+4. One recipe file (D270-D273): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side:
+   run `tests/bank_test.cjs` and `test_archive.c`, which share `recipe_file.h`. `tools/profile-studio/camera-copies.mjs` and `tools/migrate_legacy_card.py` know only the older libraries.
 
 ## Open
 

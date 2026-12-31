@@ -482,7 +482,7 @@ static void mono_strip_flow(void){
     CHECK(!mono.dirty);K(OMK_KEY_MENU);CHECK(sk_lib() && mono_item==src && !queued);
     K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();CHECK(MMADE==1 && mono_item==MOWN);
     tool(MT_BASE);snapshot("m_base");
-    down(1);rear(2);CHECK(mono.mixb==1 && mono.dirty);front(1);snapshot("m_mix");
+    down(1);rear(2);CHECK(mono.mixb==M(1) && mono.dirty);front(1);snapshot("m_mix");
     K(OMK_KEY_DELETE);CHECK(mono.mixb<0);
     tool(MT_FILTER);rear(-20);CHECK(!mono.draft.v[MC_FILTER]);rear(3);CHECK(mono.draft.v[MC_FILTER]==3);front(1);snapshot("m_filter");
     rear(20);CHECK(mono_filter_place(mono.draft.v[MC_FILTER])==8);
@@ -628,7 +628,7 @@ static void touch_strip_flow(void){
     tap(HIT_SECTOR,2,-1);{int own=val(WP_HALATION);                         /* the radius' slider: its number, not the strength */
         for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.p==WP_HALATION+1){int x=st_hits[k].a.x+st_hits[k].a.w,y=st_hits[k].y+14;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
         CHECK(val(WP_HALATION+1)==ws_hi(WP_HALATION+1) && val(WP_HALATION)==own && !sk_row());}
-    tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==0);tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
+    tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==C(0));tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
     tap(HIT_RAIL,1+WT_FX,-1);tap(HIT_ITEM,2,-1);CHECK(val(WP_EFFECT)==2);
     tap(HIT_RAIL,1+WT_ISO,-1);tap(HIT_ITEM,5,-1);CHECK(val(WP_ISO)==5);
     tap(HIT_RAIL,1+WT_COUNT,-1);CHECK(SK.more && !SK.rail);

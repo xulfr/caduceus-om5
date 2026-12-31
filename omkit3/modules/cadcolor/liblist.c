@@ -67,6 +67,16 @@ int lib_tab_of(int item, int adds, int colours)
     return item < colours ? LT_COLOUR : LT_MONO;
 }
 
+int lib_line_place(int index, int adds, int n)
+{
+    return index < 0 ? index : index >= adds ? index - adds : index + n - adds;
+}
+
+int lib_line_at(int place, int adds, int n)
+{
+    return lib_line_place(place, n - adds, n);
+}
+
 /* One kind's recipes, favourites first */
 static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first)
 {

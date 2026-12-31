@@ -834,11 +834,13 @@ static void su_hsl(struct display_list *d,const struct studio_style *s,const str
         su_cols(d,152,540,12,q,ws_hi(first),c,0,362,40,26);
     }
 }
-/* A line of looks for Base: the one in force a place in, the choices about it. first: the first choice (Neutral, what
+/* A line of looks for Base: the one in force a place in, the choices about it, in the order of lib_line_at. first: the first choice (Neutral, what
  * the profile has; None), cur: the one in force */
 static void su_look_line(struct display_list *d,const struct studio_style *s,int row,int y,int first,int count,int cur,int mono)
 {
-    int hot=su.hot&&su.row==row,a=cur-1;
+    int hot=su.hot&&su.row==row,adds=mono?MONO_PRESETS:s->colour_adds,a;
+    if(cur>=0)cur=lib_line_place(cur,adds,count);
+    a=cur-1;
     if(a+3>=count)a=count-4;
     if(a<first)a=first;
     for(int i=0;i<4;i++){
@@ -846,7 +848,7 @@ static void su_look_line(struct display_list *d,const struct studio_style *s,int
         if(k>=count)break;
         su_box(d,x,y,w,46,8,on&&hot?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,x,y,w,46,8,hot?T_CREAM:T_MUTED,hot?10:5);
         if(k<0)su_mid(d,x+w/2,y+28,14,w-10,T_MUTED,row?"None":k==WS_CAPTURE&&!mono?"As it is now":"Neutral");
-        else su_look(d,s,mono?s->colour_count+k:k,x,y,w,46,on);
+        else su_look(d,s,(mono?s->colour_count:0)+lib_line_at(k,adds,count),x,y,w,46,on);
         hit_add(x-4,y-2,w+8>SU_W-x+4?SU_W-x+4:w+8,50,HIT_ITEM,k+8,-1,row,0,0,0);     /* + 8: a choice before 0 too */
     }
 }
@@ -1462,9 +1464,9 @@ static const char *const su_mono_tools[MT_COUNT]={"Base","Colour filter","Toning
 static void su_copy(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    int mono=u->kind==SK_MONO,t=u->copy_tool[mono],src=u->copy_src[mono],n=mono?MT_COUNT:WT_COUNT,count=mono?s->mono_ui->count:s->colour_count,a=src-1,x;
+    int mono=u->kind==SK_MONO,t=u->copy_tool[mono],src=u->copy_src[mono],n=mono?MT_COUNT:WT_COUNT,count=mono?s->mono_ui->count:s->colour_count,adds=mono?MONO_PRESETS:s->colour_adds,a=src-1,x;
     static const char *const rn[2]={"Settings","From"};
-    const char *const *tn=mono?su_mono_tools:ws_tool_names,*from=mono?s->mono_names[src]:s->colour_names[src];
+    const char *const *tn=mono?su_mono_tools:ws_tool_names,(*names)[13]=mono?s->mono_names:s->colour_names,*from=names[lib_line_at(src,adds,count)];
     su_scrim(d,260);
     if(su.hot){
         su_txt(d,28,286,15,120,T_MUTED,"Copy");x=28+display_advance(15,"Copy")+16;
@@ -1491,8 +1493,9 @@ static void su_copy(struct display_list *d,const struct studio_style *s)
     for(int i=0;i<4&&a+i<count;i++){
         int bx=152+i*137,k=a+i,on=k==src,hot=on&&su.hot&&u->copy_row;
         su_box(d,bx,348,130,56,ST_R,on?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,bx,348,130,56,ST_R,hot?T_CREAM:T_MUTED,hot?10:5);
-        su_look(d,s,mono?s->colour_count+k:k,bx,348,130,56,on);
-        su_mid(d,bx+65,424,14,126,on?T_CREAM:T_MUTED,mono?s->mono_names[k]:s->colour_names[k]);
+        int at=lib_line_at(k,adds,count);
+        su_look(d,s,(mono?s->colour_count:0)+at,bx,348,130,56,on);
+        su_mid(d,bx+65,424,14,126,on?T_CREAM:T_MUTED,names[at]);
         hit_add(bx-3,346,137,82,HIT_ITEM,k,-1,1,0,0,0);
     }
 }

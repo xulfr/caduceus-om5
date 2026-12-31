@@ -281,12 +281,14 @@ static void sk_mono_key(int control,int steps)      /* a control turned as the p
     }
 }
 static int sk_colour_get(int p){struct recipe v;ws_value(&wsd,&v);return ws_get(&v,p);}
+static int sk_line(int index){return mono_visit?lib_line_place(index,MONO_PRESETS,mono.count):lib_line_place(index,imported,nlooks);}
+static int sk_line_at(int place){return mono_visit?lib_line_at(place,MONO_PRESETS,mono.count):lib_line_at(place,imported,nlooks);}
 static void sk_cycle(int blend,int steps)   /* Base's looks along their line, stopping at its ends */
 {
     int first=blend?-1:no_dest?-1:-2,cur=blend?wsd.blend:wsd.base_src,to;
     if(!blend&&cur==WS_CAPTURE&&no_dest)cur=WS_NEUTRAL;
     if(cur==WS_KEPT)cur=first;
-    to=sk_clamp(cur+steps,first,nlooks-1);
+    to=sk_line_at(sk_clamp(sk_line(cur)+steps,first,nlooks-1));
     if(to!=cur)ws_cycle(blend,to-cur);
 }
 
@@ -350,8 +352,8 @@ static void sk_pick(int steps)              /* along the line */
         return;
     }
     if(mono_visit)switch(t){
-    case MT_BASE:if(row)sk_mono_key(MC_MIXB,sk_clamp(mono.mixb+steps,-1,mono.count-1)-mono.mixb);
-        else sk_mono_key(MC_BASE,sk_clamp(mono.base+steps,0,mono.count-1)-mono.base);
+    case MT_BASE:if(row)sk_mono_key(MC_MIXB,sk_line_at(sk_clamp(sk_line(mono.mixb)+steps,-1,mono.count-1))-mono.mixb);
+        else sk_mono_key(MC_BASE,sk_line_at(sk_clamp(sk_line(mono.base)+steps,0,mono.count-1))-mono.base);
         return;
     case MT_FILTER:{
         static const signed char order[9]={0,1,2,3,6,7,8,4,5};
@@ -692,7 +694,7 @@ static void sk_copy(void)
 {
     int m=mono_visit,t=SK.copy_tool[m],n=0;
     if(m){
-        const struct mono_look *l=mono_at(&mono_lib,SK.copy_src[1]);
+        const struct mono_look *l=mono_at(&mono_lib,sk_line_at(SK.copy_src[1]));
         struct mono_look was=mono.draft;
         static const signed char fx[5]={MC_SHADING,MC_PINHOLE,MC_WEDGE,MC_ART,MC_BORDER};
         if(t==MT_FX)for(int i=0;i<5;i++)sk_mono_set(fx[i],l->v[fx[i]]);
@@ -700,7 +702,7 @@ static void sk_copy(void)
         n=!sk_mono_same(&was,&mono.draft);
     }else{
         static struct recipe r;
-        resolve(SK.copy_src[0],&r);
+        resolve(sk_line_at(SK.copy_src[0]),&r);
         n=ws_paste(&wsd,t,&r);
         if(n){preview_follow();ws_commit(1);}
     }
@@ -917,11 +919,11 @@ static int sk_now(void)
     if(sk_more())return SK.grid;
     if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();
-    if(mono_visit)return t==MT_BASE?(row?mono.mixb:mono.base)+8:t==MT_FILTER?mono_filter_place(mono.draft.v[MC_FILTER]):
+    if(mono_visit)return t==MT_BASE?sk_line(row?mono.mixb:mono.base)+8:t==MT_FILTER?mono_filter_place(mono.draft.v[MC_FILTER]):
                          t==MT_TONING?mono.draft.v[MC_TONING]:t==MT_ISO?mono.draft.v[MC_ISO]:mono_effect(&mono.draft);
     switch(t){
     case WT_BASE:if(sk_view())return row?(sk_colour_get(WP_BASE_MIX)?1+sk_colour_get(WP_BASE2):0):sk_colour_get(WP_BASE);
-        {int at=row?wsd.blend:wsd.base_src;if(at==WS_KEPT)at=row?-1:no_dest?-1:-2;return at+8;}
+        {int at=row?wsd.blend:wsd.base_src;if(at==WS_KEPT)at=row?-1:no_dest?-1:-2;return sk_line(at)+8;}
     case WT_WB:return row&&!sk_view()?sk_at():sk_colour_get(WP_WBMODE);
     case WT_DETAIL:return sk_colour_get(WP_GRAIN_TYPE);
     case WT_ISO:return sk_colour_get(WP_ISO);

@@ -111,9 +111,9 @@ static void edit_flow(void){
 }
 static void film_base_flow(void){                /* Start from a film, blend with one: the larger share's film */
     open_visit();to_lists();add_to(1);K(OMK_KEY_DOWN);tool(WT_BASE);row_top();
-    rear(-20);while(wsd.base_src<FILM(1) && SK.on){int b=wsd.base_src;rear(1);if(wsd.base_src==b)break;}EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
+    rear(-20);while(wsd.base_src!=FILM(1) && SK.on){int b=wsd.base_src;rear(1);if(wsd.base_src==b)break;}EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
     CHECK(film_id_get(live_now.x+RX_FILM)==films[1].id && last_block_on);
-    row_at(1);for(int i=0;i<40 && wsd.blend<FILM(2);i++)rear(1);EQ(wsd.blend,FILM(2));
+    row_at(1);for(int i=0;i<40 && wsd.blend!=FILM(2);i++)rear(1);EQ(wsd.blend,FILM(2));
     struct recipe v;
     wsd.share=40;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[1].id);
     wsd.share=60;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[2].id);

@@ -54,10 +54,10 @@ UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)
 LOOK = 'look'                               # S, the allocator's layout and a picture of the screen
 CASES = {
-    # Colour, Film, Mono by the dials (OM-Emu's rear -1 is a step on, as in Studio); the look's name in the heading (*.png); MENU: all back
+    # Colour and Mono, the edit's two lists, by the dials (OM-Emu's rear -1 is a step on, as in Studio); the look's name in the heading (*.png); MENU: all back
     'dials': ([OK, LOOK, FRONT % 1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, FRONT % 1, LOOK, MENU, LOOK],
-              [(2, 0, 2), (11, 1, 2), (11, 1, 2), (12, 1, 1), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 405],
-              ['starts with no profile', 'colour tables on', r'colour tables on, film \w+', "the camera's own colour tables"]),
+              [(2, 0, 2), (11, 1, 2), (12, 1, 1), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 405],
+              ['starts with no profile', 'colour tables on', "the camera's own colour tables"]),
     # Yes: the save; Exit: all back
     'save': ([OK, FRONT % 1, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
              [(11, 1, 2), (2, 0, 2)], [402, 403, 403, 404, 405],
@@ -73,8 +73,7 @@ CASES = {
                 ['starts with no profile', r'subject key 11: .* clarity 2', r'made with the look \(look 1', 'no subject']),
     # a saved photo in Studio (D118), left by a half-press, then the RAW edit: colour, and a monochrome one's memory
     'after-photo': ([OK, FRONT % 1, LOOK, REAR % 1, LOOK, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
-                    [r'photo: 101OMSYS.PC260002\.JPG shown', 'starts with the profile in force', r'made with the look \(look 2', r'made with the look \(look 3',
-                     r'colour tables on, film \w+']),
+                    [r'photo: 101OMSYS.PC260002\.JPG shown', 'starts with the profile in force', r'made with the look \(look 2', r'made with the look \(look 3']),
     'in-use-mono': (['profile:57', OK, LOOK, MENU, LOOK], [(12, 1, 1), (2, 0, 1)], [402, 403, 405],
                     ['starts with the profile in force', r'made with the look \(look 1']),
 }
@@ -82,7 +81,7 @@ CASES = {
 
 # the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
 # wait for the camera's gamma, which OM-Emu's edit never tells
-NOTED = {'dials': {1, 2}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
+NOTED = {'dials': {1, 3, 4}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
 
 
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters
@@ -95,7 +94,7 @@ READER = {'fn': '0x602c8139', 'entry': '0x602c8149', 'space': 'runtime', 'scratc
 BUILDER = {'fn': '0x6033085c', 'entry': '0x6033085c', 'space': 'runtime', 'scratch': BLOCK + 2 * HEAD, 'frame': [0xf0, 48],
            'regs': {'a0': 'scratch', 'a1': 'scratch+%d' % BLOCK}, 'read': [['scratch+%d' % BLOCK, HEAD]], 'limit': 9000000}
 # what `shot` gives (its recipe is `noted`'s photo's: a change of the note's format has to change this line too: LookLab's code of it)
-NOTE = 'Caduceus Fuji C200: .y?F+*eJHhra2X'
+NOTE = 'Caduceus Portra 160: lW(I2Cx!)!J5iSe!h]R%Qm@LQQag$[Spf='
 OLD = 'Caduceus Fuji C200: }>*1&*eJHg'      # as cards before D240 wrote it: Studio reads both
 
 

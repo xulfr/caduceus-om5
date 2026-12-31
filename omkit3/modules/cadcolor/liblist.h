@@ -61,6 +61,10 @@ int lib_mode_named(unsigned m);
 unsigned lib_mode_rgb(unsigned m);
 /* The tab an item is on: of `colours` colour items the first `adds` are Add's, as the first MONO_PRESETS after them */
 int lib_tab_of(int item, int adds, int colours);
+/* Where Base and Copy from offer recipes to build on, a line that stops at its ends: yours first, then what Add lists. An
+ * index of n, of which the first `adds` are Add's, to its place on that line, and back; below 0 (Neutral, None) as it is */
+int lib_line_place(int index, int adds, int n);
+int lib_line_at(int place, int adds, int n);
 int lib_selectable(int item);
 /* The tab after (dir > 0) or before t, round them all */
 int lib_tab_next(int t, int dir);

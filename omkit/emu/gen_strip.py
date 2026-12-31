@@ -418,9 +418,10 @@ def colour_tools():
     frame(c, 1, 2, 1)
     c('main+1', param=-1, dirty=0)
     c('sub+12', now='<8')
-    c('sub-12', now=11)
-    c('right', now=11)
-    c('left', now=10)
+    c('sub-12', now=19)                    # your four, then the ten starters under Add
+    c('sub-12', now=21)
+    c('right', now=21)
+    c('left', now=20)
     c('delete', now=8)
     c('sub-1', now=9, dirty=1)
     c('delete', now=8)
@@ -436,7 +437,9 @@ def colour_tools():
     c('main+24', value=100)
     c('main+1', value=100)
     c('delete', now=7)
-    c('sub-12', now=11)
+    c('sub-12', now=19)
+    c('sub-12', now=21)
+    c('sub+12', now=9)
     c('sub+12', now=7)
     c('on:item,9,0', row=0, now=9)
     c('on:item,9,1', row=1, now=9)
@@ -779,7 +782,8 @@ def mono_tools():
     c('sub+12', now=8)
     for i in range(9, 14):
         c('sub-1', now=i)
-    c('sub-1', now=13)
+    c('sub-12', now=19)                    # your six, then the six under Add
+    c('sub-1', now=19)
     c('delete', now=8)
     c('down', row=1, now=7, param=1000)
     c('main+1', now=7, param=1000)
@@ -790,7 +794,7 @@ def mono_tools():
     c('main+24', value=100)
     c('main+1', value=100)
     c('delete', now=7)
-    c('sub-12', now=13)
+    c('sub-12', now=19)
     c('sub+12', now=7)
     c('on:item,10,0', row=0, now=10)
     c('on:item,9,1', row=1, now=9)
@@ -1234,7 +1238,9 @@ def more():
     c('sub-2', now=3)                                 # HSL
     c('down', row=1, rail=0)
     c('sub+12', now=0)
-    c('sub-12', now=3)
+    c('sub-12', now=12)
+    c('sub-12', now=13)                               # your four, then the ten starters
+    c('sub+12', now=1)
     c('sub+12', now=0)
     c('ok', sub=2, message='Already the same', dirty=0)
     c('sub-1', now=1)                                 # Velvia 50
