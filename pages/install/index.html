@@ -36,7 +36,7 @@
 </ul>
 <p>About 20 minutes the first time, a minute for an update.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#you-need">You need</a><a href="#1-looks-from-a-legacy-build-om5mod-do-not-move-over-to-a-version-after-v030-alpha1">1. Looks from a legacy build (OM5MOD) do not move over to a version after v0.3.0-alpha1.</a><a href="#5-first-start">5. First start</a><a href="#settings">Settings</a><a href="#your-own-recipes">Your own recipes</a><a href="#updating">Updating</a><a href="#going-back">Going back</a><a href="#for-developers-a-card-from-source">For developers: a card from source</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#you-need">You need</a><a href="#1-coming-from-a-legacy-caduceus-build">1. Coming from a legacy Caduceus build</a><a href="#2-make-the-card-files">2. Make the card files</a><a href="#3-flash-the-loader-once">3. Flash the loader (once)</a><a href="#4-copy-the-card-folder">4. Copy the card folder</a><a href="#5-first-start">5. First start</a><a href="#settings">Settings</a><a href="#your-own-recipes">Your own recipes</a><a href="#updating">Updating</a><a href="#going-back">Going back</a><a href="#for-developers-a-card-from-source">For developers: a card from source</a></nav>
 <section class="card">
 <h2 id="you-need">You need</h2>
 <ul>
@@ -48,7 +48,72 @@
 </ul>
 </section>
 <section class="card">
-<h2 id="1-looks-from-a-legacy-build-om5mod-do-not-move-over-to-a-version-after-v030-alpha1">1. Looks from a legacy build (<code>OM5MOD</code>) do not move over to a version after v0.3.0-alpha1.</h2>
+<h2 id="1-coming-from-a-legacy-caduceus-build">1. Coming from a legacy Caduceus build</h2>
+<p>Skip this if the camera has never had Caduceus, or already runs OMKit.</p>
+<p>Legacy builds (v0.1, v0.2 alphas, v0.3.0-devN, the v0.4.0-devN card-only loader) are <strong>flashed</strong> into the camera, and
+they replace more than OMKit's update does: OMKit's file is the main code only, so the legacy resource part would stay
+and OMKit's icons are then refused (first OMKit camera test, 2026-12-05). So:</p>
+<ol>
+<li>Copy your legacy card to the computer.</li>
+<li>Set <strong>Natural</strong> in the current mode and in <strong>C1–C4</strong>.</li>
+<li>Flash <strong>OM's own firmware 1.1</strong> (<a href="../safety/#going-back-to-oms-firmware">Safety › Going back</a>), then delete
+   <code>DCOLYMP</code> from the card.</li>
+<li>Note the values the legacy build kept in the camera (the look each profile held, Hue / Lightness, WB per profile,
+   tints, curves, ND choice): they cannot be read from the card (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RETURN-TO-STOCK.md">Return to stock</a>).</li>
+</ol>
+<p>Recipes from a legacy build (<code>OM5MOD</code>) do not come across to versions after v0.3.0-alpha1.</p>
+</section>
+<section class="card">
+<h2 id="2-make-the-card-files">2. Make the card files</h2>
+<p>In the unzipped source folder run <code>python3 patch.py</code> (or double-click <strong>Make SD card files</strong>) and type <code>UNTESTED</code> when
+asked. It downloads OM's official firmware 1.1 from OM's server, checks it, applies OMKit's loader patch with OMKit's
+own firmware tool and writes:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>card/OMKIT/</code></td>
+<td>the card folder</td>
+</tr>
+<tr>
+<td><code>card/DCOLYMP/E1489999.BIN</code></td>
+<td>the loader update, flashed once</td>
+</tr>
+<tr>
+<td><code>card/restore/DCOLYMP/E1489999.BIN</code></td>
+<td>OM's own firmware 1.1, to go back. <strong>Keep it</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>If OM's server no longer serves 1.1, put <code>OLY_E_148_1100_0000_0000.BIN</code> next to <code>patch.py</code> and run again.</p>
+</section>
+<section class="card">
+<h2 id="3-flash-the-loader-once">3. Flash the loader (once)</h2>
+<p>Skip this if the camera already runs OMKit and no OM firmware was installed since (<code>python3 patch.py --card-only</code>
+then makes just the card folder, or download the release's card ZIP).</p>
+<ol>
+<li>Copy <code>card/DCOLYMP</code> to the top of the SD card.</li>
+<li>Camera off, <strong>hold OK</strong>, switch on, and follow the camera's update. Do not switch off while it runs.</li>
+<li>Check that the camera starts normally, then <strong>delete <code>DCOLYMP</code></strong> from the card: with an update file there, the
+   loader does nothing.</li>
+</ol>
+<p>OMKit's <a href="https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md">guide for this camera</a>
+describes the loader in full.</p>
+</section>
+<section class="card">
+<h2 id="4-copy-the-card-folder">4. Copy the card folder</h2>
+<ol>
+<li>If the card already has an <code>OMKIT</code> folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.</li>
+<li>Copy <code>card/OMKIT</code> to the top of the SD card. When updating, copy the new files <strong>into</strong> the folder you have: your
+   recipes (<code>OMKIT/CADCOLOR/RECIPES.TXT</code>) and <code>OMKIT/STORE/</code> stay. On a Mac, do not choose <strong>Replace</strong> for a folder.
+   Coming from v0.3.0-alpha1, read <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1">the release notes</a> first:
+   recipes from it do not come across.</li>
+</ol>
 </section>
 <section class="card">
 <h2 id="5-first-start">5. First start</h2>
@@ -177,6 +242,16 @@ adds:</p>
 <td></td>
 <td><code>trace = on</code></td>
 <td>bug hunt (R4-12): each library key and the camera's answers about its picture modes logged as warnings, which reach the card at once; off by default</td>
+</tr>
+<tr>
+<td><code>[CADDRV]</code></td>
+<td><code>focus_stack = off</code></td>
+<td>focus stacking only with the camera's own list of lenses (after v0.3.0-alpha1; not camera-tested)</td>
+</tr>
+<tr>
+<td><code>[CADFIND]</code></td>
+<td><code>panel = off</code></td>
+<td>the Super Control Panel keeps Face &amp; Eye Detection; Subject Detection stays available to a button (after v0.3.0-alpha1)</td>
 </tr>
 <tr>
 <td><code>[CADPMTO]</code></td>

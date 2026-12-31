@@ -1,6 +1,6 @@
 # Questions
 
-These answers are for **v0.3.0-alpha1**. Answers about the old flashed builds are at the end.
+These answers are for the release after **v0.3.0-alpha1** ([what is new](RELEASE-NOTES-NEXT.md)). Answers about the old flashed builds are at the end.
 
 **Is it safe?** It is an experimental alpha that has run on one camera. It is unofficial firmware, any modified firmware carries a risk, and recovery cannot be guaranteed. Read [Safety](SAFETY.md) before installing.
 
@@ -11,6 +11,10 @@ These answers are for **v0.3.0-alpha1**. Answers about the old flashed builds ar
 **How do I open Studio?** **OK** (control panel), **Picture Mode**, **OK**. [Using it](USING-OMKIT.md).
 
 **How do I add my own recipes from a computer?** Open the card's `OMKIT/CADCOLOR/RECIPES.TXT` in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), add or change recipes and save it back: [Your recipes](RECIPES.md). (v0.3.0-alpha1 reads `OMKIT/CADCOLOR/STUDIO.BIN` instead.)
+
+**What is the difference between a film and a recipe?** A film is what you start from and never changes. A recipe is what you make.
+
+**Are my v0.3.0-alpha1 recipes kept?** No. Copy your `OMKIT` folder to your computer before updating: [release notes](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1).
 
 **Why can't I see halation, glow or clarity on the screen?** They are applied to the photo only, and the photo takes longer to save.
 
