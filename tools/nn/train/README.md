@@ -36,6 +36,20 @@ C:\birdenv\Scripts\python data.py C:\birds
 This takes up to 40,000 pictures with birds and 40,000 without from Open Images V7, and up to 3,000 of each kind for
 validation and for the final test. It can be stopped and started again: what is there is kept.
 
+## 2b. Where the eyes are (once, about 5 hours; leave it out for a detector of birds alone)
+
+Open Images does not say where a bird's eye is. Two vision models with open weights each point at it, and only what both
+agree on is used. They take 27 GB of disk space, and one at a time fits a card of 16 GB: run nothing else on it.
+
+```powershell
+C:\birdenv\Scripts\python -m pip install transformers accelerate
+C:\birdenv\Scripts\python eyes.py point C:\birds --model Qwen/Qwen3-VL-4B-Instruct --batch 24
+C:\birdenv\Scripts\python eyes.py point C:\birds --model allenai/Molmo3-4B --batch 16
+C:\birdenv\Scripts\python eyes.py join C:\birds
+```
+
+Both can be stopped and started again. With `*-eyes.json` in `C:\birds`, the steps below train, measure and export the eyes too.
+
 ## 3. A short trial, then the training
 
 ```powershell
@@ -51,7 +65,11 @@ every epoch a line goes to `log.txt`. If it stops (Ctrl+C, a restart), the same 
 
 The network is measured every fifth epoch and after the last, and the best one is kept as `best.pt`. How to read such a line: `all` is the average precision at half overlap (AP50; 1.0 is perfect), then the same for small, medium and
 large birds. `false at 0.3` is the share of pictures without a bird in which one is reported, at that score. nsud reports
-0.68 and 6.8 % for their own network, on other pictures, so the numbers compare only roughly.
+0.68 and 6.8 % for their own network, on other pictures, so the numbers compare only roughly. `eye` is the share of birds
+with an eye in sight that are found with the eye in the right place (within 5 % of the bird's size, or 4 pixels).
+
+The run of 2026-12-31 (2 to 2.4 minutes an epoch), on the test pictures: `all` 0.700, `small` 0.236, `medium` 0.418, `large`
+0.797, `eye` 0.775. Its scores are low even for right boxes: a subject should start at 40 %, not 50 %.
 
 ## 4. The engine's files
 
