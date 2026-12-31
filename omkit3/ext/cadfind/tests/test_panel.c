@@ -108,7 +108,7 @@ static void test_claims(void)
             CHECK(seen[i] != a);
         seen[words++] = a;
     }
-    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5 && jumps == 1);
+    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5 + 5 && jumps == 1);
     if (f)
         fclose(f);
 }

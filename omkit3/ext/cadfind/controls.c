@@ -7,6 +7,11 @@
  * it had before, and does that again when the card is out. The Super Control Panel's cell takes the place of Face & Eye
  * Detection's, which stays in the menus and as a button function (panel = off leaves the cell alone).
  *
+ * Subject Selection (3450, "Select and lock on a subject close to the selected AF target position") is the same case: title,
+ * help and a place in the menus, in no list. A button with it goes the way of the camera's Face Selection, function 113, which
+ * has press, dial and release; at its two ends, the check that Face Detection is on and the call that selects a face, ours is
+ * told from the camera's by the function its button has.
+ *
  * All addresses: E148 1.1, read from the firmware and seen working in the emulator (docs: research note). NOT camera-tested */
 #include "controls.h"
 #include "omk_om5m2.h"
@@ -14,6 +19,14 @@
 
 #define ID_SUBJECT 1712u
 #define ID_FACE 241u
+#define ID_SELECT 3450u
+#define FACE_SELECT 113u                    /* the function of 3431, Face Selection */
+#define ROLE_ROW 0x60f68184u                /* what a button's setting does: {setting, function, setting, 0}. This row is Live GND's, */
+#define ROLE_ROW_ID 2166u                   /* which this camera has in no list */
+#define FACE_CHECK 0x60f6fc6cu              /* one of function 113's conditions: a function, used by it alone */
+#define FACE_CHECK_FN 0x60d054bcu
+#define FACE_CALL 0x60bb70a8u               /* the shooting object's selectFace */
+#define FACE_CALL_FN 0x608f5b7au
 
 /* The range records: {u16 id, flags; u32 values; u32 0; u16 bytes, u16 size of one} */
 #define REC_SUBJECT 0x60514884u
@@ -42,6 +55,7 @@
 #define IMG_TABLE 0xa3435cccu
 #define IMG_STUB 0xa3435cb8u
 #define PIC_LABEL 14144u                    /* Subject Detection in the button menu's lists */
+#define PIC_SELECT 14145u                   /* Subject Selection */
 #define PIC_CELL_FACE_OFF 5942u             /* the camera's "Off", taken from its own picture */
 #define OFF_FROM 56u                        /* its letters from this column */
 
@@ -70,16 +84,21 @@ static const omk_engine *eng;
 static const om5m2_ui_value *svc;
 static const model_name *models;
 static panel_list list;
-static volatile u32 buttons;                /* a bit for each button that has the function */
+static volatile u32 buttons;                /* a bit for each button that has the function, and from SELECTS on for selection */
+#define SELECTS BUTTONS
+static u32 role, ours;                      /* GUI task: what the last button asked about has; the selection under way is ours */
+void find_tramp_check(void);                /* thunks.s */
+void find_tramp_face(void);
 static int claim = -1, cell;
 
-static u16 roles[BUTTONS][ROLES + 1];
+#define MORE 2u                             /* what each list gets */
+static u16 roles[BUTTONS][ROLES + MORE];
 static u8 values[1 + PANEL_MAX];
 static bar_entry bar[BAR_N + 1];
 static bar_row bar_pics[1 + PANEL_MAX], bar_titles[1 + PANEL_MAX];
 
 /* The pictures, made one a step by the core task */
-#define PICS (2 + 2 * PANEL_MAX)
+#define PICS (3 + 2 * PANEL_MAX)
 static u16 pic_number[PICS];
 static u32 pic_n, pic_made;
 
@@ -95,9 +114,12 @@ static u32 button_of(u32 id)
 /* In the GUI task (om5m2.ui_value) */
 static u32 ui_read(u32 id, u32 stored)
 {
+    u32 b;
+
     if (id == ID_SUBJECT)
         return panel_value(models, find_choice());
-    return buttons >> button_of(id) & 1 ? ID_SUBJECT : stored;
+    b = buttons >> button_of(id);
+    return role = b & 1 ? ID_SUBJECT : b >> SELECTS & 1 ? ID_SELECT : stored;
 }
 
 static u32 ui_write(u32 id, u32 value, u32 stored)
@@ -110,11 +132,11 @@ static u32 ui_write(u32 id, u32 value, u32 stored)
         return 0;
     }
     bit = 1u << button_of(id);
-    if (value == ID_SUBJECT) {
-        buttons |= bit;
+    if (value == ID_SUBJECT || value == ID_SELECT) {
+        buttons = (buttons & ~(bit | bit << SELECTS)) | (value == ID_SELECT ? bit << SELECTS : bit);
         return stored;
     }
-    buttons &= ~bit;
+    buttons &= ~(bit | bit << SELECTS);
     return value;
 }
 
@@ -129,9 +151,25 @@ static u32 ui_step(u32 id, u32 kind, u32 stored)
     return kind == OM5M2_UI_NEXT || kind == OM5M2_UI_PREV ? panel_step(&list, v, kind == OM5M2_UI_NEXT) : v;
 }
 
+/* Whether function 113 may start, asked after the button's function was read: -1 the camera's own to answer */
+int controls_check(void)
+{
+    return role == ID_SELECT ? find_works() : -1;
+}
+
+/* The camera's selectFace(what), -> 1 ours. SELECT_DOWN is the first of a press, SELECT_END the last */
+int controls_face(u32 what)
+{
+    if (what == SELECT_DOWN)
+        ours = role == ID_SELECT;
+    if (ours)
+        find_select(what);
+    return ours != 0;
+}
+
 static const om5m2_ui_owner owner = {owned, 1 + BUTTONS, ui_read, ui_write, ui_step};
 
-/* The button's list with Subject Detection before Face & Eye Detection. 0; -1 not the list known */
+/* The button's list with Subject Detection and Subject Selection before Face & Eye Detection. 0; -1 not the list known */
 static int roles_make(u32 b)
 {
     u16 stock[ROLES];
@@ -140,11 +178,13 @@ static int roles_make(u32 b)
     if (x->code_read(button[b].values, (u8 *)stock, button[b].n * 2))
         return -1;
     for (i = 0; i < button[b].n; i++) {
-        if (stock[i] == ID_FACE)
+        if (stock[i] == ID_FACE) {
             roles[b][k++] = ID_SUBJECT;
+            roles[b][k++] = ID_SELECT;
+        }
         roles[b][k++] = stock[i];
     }
-    return k == button[b].n + 1 ? 0 : -1;
+    return k == button[b].n + MORE ? 0 : -1;
 }
 
 static int bar_make(void)
@@ -195,6 +235,7 @@ static void list_pictures(void)
     u32 i;
 
     pic_number[pic_n++] = PIC_LABEL;
+    pic_number[pic_n++] = PIC_SELECT;
     for (i = 1; i < list.n; i++)
         pic_number[pic_n++] = bar_pic[list.code[i]];
     for (i = 0; cell && i < list.n; i++)
@@ -224,10 +265,14 @@ int controls_start(const omk_api *a, omk_mod *m, const omk_ext_api *t, const omk
         rc = x->hook_word(claim, REC_SUBJECT + 4, STOCK_VALUES, (u32)(uptr)values) ||
              x->hook_word(claim, REC_SUBJECT + 12, 0x00010004, 0x00010000 | list.n) ||
              x->hook_word(claim, BAR, BAR_N << 16, (BAR_N + 1) << 16) ||
-             x->hook_word(claim, BAR + 4, BAR_ENTRIES, (u32)(uptr)bar);
+             x->hook_word(claim, BAR + 4, BAR_ENTRIES, (u32)(uptr)bar) ||
+             x->hook_word(claim, ROLE_ROW, ROLE_ROW_ID, ID_SELECT) || x->hook_word(claim, ROLE_ROW + 4, 35, FACE_SELECT) ||
+             x->hook_word(claim, ROLE_ROW + 8, 3200, ID_SELECT) ||
+             x->hook_word(claim, FACE_CHECK, FACE_CHECK_FN, (u32)(uptr)find_tramp_check) ||
+             x->hook_word(claim, FACE_CALL, FACE_CALL_FN, (u32)(uptr)find_tramp_face);
         for (i = 0; i < BUTTONS && !rc; i++)
             rc = x->hook_word(claim, button[i].rec + 4, button[i].values, (u32)(uptr)roles[i]) ||
-                 x->hook_word(claim, button[i].rec + 12, 0x00020000 | button[i].n * 2, 0x00020002 + button[i].n * 2);
+                 x->hook_word(claim, button[i].rec + 12, 0x00020000 | button[i].n * 2, 0x00020000 + 2 * (button[i].n + MORE));
         rc = rc || (cell && claim_cell());
         if (!rc)
             rc = x->hook_commit(claim);
@@ -243,11 +288,11 @@ int controls_start(const omk_api *a, omk_mod *m, const omk_ext_api *t, const omk
     }
     /* The hooks last. Without them the camera would store the new values itself: the lists go back */
     svc = (const om5m2_ui_value *)p;
-    buttons = kept & ((1u << BUTTONS) - 1);
+    buttons = kept & ((1u << 2 * BUTTONS) - 1);
     rc = svc->own(self, &owner);
     if (rc) {
         for (i = 0; i < BUTTONS; i++) {
-            x->word_set(claim, button[i].rec + 12, 0x00020002 + button[i].n * 2, 0x00020000 | button[i].n * 2);
+            x->word_set(claim, button[i].rec + 12, 0x00020000 + 2 * (button[i].n + MORE), 0x00020000 | button[i].n * 2);
             x->word_set(claim, button[i].rec + 4, (u32)(uptr)roles[i], button[i].values);
         }
         x->word_set(claim, REC_SUBJECT + 12, 0x00010000 | list.n, 0x00010001);
@@ -271,7 +316,7 @@ static u32 rd32(u32 a)
     return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24;
 }
 
-/* Picture i: the menu's label, the bar's, then the cell's. Its object, 0 none */
+/* Picture i: the menu's two labels, the bar's, then the cell's. Its object, 0 none */
 static u32 picture_make(u32 i)
 {
     static u8 cv[128 * 39];                 /* the largest; in the cache, as the arena is not */
@@ -279,9 +324,9 @@ static u32 picture_make(u32 i)
     volatile u32 *o;
     u32 w = 80, h = 60, value = PANEL_ANY, k = i, size, off;
 
-    if (!i) {
+    if (i < 2) {
         w = 40, h = 32;
-    } else if (k < list.n) {
+    } else if (--k < list.n) {
         value = list.code[k];
     } else {
         k -= list.n;
@@ -290,10 +335,12 @@ static u32 picture_make(u32 i)
     }
     for (size = 0; size < w * h; size++)
         cv[size] = 0;
-    if (!i) {
+    if (i < 2) {
         panel_icon(cv, w, 4, 2, value, ink);
+        if (i)
+            panel_lock(cv, w, 26, 17, ink[0]);
         panel_outline(cv, w, h, 1, 4);
-    } else if (i < list.n) {
+    } else if (i <= list.n) {
         panel_icon(cv, w, 24, 16, value, bar_ink);
         panel_outline(cv, w, h, 5, 0);
     } else {

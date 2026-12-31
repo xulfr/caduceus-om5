@@ -21,6 +21,7 @@ static volatile u32 *model(u32 a)
 #define FW(a) model(a)
 #include "../view.h"
 #include "../find.h"
+#include "../label.h"
 #include "../model.h"
 #include "../probe.h"
 
@@ -221,6 +222,88 @@ static void test_follow(void)
         CHECK(!find_follow(&s, b, 0, MID, 1, 1) && s.on);
     b[0] = box(0.5, 200, 200, 80, 60);                          /* and out again further on */
     CHECK(find_follow(&s, b, 1, MID, 1, 1) && s.on && s.box.x == 200 * 16 && !s.lost);
+}
+
+/* The photographer's lock: what it takes, what it holds on to, the dial, a pause, its end */
+static void test_lock(void)
+{
+    find_subject s;
+    find_box b[4], a[3];
+    u32 i;
+
+    memset(&s, 0, sizeof(s));
+    CHECK(!find_lock(&s, MID) && !s.on && !find_step(&s, MID, 1) && !s.locked);     /* nothing there */
+    b[0] = box(0.5, 60, 60, 40, 30), b[1] = box(0.5, 460, 330, 40, 30), b[2] = box(0.5, 60, 330, 40, 30);
+    for (i = 0; i < 3; i++)
+        CHECK(!find_follow(&s, b, 3, MID, 0, 1) && !s.on);          /* all too far from the target for a frame */
+    CHECK(s.others == 3 && find_lock(&s, 440 * 16, 300 * 16) && s.on && s.locked && s.box.x == 460 * 16 && s.others == 2);
+
+    memset(&s, 0, sizeof(s));                                   /* four in a row, the second one is the subject */
+    b[0] = box(0.7, 100, 200, 60, 40), b[1] = box(0.9, 220, 200, 60, 40), b[2] = box(1.4, 330, 200, 60, 40), b[3] = box(0.7, 440, 200, 60, 40);
+    find_follow(&s, b, 4, 220 * 16, 200 * 16, 0, 1), find_follow(&s, b, 4, 220 * 16, 200 * 16, 0, 1);
+    CHECK(s.on && !s.locked && s.box.x == 220 * 16 && s.others == 3);
+    CHECK(find_lock(&s, MID) && s.box.x == 220 * 16);            /* the white one, wherever the target is */
+    for (i = 0; i < 20; i++)
+        CHECK(find_follow(&s, b, 4, 330 * 16, 200 * 16, 0, 1) && s.box.x == 220 * 16);
+    CHECK(find_step(&s, MID, 1) && s.box.x == 330 * 16 && s.locked && s.others == 3);
+    CHECK(find_step(&s, MID, 1) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 1) && s.box.x == 100 * 16);        /* round */
+    CHECK(find_step(&s, MID, 0) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 0) && s.box.x == 330 * 16);
+    CHECK(find_step(&s, MID, 0) && s.box.x == 220 * 16 && s.others == 3);
+    CHECK(find_follow(&s, b, 4, MID, 0, 1) && s.box.x == 220 * 16 && s.others == 3);
+
+    a[0] = b[0], a[1] = b[2], a[2] = b[3];                      /* gone: the ones beside it are not it, though near and alike */
+    for (i = 1; i < FIND_HELD_PASSES; i++)
+        CHECK(!find_follow(&s, a, 3, MID, 0, 1) && s.on && s.locked && s.box.x == 220 * 16 && s.lost == i);
+    a[1] = box(0.4, 235, 190, 60, 40);                          /* and back */
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.locked && !s.lost && s.box.x == 235 * 16);
+
+    a[0] = box(0.5, 238, 192, 58, 42), a[1] = box(2.5, 262, 200, 60, 40);       /* a better one that covers a part of it */
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.box.x < 240 * 16);
+
+    s.others = 0;                                               /* a photo is taken; it has gone on a little meanwhile */
+    find_pause(&s);
+    CHECK(s.on && s.locked);
+    a[0] = box(0.5, 290, 180, 60, 40), a[1] = box(0.9, 300, 260, 60, 40);
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.box.x == 290 * 16);
+
+    for (i = 0; i < FIND_HELD_PASSES; i++)                      /* lost: the lock ends, and the next subject has none */
+        CHECK(!find_follow(&s, a, 0, MID, 0, 1));
+    CHECK(!s.on && !s.locked);
+    find_follow(&s, b + 1, 1, MID, 0, 1), find_follow(&s, b + 1, 1, MID, 0, 1);
+    CHECK(s.on && !s.locked);
+    find_pause(&s);
+    CHECK(!s.on);
+}
+
+static void test_label(void)
+{
+    static u8 p[448 * 240 + 1];
+    static const int at[][2] = {{100, 100}, {0, 0}, {447, 5}, {440, 239}, {65535, 65535}, {30, 12}};
+    u32 k;
+
+    for (k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
+        int x, y, x0 = 999, y0 = 999, x1 = -1, y1 = -1, n = 0;
+
+        memset(p, 0, sizeof(p));
+        label_draw(p, 448, 360, 200, at[k][0], at[k][1], 4);
+        for (y = 0; y < 240; y++)
+            for (x = 0; x < 448; x++) {
+                u8 v = p[y * 448 + x];
+
+                if (!v)
+                    continue;
+                x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+                n += v == 4;
+                CHECK(v == 4 || v == 1);
+            }
+        CHECK(n > 90 && x1 < 360 && y1 < 200 && x1 - x0 == LABEL_W - 1 && y1 - y0 == LABEL_H_ - 1);
+        if (!k || k == 5)
+            CHECK(x0 == at[k][0] && y1 == at[k][1] - 2);
+    }
+    label_draw(p, 448, 20, 200, 0, 0, 4);                       /* no room: nothing, and no write outside */
+    CHECK(!p[448 * 240]);
 }
 
 static void test_zoom(void)
@@ -544,6 +627,8 @@ int main(void)
     test_cells();
     test_boxes();
     test_follow();
+    test_lock();
+    test_label();
     test_zoom();
     test_reach();
     test_frames();

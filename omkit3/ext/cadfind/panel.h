@@ -99,6 +99,19 @@ static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8
         }
 }
 
+/* A closed padlock, 11 x 13 from x0, y0, over what is there: with two empty pixels round it */
+static inline void panel_lock(u8 *cv, u32 w, u32 x0, u32 y0, u8 ink)
+{
+    int x, y, on;
+
+    for (y = -2; y < 15; y++)
+        for (x = -2; x < 13; x++) {
+            on = x >= 0 && x < 11 && y >= 0 && y < 13 &&
+                 (y >= 5 || ((x == 2 || x == 3 || x == 7 || x == 8) && y > 0) || (y < 2 && x > 2 && x < 8));
+            cv[((int)y0 + y) * (int)w + (int)x0 + x] = on ? ink : 0;
+        }
+}
+
 /* Around the sign as the camera's: 7 up to the squared distance near, 9 beyond it up to far (0 none) */
 static inline void panel_outline(u8 *cv, u32 w, u32 h, int near, int far)
 {

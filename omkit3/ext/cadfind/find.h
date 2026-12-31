@@ -109,6 +109,7 @@ typedef struct {
     u32 want_n, want_age;                   /* passes that showed it; since the last of them */
     find_box other[FIND_BOXES], last[FIND_BOXES];   /* further subjects, and the boxes of the last whole picture */
     u32 others, lasts;
+    u32 locked;                             /* the photographer's own choice: no other one takes over, until it is gone */
 } find_subject;
 
 static inline int find_tag(const char *a, const char *b)
@@ -491,13 +492,18 @@ static inline u32 find_zoomed(const find_zoom *z, find_box *b, u32 n)
 
 /* How good a box is as the subject: its score, less with its distance from the place the photographer points at (the AF
  * target, or the middle): 2 for half the picture's width */
-static inline s32 find_value(const find_box *b, s32 fx, s32 fy)
+static inline s32 find_apart(const find_box *b, s32 fx, s32 fy)     /* from the box's edge, 1/16 pixels; 0 in it */
 {
     s32 dx = b->x - fx, dy = b->y - fy;
 
     dx = find_high(find_high(dx, -dx) - b->w / 2, 0);
     dy = find_high(find_high(dy, -dy) - b->h / 2, 0);
-    return b->score - 32 * (find_high(dx, dy) + find_low(dx, dy) / 2);
+    return find_high(dx, dy) + find_low(dx, dy) / 2;
+}
+
+static inline s32 find_value(const find_box *b, s32 fx, s32 fy)
+{
+    return b->score - 32 * find_apart(b, fx, fy);
 }
 
 static inline int find_inside(const find_box *a, const find_box *b)     /* a's middle in b */
@@ -518,8 +524,29 @@ static inline int find_alike(s32 a, s32 b)
     return a < b * 3 && b < a * 3;
 }
 
+/* What two boxes have in common of what they cover together, 16.16 */
+static inline s32 find_part(const find_box *a, const find_box *b)
+{
+    u32 all, both = find_common(a, b, &all);
+
+    return !both ? 0 : (s32)(all < 0x10000u ? (both << 16) / all : both / (all >> 8) << 8);
+}
+
+/* 1 - a box that goes on from another one of the last whole picture rather than from the subject */
+static inline int find_theirs(const find_subject *s, const find_box *b)
+{
+    s32 ours = find_part(&s->box, b);
+    u32 i;
+
+    for (i = 0; i < s->others; i++)
+        if (find_part(&s->other[i], b) > find_high(ours, 0x4ccc))       /* and 0.3 at least */
+            return 1;
+    return 0;
+}
+
 /* The box that goes on from the subject's: a fifth in common, the better its score and the more in common the better; else
- * one near by of about its size, looked for further out the longer it is gone. n: none */
+ * one near by of about its size, looked for further out the longer it is gone. n: none. A locked one is its place far more
+ * than its score, the nearest of those near by, and never what another one was */
 static inline u32 find_same(const find_subject *s, const find_box *b, u32 n)
 {
     u32 i, best = n;
@@ -529,21 +556,30 @@ static inline u32 find_same(const find_subject *s, const find_box *b, u32 n)
         u32 all, both = find_common(&s->box, &b[i], &all);
         s32 v;
 
-        if (!both || both * 256u < all * 51u)
+        if (!both || both * 256u < all * 51u || (s->locked && find_theirs(s, &b[i])))
             continue;
-        v = b[i].score + (s32)(all < 0x10000u ? (both << 16) / all : both / (all >> 8) << 8) * 2;
+        v = b[i].score + find_part(&s->box, &b[i]) * (s->locked ? 16 : 2);
         if (best == n || v > most) {
             most = v;
             best = i;
         }
     }
-    for (i = 0; i < n && best == n; i++) {
-        s32 dx = b[i].x - s->box.x, dy = b[i].y - s->box.y, w = find_high(b[i].w, s->box.w), t = find_high(b[i].h, s->box.h);
+    if (best < n)
+        return best;
+    for (i = 0; i < n; i++) {
+        s32 dx = b[i].x - s->box.x, dy = b[i].y - s->box.y, w = find_high(b[i].w, s->box.w), t = find_high(b[i].h, s->box.h), v;
 
         w += w * (s32)s->lost / 8;
         t += t * (s32)s->lost / 8;
-        if (find_alike(b[i].w, s->box.w) && find_alike(b[i].h, s->box.h) && find_high(dx, -dx) * 2 < w && find_high(dy, -dy) * 2 < t)
+        if (!find_alike(b[i].w, s->box.w) || !find_alike(b[i].h, s->box.h) || find_high(dx, -dx) * 2 >= w || find_high(dy, -dy) * 2 >= t)
+            continue;
+        if (!s->locked)
+            return i;
+        v = find_high(dx, -dx) + find_high(dy, -dy);
+        if (!find_theirs(s, &b[i]) && (best == n || v < most)) {
+            most = v;
             best = i;
+        }
     }
     return best;
 }
@@ -566,8 +602,73 @@ static inline int find_agreed(find_subject *s, const find_box *b, u32 passes)
     return s->want_n >= passes;
 }
 
+/* The photographer's lock: on the subject, or, without one, on the nearest of the others to where they point. 1 - locked */
+static inline int find_lock(find_subject *s, s32 fx, s32 fy)
+{
+    u32 i, k = 0;
+
+    if (!s->on) {
+        if (!s->others)
+            return 0;
+        for (i = 1; i < s->others; i++)
+            if (find_apart(&s->other[i], fx, fy) < find_apart(&s->other[k], fx, fy))
+                k = i;
+        s->box = s->other[k];
+        s->other[k] = s->other[--s->others];
+        s->on = 1;
+        s->lost = s->want_n = 0;
+    }
+    s->locked = 1;
+    return 1;
+}
+
+static inline int find_before(const find_box *a, const find_box *b)     /* in the order of a dial: from the left, then from the top */
+{
+    return a->x != b->x ? a->x < b->x : a->y < b->y;
+}
+
+/* The next subject to the right (up), or to the left, and round; it is locked. 1 - another one than before */
+static inline int find_step(find_subject *s, s32 fx, s32 fy, int up)
+{
+    u32 i, next = FIND_BOXES, end = FIND_BOXES;
+    find_box was = s->box;
+
+    if (!s->on)
+        return find_lock(s, fx, fy);
+    s->locked = 1;
+    for (i = 0; i < s->others; i++) {
+        const find_box *b = &s->other[i];
+
+        if (end == FIND_BOXES || (up ? find_before(b, &s->other[end]) : find_before(&s->other[end], b)))
+            end = i;                        /* where it goes on after the last one */
+        if ((up ? find_before(&was, b) : find_before(b, &was)) &&
+            (next == FIND_BOXES || (up ? find_before(b, &s->other[next]) : find_before(&s->other[next], b))))
+            next = i;
+    }
+    if (next == FIND_BOXES)
+        next = end;
+    if (next == FIND_BOXES)
+        return 0;
+    s->box = s->other[next];
+    s->other[next] = was;
+    s->lost = s->want_n = 0;
+    return 1;
+}
+
+/* No pictures for a while (a photo is being taken): nothing stays but a locked subject, looked for further out afterwards */
+static inline void find_pause(find_subject *s)
+{
+    s->others = s->lasts = s->want_n = 0;
+    if (s->on && s->locked) {
+        if (s->lost < FIND_HELD_PASSES / 2)
+            s->lost = FIND_HELD_PASSES / 2;
+    } else {
+        s->on = s->locked = 0;
+    }
+}
+
 /* The subject after a pass. fx, fy: where the photographer points, 1/16 pixels; held: the camera focuses on it now, so it
- * stays the same one, and longer unseen; whole: a pass on the whole picture, which alone tells who else is there. 1 - seen
+ * stays the same one, and longer unseen, as a locked one always is; whole: a pass on the whole picture, which alone tells who else is there. 1 - seen
  * in this pass */
 static inline int find_follow(find_subject *s, const find_box *b, u32 n, s32 fx, s32 fy, int held, int whole)
 {
@@ -586,12 +687,13 @@ static inline int find_follow(find_subject *s, const find_box *b, u32 n, s32 fx,
             s->box.h = (s->box.h + b[same].h + 1) / 2;
             s->lost = 0;
             seen = 1;
-        } else if (++s->lost >= (held ? FIND_HELD_PASSES : FIND_LOST_PASSES)) {
-            s->on = 0;
+        } else if (++s->lost >= (held || s->locked ? FIND_HELD_PASSES : FIND_LOST_PASSES)) {
+            s->on = s->locked = 0;
         }
     }
     for (i = 0; i < n; i++) {               /* another: a better box of the same one, or, not while held, a better subject */
-        if (i == same || (s->on && held && !find_nested(&b[i], &s->box)))
+        if (i == same || (s->on && (held || s->locked) && !find_nested(&b[i], &s->box)) ||
+            (s->locked && !find_shares(&b[i], &s->box, 77)))
             continue;
         v = find_value(&b[i], fx, fy);
         if (v < FIND_START)

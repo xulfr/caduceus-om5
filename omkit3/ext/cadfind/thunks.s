@@ -2,6 +2,7 @@
 # are its own, read at its stock callers.
 	.text
 	.global	_find_task_start, _find_sleep, _find_frames, _find_frames_mask, _find_setting_read, _find_draw_frame, _find_tramp_draw
+	.global	_find_surface, _find_tramp_check, _find_tramp_face
 
 # d0 name, d1 entry, then (12,sp) priority, (16,sp) stack bytes -> d0: the task, or under 1. Started at once, its stack from
 # the kernel's own pool
@@ -70,6 +71,57 @@ _find_draw_frame:
 	call	fw_draw_frames,[d2,d3,a2,a3],24
 	add	4,sp
 	movm	(sp),[d2,d3,a2,a3]
+	rets
+
+# d0 the surface -> d0 where its first pixel is, 0 none
+_find_surface:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-4,sp
+	call	fw_surface,[d2,d3,a2,a3],44
+	add	4,sp
+	movm	(sp),[d2,d3,a2,a3]
+	rets
+
+# In the place of two of the camera's functions, each called through a pointer: ours answers, or the camera's own does with what
+# it was given
+_find_tramp_check:
+	add	-28,sp
+	mov	d0,(12,sp)
+	mov	d1,(16,sp)
+	mov	a0,(20,sp)
+	mov	a1,(24,sp)
+	call	_controls_check,[],0
+	cmp	0,d0
+	bge	1f
+	mov	(12,sp),d0
+	mov	(16,sp),d1
+	mov	(20,sp),a0
+	mov	(24,sp),a1
+	add	28,sp
+	jmp	fw_face_check
+1:
+	add	28,sp
+	rets
+
+# selectFace(d0): 0 it went well
+_find_tramp_face:
+	add	-28,sp
+	mov	d0,(12,sp)
+	mov	d1,(16,sp)
+	mov	a0,(20,sp)
+	mov	a1,(24,sp)
+	call	_controls_face,[],0
+	cmp	0,d0
+	bne	2f
+	mov	(12,sp),d0
+	mov	(16,sp),d1
+	mov	(20,sp),a0
+	mov	(24,sp),a1
+	add	28,sp
+	jmp	fw_face_select
+2:
+	add	28,sp
+	clr	d0
 	rets
 
 # In place of `call 0x60cca672,[d2,d3,a2,a3],24` at 0x60cc24b0 (d0 the surface, d1 the number, a0 the frames, a1 1)

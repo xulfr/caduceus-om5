@@ -10,8 +10,12 @@
 u32 find_choice(void);
 u32 find_last(void);
 void find_choose(u32 choice);
+int find_works(void);                       /* 1 - a detector looks, and its frames are shown */
+/* The subject selection button, in the order the camera's own Face Selection has them */
+enum { SELECT_DOWN, SELECT_UP, SELECT_NEXT, SELECT_BACK, SELECT_END };
+void find_select(u32 what);
 
-/* From ext_init, last. buttons: the button settings that had Subject Detection (controls_buttons, from the store). 0 in; -1
+/* From ext_init, last. buttons: the button settings that had Subject Detection, and from bit 8 Subject Selection (controls_buttons, from the store). 0 in; -1
  * not (logged): the detector works as set in the INI file. panel: the Super Control Panel's cell too */
 int controls_start(const omk_api *api, omk_mod *self, const omk_ext_api *x, const omk_engine *eng, const model_name *models,
                    u32 n, u32 buttons, int panel);

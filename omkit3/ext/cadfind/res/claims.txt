@@ -40,5 +40,10 @@ word   0x610ee540  0x00001734                # the picture of a state, rear scre
 word   0x610f3ab4  0x00001734                # viewfinder
 word   0x610ee530  0x00001735                # the picture of a state, rear screen
 word   0x610f3aa4  0x00001735                # viewfinder
+word   0x60f68184  0x00000876                # what a button's setting does: Live GND's row, on no list of this camera
+word   0x60f68188  0x00000023                # its function
+word   0x60f6818c  0x00000c80                # the setting again
+word   0x60f6fc6c  0x60d054bc                # Face Selection's condition that Face & Eye Detection is on
+word   0x60bb70a8  0x608f5b7a                # the shooting object's selectFace
 jump   0x60cc24b0  dd c2 81 00 00 f0 18    # the display's task draws the AF frames, all green: call 0x60cca672,[d2,d3,a2,a3],24
 memory 65536                                 # image, bss, the module API's allocations

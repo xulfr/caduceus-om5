@@ -5,3 +5,6 @@ fw_frames_mask = 0x6004692e;                /* which kinds are drawn */
 f_setting_read = 0x602f4c5b;                /* the raw settings read: d0 id */
 fw_draw_frames = 0x60cca672;                /* AF frames onto a surface: d0, d1 the number, a0, a1 1; the first one's colour for all */
 find_draw_ret = 0x60cc24b7;
+fw_surface = 0x60412932;                    /* a surface's pixels: d0 its number */
+fw_face_check = 0x60d054bc;                 /* condition: Face & Eye Detection is on */
+fw_face_select = 0x608f5b7a;                /* the shooting object's selectFace: d0 what */
