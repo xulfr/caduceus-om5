@@ -12,10 +12,10 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 9                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
-                                               7: raw_photo_*; 8: crop_set, crop_state, omk_prof_fx border;
-                                               9: iso_get, iso_set */
-#define CADDRV_NO_CROP 0xffffffffu
+#define CADDRV_SVC_VERSION 10               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+                                               7: raw_photo_*; 8: omk_prof_fx border;
+                                               9: iso_get, iso_set; 10: no crop_set, crop_state (the
+                                               camera's own Image Aspect has the crops) */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -280,13 +280,6 @@ typedef struct caddrv_ui {
     u32 (*raw_photo_look)(omk_mod *m, const caddrv_raw *r);
     int (*raw_photo_state)(omk_mod *m, caddrv_raw_photo *s);    /* the state too; a picture stays until the next look or the end */
     void (*raw_photo_close)(omk_mod *m);
-    /* Version 8: the camera's photo shapes of ours (core.crop, omk_crop.h: OMK_CROP_NONE, _XPAN, _21_9, _5_4), for every
-     * recipe and picture mode alike. crop_set: from a key; kept over a power-off. 0; -1 no such crop; -3 not here (no such
-     * service in this core, or its answer) */
-    int (*crop_set)(omk_mod *m, u32 crop);
-    /* The crop chosen, | OMK_CROP_IN_FORCE while photos are taken in it (another Image Aspect or a movie: it waits);
-     * CADDRV_NO_CROP: none can be chosen here */
-    u32 (*crop_state)(void);
     /* Version 9: the stills' ISO as the camera counts it: 0 Auto, 1109 L64, 1280 L100, 1536 ISO 200, then thirds of a stop
      * (256 a stop, rounded down) to 3328, ISO 25600. iso_get: the value now, or the one on its way; -1 in a movie or an automatic mode, whose ISO
      * is not this one. iso_set, core task: written by the GUI task as the camera's own dial does, within about 0.2 s of

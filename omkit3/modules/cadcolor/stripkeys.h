@@ -48,17 +48,6 @@ static int sk_changed(void)                 /* since the look, or the mode's set
     for(u32 i=0;i<sizeof(a.look);i++)if(i>=sizeof(a.look.name)&&p[i]!=q[i])return 1;
     return wsd.blend!=sk_first.blend||wsd.base_src!=sk_first.base_src;
 }
-/* The photo's shape (D220): the core's, whatever the recipe; Studio only shows and sets it */
-static void sk_crop_now(void){SK.crop=cad->crop_state?cad->crop_state():CADDRV_NO_CROP;}
-static void sk_crop(int to)
-{
-    int was=(int)(SK.crop&OMK_CROP_MASK);
-    if(SK.crop==CADDRV_NO_CROP||to==was)return;
-    int rc=cad->crop_set(self,(u32)to);
-    if(rc)sk_say("Not set - try again");
-    api->log(self,rc?OMK_LOG_WARN:OMK_LOG_INFO,"studio: crop %d (%d)",to,rc);
-    sk_crop_now();
-}
 /* Before a frame: what the drawing cannot see for itself */
 static void strip_prepare(void)
 {
@@ -72,8 +61,7 @@ static void strip_prepare(void)
     }else if(lib&&(SK.sub==SB_OPTIONS||SK.sub==SB_CARD))SK.sub=SB_NONE;
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
-    sk_crop_now();
-    unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO|(unsigned)(SK.crop!=CADDRV_NO_CROP)<<SI_CROP;
+    unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO;
     ph_style();
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
     else if(mono_visit){
@@ -330,7 +318,6 @@ static void sk_pick(int steps)              /* along the line */
         style.home[k]=to;
         return;
     }
-    if(SK.sub==SB_CROP){sk_crop(sk_clamp((int)(SK.crop&OMK_CROP_MASK)+steps,0,OMK_CROPS-1));return;}
     if(SK.sub==SB_RECIPE)return;
     if(SK.sub==SB_PHOTO){ph_look_at(ph_view()+(steps>0?1:-1));return;}
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
@@ -422,7 +409,7 @@ static void sk_turn(int steps)              /* the number */
         *c=sk_letters[((j+steps)%n+n)%n];
         return;
     }
-    if(SK.sub==SB_OPTIONS||SK.sub==SB_CROP){sk_pick(steps);return;}
+    if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
     if(SK.sub==SB_PHOTO){if(ph.on)ph_choose(1,steps);return;}
     if(SK.sub||sk_more())return;
     if(sk_kind()==SK_STOCK){
@@ -474,7 +461,7 @@ static void sk_updown(int dir)
         else sk_say(sk_kind()==SK_STOCK?"No options for a camera mode":"OK starts a new recipe");
         return;
     }
-    if(SK.sub){if(dir>0&&(!sk_lib()||SK.sub==SB_CROP))sk_to_rail();return;}
+    if(SK.sub){if(dir>0&&!sk_lib())sk_to_rail();return;}
     if(sk_more()){
         at=SK.grid+SI_LINE*dir;
         if(at>=SI_COUNT&&SK.grid<SI_LINE)at=SI_COUNT-1;
@@ -501,7 +488,6 @@ static void sk_trash(void)
         if(mono_visit)mono.letter=0;else style.letter=0;
         return;
     }
-    if(SK.sub==SB_CROP&&!SK.rail){sk_crop(0);return;}
     if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more()||SK.home)return;
     if(sk_kind()==SK_STOCK){
         if(!SK.stk||!se.open)return;
@@ -625,7 +611,6 @@ static void sk_do(int g)                    /* More's item, or the options' */
     case SI_RECIPE:SK.sub=SB_RECIPE;break;
     case SI_SETTINGS:SK.sub=SB_SETTINGS;SK.set_row=0;break;
     case SI_DELETE:SK.sub=SB_DELETE;SK.choice=0;break;
-    case SI_CROP:SK.sub=SB_CROP;break;
     case SI_PHOTO:SK.sub=SB_PHOTO;ph_choose(1,0);break;     /* chosen to see one: the last looked at, or the newest */
     case SI_COPY:
         SK.sub=SB_COPY;SK.copy_row=0;
@@ -726,7 +711,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
         if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
         if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
         if(SK.sub==SB_COPY){sk_copy();return 0;}
-        if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO||SK.sub==SB_CROP){SK.sub=SB_NONE;return 0;}
+        if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
         if(!SK.sub&&sk_more()){SK.opts=0;sk_do(sk_clamp(SK.grid,0,SI_COUNT-1));return 0;}
     }
     if(sk_kind()==SK_STOCK){
@@ -915,7 +900,6 @@ static int sk_now(void)
     if(SK.sub==SB_COPY)return SK.copy_row?SK.copy_src[mono_visit]:SK.copy_tool[mono_visit];
     if(SK.sub==SB_SETTINGS)return SK.set_row==2?studio_palette_now():style.home[SK.set_row]<0?HOME_DEFAULT:style.home[SK.set_row];
     if(SK.sub==SB_PHOTO)return ph.on;
-    if(SK.sub==SB_CROP)return SK.crop==CADDRV_NO_CROP?0:(int)(SK.crop&OMK_CROP_MASK);
     if(sk_more())return SK.grid;
     if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();

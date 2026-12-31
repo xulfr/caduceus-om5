@@ -41,6 +41,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 1. **The one card** (`caduceus3-0083-ec0cca24-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
    The one before it, `0083-210bfdbb`, froze and restarted as soon as Birds was chosen (the owner, 31 December). The cause is inferred, not confirmed: D274, D275, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
+   The crops are in the camera's own Image Aspect since core patch 0084 (D280-D282), no longer in Studio: `omkit/emu/aspect.mjs` walks them.
    `claude/next-alpha` is merged to `main` only on the
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
    Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `BIRD.BIN`, `BIRD.DSP`; `tools/nn/encoding_check.py` on them first.

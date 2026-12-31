@@ -3,7 +3,7 @@
   ["turn:sub+2", {"kind": 0, "item": 0}],
   ["turn:main+2", {"item": 2}],
   ["down", {}],
-  ["on:rail,10", {"place": 10, "can": 1019}],
+  ["on:rail,10", {"place": 10, "can": 507}],
   ["on:item,4", {"grid": 4}],
   ["ok", {}],
   ["wait:3000", {"job": 0, "message": "Favourite updated"}],

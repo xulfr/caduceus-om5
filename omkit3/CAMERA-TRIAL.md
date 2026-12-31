@@ -25,7 +25,8 @@ the bird and eye detector. It replaces every earlier card and list. **Not camera
    Then point at a few things without a bird: how often does a frame come up there?
 5. **Focus on the eye.** C-AF, all focus targets, a bird that does not fill the picture. Half-press and hold: is the eye sharp in the photo? The same with Subject Detection **Off**, to compare.
 6. **Shooting with it on.** Three single photos, then a burst of 20 with C-AF. All are saved, and the frame comes back afterwards.
-7. **Crop.** Studio, More, Crop, **XPan**, OK. Lines show the shape, the focus target stays between them, and the JPEG is 5184 x 1920. The RAW is whole. Off and on: still XPan. Then crop Off, and Image Aspect back to 4:3.
+7. **Crop**, now in the camera's own Aspect control, no longer in Studio. OK for the control panel, on Aspect (4:3) turn the dial: after 3:4 come **5:4, 21:9 and XPan**. Go through them, and back to 16:9 and 4:3, with a look at Live View after each: the lines
+   change every time, XPan is flatter than 21:9, and the sign at the top says the shape. OK on Aspect gives the row of choices, and Image Aspect in the menu has them too. In XPan the focus target stays between the lines, and the JPEG is 5184 x 1920, the RAW whole. Off and on: still XPan. Then 4:3.
 8. **Your own ISO comes back.** Set ISO 800. Use a recipe with ISO 320 (Studio, the ISO tool): the camera shows 320. Off and on: still 320. Then the stock mode Natural: 800 again.
 
 ## The others
@@ -48,7 +49,7 @@ At the end send `OMKIT/LOG/CORE.LOG`, `SEEN0.BMP` and `SEEN1.BMP` from `OMKIT/CA
 - Nothing is detected until you choose Birds, nor with the dial at movie. Please start no movie from P mode while Birds is on: that has not been looked at.
 - C-AF+TR and S-AF do not follow the bird, only C-AF.
 - High Res Shot and movies ignore the crop and the border.
-- Before you take this card out for good, use a stock mode: otherwise the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9.
+- Before you take this card out for good, use a stock mode: otherwise the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9, 5:4 at 4:3.
 
 **To switch a part off**, in `OMKIT/OMKIT.INI`: `detect = off` under `[CADFIND]`, `follow = off` under `[CADBIRD]`, `focus_stack = off` under `[CADDRV]`, `iso = off` under `[CADCOLOR]`.
 
