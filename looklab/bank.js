@@ -257,10 +257,7 @@ function lost(f, target) {
     say(n.film, 'the film preset it is built on'); say(n.curve.length, 'tone curve'); say(n.grade.some(Boolean), 'colour grade'); say(n.tints[3], 'midtone tint');
     say(n.gnd[0], 'graduated ND'); say(n.art.some(Boolean), 'art effect');
   }
-  if (target === 'om5') {
-    say(f.blacks || f.whites, 'blacks and whites'); say(f.split[1] || f.split[3], 'split tint'); say(f.glow, 'glow'); say(f.clarity, 'clarity'); say(f.halation, 'halation');
-    say(f.grain, 'grain'); say(f.rgb.some(Boolean), 'RGB curves'); say(f.mix.some(Boolean), 'colour mix'); say(f.sharpness < -2, 'sharpness below -2');
-  } else if (target === 'om3') {
+  if (target === 'om3') {
     say([...f.hue, ...f.light].some((v) => Math.abs(v) > 5), 'hue or lightness past 5'); say((f.glow && f.clarity) || f.clarity < 0, 'clarity');
   } else {
     say(f.contrast, 'contrast'); say(f.sharpness, 'sharpness'); say(f.grain, 'grain'); say(f.rgb.some(Boolean), 'RGB curves'); say((f.split[1] || f.split[3]) && f.balance, 'tint balance');

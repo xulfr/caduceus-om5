@@ -1,7 +1,7 @@
 // The recipe in a photo from Caduceus for OM-5 (docs/FORMATS.md, "The recipe in a photo"): the camera writes the line
 //     Caduceus Portra 400: <code>
 // into the EXIF User Comment of each JPEG and ORF. Read here from the photo or from pasted text, and written for a line to
-// pass on and for RECIPES.TXT, the look file Studio reads whole recipes from. The camera's side of the same text is
+// pass on and for RECIPES.TXT, the file Studio keeps every recipe in. The camera's side of the same text is
 // omkit3/modules/cadcolor/photonote.c; the tables below are its own, in the same order.
 'use strict';
 
@@ -134,9 +134,46 @@ function note(f) {
 }
 const line = (f) => writeNote(note(f));
 
-function recipesTxt(films) {
-  if (films.length < 1 || films.length > 32) throw new Error('1 to 32 recipes');
-  return Uint8Array.from(chars(['# Caduceus for OM-5: put this file in OMKIT/CADCOLOR', ...films.map(line)].join('\r\n') + '\r\n'));
+// ---------------------------------------------------------------- RECIPES.TXT, the camera's own file (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
+//     # Caduceus recipes 1, save 41          the format, the camera's last save
+//     41* Caduceus Portra 400: <code>        the save it was changed in, * a favourite
+//     + <code>                               what Studio mixed the recipe above from
+//     Caduceus-BW Red Filter: <code>         black and white: Studio's alone, kept as it is
+//     # End: 3 recipes
+// A recipe nobody changed goes back as the line it came as, so the camera sees what is its own
+const FORMAT = 1, RECIPES_MAX = 100;
+function readRecipes(text) {
+  const out = { save: 0, looks: [], mono: [], bad: 0 }; let format = 0, end = -1, last = null, m;
+  for (const raw of text.replace(/^\ufeff/, '').split(/[\r\n]+/)) {
+    const s = raw.trimEnd();
+    if (!s) continue;
+    if (s[0] === '#') {
+      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]);
+      continue;
+    }
+    if (s[0] === '+') { if (last) last.mix = s; continue; }
+    const [, saved, fav, body] = /^(\d{0,9})(\*?) *(.*)$/.exec(s), file = { saved: Number(saved || 0), fav: !!fav, mix: '', text: body };
+    if ((m = /^Caduceus-BW (.{1,12}): [^ ]+$/.exec(body))) { out.mono.push({ name: m[1], ...file }); last = null; continue; }
+    const n = readNote(body);
+    if (!n || !n.name) { out.bad++; last = null; continue; }
+    const f = look(n); last = f.file = file; file.key = line(f); out.looks.push(f);
+  }
+  if (format > FORMAT) throw new Error('This file is from a newer Caduceus than this LookLab. Use the newest LookLab.');
+  out.cut = format > 0 && out.looks.length + out.mono.length + out.bad < end || (format > 0 && end < 0);
+  return out;
+}
+function recipesTxt(looks, { save = 0, mono = [] } = {}) {
+  if (looks.length > RECIPES_MAX || mono.length > RECIPES_MAX) throw new Error(`The camera holds ${RECIPES_MAX} colour and ${RECIPES_MAX} black and white recipes.`);
+  if (!looks.length && !mono.length) throw new Error('There are no recipes to save.');
+  const mark = (saved, fav) => (saved || fav ? `${saved || ''}${fav ? '*' : ''} ` : ''), out = [`# Caduceus recipes ${FORMAT}, save ${save}`];
+  for (const f of looks) {
+    const own = f.file, text = line(f), same = own && own.key === text;
+    out.push(mark(same ? own.saved : 0, own && own.fav) + (same ? own.text : text));
+    if (same && own.mix) out.push(own.mix);                  // a changed recipe is no longer what it was mixed from
+  }
+  for (const m of mono) out.push(mark(m.saved, m.fav) + m.text);
+  out.push(`# End: ${looks.length + mono.length} recipes`);
+  return Uint8Array.from(chars(out.join('\r\n') + '\r\n'));
 }
 
 // Every recipe in a photo or a text (a Uint8Array), once each. field: a photo, whose comment ends in a mark of OMKit's
@@ -164,6 +201,6 @@ const FILMS = Object.fromEntries((
   'SFX200=SFX 200;SUPERIA=Superia 200;TRIX=Tri-X 400;TRIXHC=Tri-X HC;TRIXSHC=Tri-X SHC;ULTRAMAX=UltraMax 400;VIS3200T=Vision3 200T;' +
   'VIS3250D=Vision3 250D;XTRA400=X-Tra 400;XTRA400EXP=X-Tra Exp;XTRA400SCAN=X-Tra Scan').split(';').map((s) => s.split('=')).map(([file, name]) => [crc32(chars(file)), name]));
 
-root.PhotoCode = { readNote, writeNote, look, note, line, recipesTxt, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
+root.PhotoCode = { readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
 if (typeof module !== 'undefined') module.exports = root.PhotoCode;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { readBank, filmsBin, ep7Bin, lost, shortName, ISO_LIST } = require('../looklab/bank.js');
-const { looksBin, readLooks, forStudioBin } = require('../looklab/app.js');
+const { openFile, nameProblem, fromLib, starters } = require('../looklab/app.js');
 const library = JSON.parse(fs.readFileSync(path.join(__dirname, '../looklab/films.json'), 'utf8')).films;
 const saved = (films) => JSON.parse(JSON.stringify(films));      // as the browser's store keeps them
 const pick = (f, keys) => Object.fromEntries(keys.map((k) => [k, f[k]]));
@@ -63,27 +63,23 @@ const plain = { name: 'Plain', hue: Array(12).fill(0), light: Array(12).fill(0),
 }
 { // the whole library through each file and back
   for (let i = 0; i < library.length; i += 20) {
-    const films = library.slice(i, i + 20).map((f) => ({ ...forStudioBin(f) })), keys = ['name', 'sat', 'light', 'shadows', 'midtones', 'highlights', 'shading'];
+    const films = library.slice(i, i + 20).map((f) => fromLib(f)), keys = ['name', 'sat', 'light', 'shadows', 'midtones', 'highlights', 'shading'];
     const cut = (f) => ({ ...pick(f, keys), light: f.light.map((v) => Math.max(-5, Math.min(5, v))) });
     assert.deepEqual(readBank(filmsBin(films)).films.map((f) => pick(f, keys)), films.map(cut));
     assert.deepEqual(readBank(ep7Bin(films)).films.map((f) => pick(f, [...keys, 'hue'])), films.map((f) => pick(f, [...keys, 'hue'])));
   }
 }
-{ // an OM-3 look for STUDIO.BIN: held to what it can have
-  const f = readBank(filmsBin([look])).films[0], back = readLooks(looksBin([forStudioBin(f)]))[0];
-  assert.deepEqual([back.sharpness, back.kelvin, back.hue[0]], [-2, 7400, 5]);
-  assert.ok(lost(f, 'om5').includes('glow'));
-}
 assert.deepEqual(['Kodachrome 64', 'Ektachrome E100', 'CineStill 800T', 'Portra 400', 'A@B', 'Averyverylongone'].map(shortName),
   ['Kodachrome64', 'Ektachr E100', 'CineSti 800T', 'Portra 400', 'A?B', 'Averyverylon']);
 assert.equal(readBank(Buffer.from('OM5F')), null);
 { // the recipe in a photo (looklab/photocode.js), against lines the camera's own code wrote (omkit3/modules/cadcolor/tests/note_lines.h)
-  const C = require('../looklab/photocode.js'), { nameProblem } = require('../looklab/app.js');
+  const C = require('../looklab/photocode.js');
   const unquote = (s) => s.replace(/\\(.)/g, '$1'), tests = path.join(__dirname, '../omkit3/modules/cadcolor/tests');
   const lines = [...fs.readFileSync(path.join(tests, 'note_lines.h'), 'latin1').matchAll(/^ {4}"(.*)",$/gm)].map((m) => unquote(m[1]));
   assert.equal(lines.length, 24);
   for (const l of lines) {
     const n = C.readNote(l); assert.ok(n && n.whole && n.hasCells && !n.later, l); assert.equal(C.writeNote(n), l);
+    if (n.shift.some(Boolean)) n.zero = [0];                 // the camera sets it with a shift of 0 and 0 only
     const f = saved([C.look(n)])[0]; if (nameProblem(f.name)) continue;
     const back = C.readNote(C.line(f));                      // opened in LookLab and saved again: nothing lost, not even what it cannot show
     assert.deepEqual({ ...back, name: n.name }, n);
@@ -106,13 +102,41 @@ assert.equal(readBank(Buffer.from('OM5F')), null);
   // every look there is, as a line and in RECIPES.TXT; in the words of a message, more than once
   const all = [look, ...library.slice(0, 31)], txt = Buffer.from(C.recipesTxt(all)).toString('latin1'), got = C.fromText(txt).map(C.look);
   const keys = ['name', 'hue', 'light', 'sat', 'wb', 'contrast', 'sharpness', 'shading', 'shadows', 'midtones', 'highlights'];
-  assert.ok(txt.startsWith('#') && txt.length <= 4352); assert.deepEqual(got.map((f) => pick(f, keys)), all.map((f) => ({ ...pick(f, keys), wb: f.wb && f.wb.some(Boolean) ? f.wb : null })));
+  assert.ok(txt.startsWith('# Caduceus recipes 1, save 0\r\n') && txt.endsWith('# End: 32 recipes\r\n')); assert.deepEqual(got.map((f) => pick(f, keys)), all.map((f) => ({ ...pick(f, keys), wb: f.wb && f.wb.some(Boolean) ? f.wb : null })));
   assert.deepEqual(pick(got[0], Object.keys(look).filter((k) => k !== 'rgb')), pick(look, Object.keys(look).filter((k) => k !== 'rgb'))); assert.equal(got[1].wb_mode, 'daylight');
   assert.equal(C.fromText(`Try this:\n${long}\n  and again ${long}\n`).length, 1);
-  assert.equal(lost(got[0], 'recipes').length, 0); assert.throws(() => C.recipesTxt(Array(33).fill(plain)), /32/);
+  assert.equal(lost(got[0], 'recipes').length, 0); assert.throws(() => C.recipesTxt(Array(101).fill(plain)), /100/); assert.throws(() => C.recipesTxt([]), /no recipes/);
   const film = C.note(plain); film.film = zlib.crc32('PORTRA400'); film.curve = [[0, 0], [255, 240]]; film.effect[0] = -3;
   const ff = C.look(C.readNote(C.writeNote(film)));
   assert.equal(C.FILMS[ff.from.om5.film], 'Portra 400'); assert.deepEqual(lost(ff, 'om3'), ['the film preset it is built on', 'tone curve', 'clarity']);
   assert.equal(readBank(filmsBin([ff])).films[0].glow, 0);   // a clarity below 0 is no glow there
+}
+{ // RECIPES.TXT of the camera's (recipe_file.h, which test_archive.c reads and writes too): opened and saved it is the same file, and an
+  // edit changes that recipe only. "node tests/bank_test.cjs lines FILE" writes the header anew from "test_archive sample"
+  const C = require('../looklab/photocode.js'), header = path.join(__dirname, '../omkit3/modules/cadcolor/tests/recipe_file.h');
+  const text = (lines) => lines.join('\r\n') + '\r\n', save = (o) => Buffer.from(C.recipesTxt(o.films, o.own)).toString('latin1');
+  const open = (t) => { const o = openFile(Buffer.from(t, 'latin1')); return { ...saved({ films: o.films, own: o.own }), camera: o.camera, note: o.note }; };
+  const edited = (t) => {
+    const o = open(t); assert.deepEqual([o.films.map((f) => f.name), o.own.mono.map((m) => m.name)], [['Portra 400', 'Night 9', 'Gold', 'A'], ['Red Filter', 'Bw 2']]);
+    assert.deepEqual([o.films[2].file.fav, o.films[1].file.saved, o.own.mono[1].fav, o.own.save, o.note], [true, 4, true, 1, '']);
+    o.films[0].contrast = 1; o.films.splice(2, 1); o.films.push({ ...plain, name: 'Lab', contrast: 2 }); o.own.mono.shift();
+    return save(o);
+  };
+  if (process.argv[2] === 'lines') {
+    const cam = fs.readFileSync(process.argv[3], 'latin1'), c = (name, t) => `static const char *const ${name}[]={\n${t.trimEnd().split('\r\n').map((l) => `    "${l.replace(/["\\?]/g, '\\$&')}",\n`).join('')}};\n`;
+    fs.writeFileSync(header, `/* A RECIPES.TXT of the camera's and what LookLab makes of it: made by "node tests/bank_test.cjs lines FILE" from what\n * "test_archive sample" prints. Read by test_archive.c and tests/bank_test.cjs */\n${c('camera_file', cam)}${c('lab_file', edited(cam))}`, 'latin1');
+  }
+  const [cam, lab] = fs.readFileSync(header, 'latin1').split('lab_file').map((p) => text([...p.matchAll(/^ {4}"(.*)",$/gm)].map((m) => m[1].replace(/\\(.)/g, '$1'))));
+  assert.equal(save(open(cam)), cam); assert.equal(edited(cam), lab); assert.equal(save(open(lab)), lab);
+  // a favourite that is edited stays one, but is new to the camera and has no mix any more
+  const o = open(cam); o.films[1].file.fav = true; o.films[1].contrast = o.films[1].contrast ? 0 : 1; const l = save(o).split('\r\n'); assert.ok(/^\* Caduceus Night 9: /.test(l[2]) && l[3].startsWith('5* '));
+  // damaged, cut short, later, empty, and typed by hand
+  assert.match(open(cam.replace('Portra 400: ', 'Portra 400: x')).note, /1 damaged line is left out/); assert.match(open(cam.slice(0, cam.indexOf('# End'))).note, /missing/);
+  assert.match(open(cam.split('\r\n').filter((_, i) => i !== 4).join('\r\n')).note, /missing/);
+  assert.throws(() => open(cam.replace('recipes 1', 'recipes 2')), /newer/); assert.throws(() => open('# notes\n'), /no recipes/);
+  const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[1].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
+  // LookLab's ten starters are Studio's
+  const studio = [...fs.readFileSync(path.join(header, '../../starters.h'), 'latin1').matchAll(/"(Caduceus (?!-BW).*?: .*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));
+  assert.equal(studio.length, 10); assert.deepEqual(starters(library).map(C.line).sort(), studio.sort());
 }
 console.log('ok');

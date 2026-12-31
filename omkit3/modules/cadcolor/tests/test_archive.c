@@ -308,18 +308,59 @@ static void computer(void)
     again(1);CHECK(!recipes_newer(&api,NULL,&back,&mback,0));
 }
 
+/* A file of the camera's and what LookLab makes of it (recipe_file.h, tests/bank_test.cjs reads and writes the same two):
+ * the camera's comes back as it was but for the save's number, LookLab's has its changes and the rest untouched */
+#include "recipe_file.h"
+static void put_lines(const char *const *l,u32 n)
+{
+    none();files[TXT].there=1;
+    for(u32 i=0;i<n;i++)files[TXT].len+=(u32)sprintf((char *)files[TXT].data+files[TXT].len,"%s\r\n",l[i]);
+}
+static void sample(void)                    /* "test_archive sample": the lines of camera_file */
+{
+    static const char *const of[]={"Portra 400","Night @ 9","Gold","A"};
+    none();lib=(struct studio_archive){0};mlib=(struct mono_archive){0};again(1);
+    lib.count=mlib.count=0;memset(lib.fav,0,sizeof(lib.fav));
+    for(int i=0;i<4;i++){any_copy(&lib.copies[lib.count++],i==1?"Night 9":of[i]);lib.copies[i].saved=(u32)(i==3?0:3+i);}
+    lib.fav[2]=1;lib.copies[0].look.contrast=0;
+    any_copy(&lib.blends[1].base,"Portra 400");any_copy(&lib.blends[1].b,"Gold");lib.blends[1].share=30;lib.blends[1].on=1;
+    any_mono(&mlib.copies[mlib.count++],"Red Filter");any_mono(&mlib.copies[mlib.count++],"Bw 2");mlib.copies[1].saved=4;mlib.fav[MONO_PRESETS+1]=1;
+    CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
+}
+#define N(a) (sizeof(a)/sizeof(a[0]))
+static void lab(void)
+{
+    u32 a,b;
+    put_lines(camera_file,N(camera_file));kept=lib;
+    CHECK(recipes_read(&api,0,&lib,&mlib) && lib.count==4 && mlib.count==2 && lib.fav[2] && lib.blends[1].on && mlib.fav[MONO_PRESETS+1]);
+    static struct omk_file was;was=files[TXT];
+    CHECK(recipes_write(&api,0,&lib,&mlib));
+    a=(u32)((u8 *)memchr(was.data,'\n',was.len)-was.data);b=(u32)((u8 *)memchr(files[TXT].data,'\n',files[TXT].len)-files[TXT].data);
+    CHECK(was.len-a==files[TXT].len-b && !memcmp(was.data+a,files[TXT].data+b,was.len-a));
+    back=lib;mback=mlib;
+    put_lines(lab_file,N(lab_file));
+    CHECK(recipes_read(&api,0,&lib,&mlib) && lib.count==4 && mlib.count==1);
+    /* Portra 400 has contrast 1 and is new to the camera; Night 9 is as it was, with its mix; Gold gone; "A" as it was; one more */
+    CHECK(lib.copies[0].look.contrast==1 && !lib.copies[0].saved);
+    lib.copies[0].look.contrast=back.copies[0].look.contrast;CHECK(copy_same(&lib.copies[0],&back.copies[0]));
+    CHECK(copy_same(&lib.copies[1],&back.copies[1]) && lib.copies[1].saved==4 && lib.blends[1].on && lib.blends[1].share==30);
+    CHECK(copy_same(&lib.copies[2],&back.copies[3]) && !strcmp(lib.copies[3].look.name,"Lab"));
+    CHECK(!strcmp(mlib.copies[0].name,"Bw 2") && mlib.copies[0].saved==4 && mlib.fav[MONO_PRESETS]);
+}
+
 static int taken(const char *n,void *ctx){for(const char **t=ctx;*t;t++)if(!strcmp(*t,n))return 1;return 0;}
-int main(void)
+int main(int argc,char **argv)
 {
     char n[LOOK_NAME+1];
     const char *t[]={"Gold","Gold 2","Kodachrome64","Kodachrome 2",0};
     api.file_open=open_file;api.file_read=read_file;api.file_write=write_file;api.file_close=close_file;
     api.card_busy=card;api.log=logger;
     srand(7);
+    if(argc>1 && !strcmp(argv[1],"sample")){sample();return failed;}
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));
-    first();full();cut();foreign();computer();
+    first();full();cut();foreign();computer();lab();
     if(!failed)puts("ok");
     return failed;
 }
