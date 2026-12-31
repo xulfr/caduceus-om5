@@ -5,21 +5,22 @@ the bird and eye detector. It replaces every earlier card and list. **Not camera
 
 **Before you start**
 1. Move the whole `OMKIT` folder from your present card to your computer. It is your way back.
-2. Put this card's `OMKIT` folder on in its place. From the card `0083-210bfdbb` your recipes can come along: copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one.
+2. Put this card's `OMKIT` folder on in its place. From the cards `0083-210bfdbb` and `0083-ec0cca24` your recipes can come along: copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one.
    **Recipes from cards before that do not come along**: this card starts with ten colour and six mono recipes. To keep an old colour recipe,
    open a photo taken with it in `looklab-next-alpha.html` (Recipe from a photo), and save it for the OM-5.
 3. P mode, RAW+JPEG, Image Aspect 4:3. After a copy over USB: lever off, wait 10 seconds, on, twice.
 
 **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the number of the test. "Off and on" means lever off, wait 10 seconds, on.
-**Test 4 first**: `0083-210bfdbb` froze and restarted there, and this card has what should cure it. Then the rest of the first eight, which matter most. The rest can wait for another day.
+**Test 4 first**: the two cards before froze or restarted there. Then the rest of the first eight, which matter most. The rest can wait for another day.
 
 ## The first eight
 
 1. **Start.** Off and on, open Studio at once, three times. It opens, stays open and shows the recipes.
 2. **Recipe and photo.** Use a recipe with grain and glow, and take a photo: it looks like Live View, with grain and glow. Off and on, shoot at once: the first photo has them too. The same with a mono recipe.
 3. **Saving.** Take a burst of about 20. While the card light is on, change a recipe in Studio and half-press to leave. A minute later, off and on: the change is there, and `OMKIT/CADCOLOR` on the card has `RECIPES.TXT`.
-4. **Bird.** First only this: off and on, choose Birds as below, and leave the camera alone for a minute. Does it stay awake and answer the buttons? Off and on, and once more. Then on with the test.
-   At a freeze or a restart: send the log. The next start has Subject Detection at Off by itself, and the other tests can go on without it.
+4. **Bird.** First only this: off and on, choose Birds as below **once**, and leave the camera alone for a minute in the shooting screen. The camera tests its image engine step by step and writes each step in the log. Then point it at a bird.
+   If no frame comes, or at a freeze or a restart: **do not choose Birds again**, send the log. It says which step failed. The next start has Subject Detection at Off by itself, and the other tests can go on without it.
+   If frames come: off and on, and see that they come again. Then on with the test.
    Press OK for the control panel. Where Face & Eye Detection was is now Subject Detection: turn it to **Birds**. Point at a bird, or at a large bird photo on a computer screen. Is there a
    frame round the bird, and a small one on its eye? Do they follow when you pan? Is Live View as smooth as before? If no frame comes within 10 seconds, send the log.
    Then point at a few things without a bird: how often does a frame come up there?

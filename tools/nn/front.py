@@ -56,7 +56,7 @@ class Pass(Kernel):
 def spread():
     """Two source rows to Y, Cb and Cr samples. Entry: passes (64 pixels), first row, second row, output (vectors).
     Output: plane by plane PLANE vectors apart, a vector of neighbours' sums, and 32 on the same with its halves changed"""
-    count, pa, pb, dst = B[1], (B[2], A[31]), (B[3], A[30]), (B[4], A[29])
+    count, pa, pb, dst = B[1], (B[2], A[28]), (B[3], A[30]), (B[4], A[29])
     carry = [U[12], U[13], U[14]]
     k = Pass(18, fixed=(*r.reserved(), *KEPT, count, *pa, *pb, *dst, *carry))
     loads, rows = [], []
@@ -103,7 +103,7 @@ def pick():
     """The samples of ACROSS vectors of 32 pixels. Entry: samples' first vector, lane tables' first vector, output vector,
     list of places (local). A pixel vector is the sum of TERMS picks out of one vector each: a pick's lanes from a lane
     table, its vector from the list (16 bits, counted from the plane's first)"""
-    base, tab, dst, places = B[2], (B[3], A[31]), (B[4], A[30]), (B[5], G[29])
+    base, tab, dst, places = B[2], (B[3], A[28]), (B[4], A[30]), (B[5], G[29])
     count = B[1]
     k = Pass(3 * TERMS + 3 * TERMS // 3 + 6, fixed=(*r.reserved(), *KEPT, count, base, *tab, *dst, *places))
     acc, loads, tabs, reads = [None] * 3, [], [], []
@@ -135,7 +135,7 @@ def pick():
 
 def colour():
     """Samples to R G B 0 bytes. Entry: samples' first vector (Y, then Cb and Cr ACROSS vectors on each), output vector"""
-    count, src, dst = B[1], (B[2], A[31]), (B[3], A[30])
+    count, src, dst = B[1], (B[2], A[28]), (B[3], A[30])
     k = Pass(12, fixed=(*r.reserved(), *KEPT, count, *src, *dst))
     y, cb, cr = V(L0), V(L2), V(L2)
     loads = [k.lane_load(src[1], lambda t, p=p: (p * ACROSS - ahead(t)) & 0x7ff, v, p, p + 9) for p, v in enumerate((y, cb, cr))]

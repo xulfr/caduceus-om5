@@ -18,7 +18,16 @@ arrived. fenykl's emulator ignores the field, so every check on the computer pas
 **Checked on the computer.** `encoding_check.py`: the old files wrong, the new ones right. `front_check.py` 5 of 5 and `detector_check.py` 7 of 7
 exact in fenykl's emulator. Not shown: that the `EARLY` end works, since fenykl stops at the first unknown register when a wait does not wait.
 
-**Side effect seen.** Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
+**Second camera run (card `ec0cca24`, the owner, 31 December 18:27 to 18:30): the same deadline, so the wait register was not (all of) the cause.**
+Three runs of the network, one a start, each `outcome 2, result a111` after about 124 ms. After the first the camera worked on for 100 s and nothing was
+detected, as D275 has it. The next start had Birds at Off (`the run before ended while BIRD was tried: off now`). It was chosen again by hand 14.6 s
+after power-on, and once more 7.5 s after the restart; the camera went down within about 0.3 s of each deadline. The log's last start has Birds at Off and ends at 4.3 s without a fault in it.
+The stop and `TRIAL.TXT` did what they should; choosing Birds again met the same fault.
+
+**What was found then.** A comparison of every register field with the 34 known programs (41,614 words): only ours read an address through register 31
+of A, B or G (D276). It is not known whether the hardware has them: fenykl's emulator does, and the firmware writes some of them. The next card asks (D277).
+
+**Side effect seen. Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
 A new core or a changed file tries it again.
 
 **Not looked into.** CADFIND's periodic call took 0.3 to 1.9 s at start, probably its icon pictures.
