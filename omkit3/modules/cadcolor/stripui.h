@@ -139,32 +139,33 @@ static void su_bar_hit(int x,int y,int w,int row,int pick,int lo,int hi)     /* 
     hit_add(x-14,y-14,w+28,28,HIT_BAR,row,-1,pick,x,w,0);
     if(st_nhits>k){st_hits[k].a.lo=lo;st_hits[k].a.hi=hi;}
 }
+/* A tool's sign, 34 px across round x, y (D320: half as big again as before, the owner found them too small) */
 static void su_icon(struct display_list *d,int t,int x,int y,unsigned c)
 {
     switch(t){
-    case WT_COLOUR:for(int i=0;i<4;i++){static const signed char a[4]={-3,-10,-5,-1},b[4]={5,2,10,7};
-        su_box(d,x-10+i*6,y+a[i],3,b[i]-a[i],1,c,255);}break;
-    case WT_MIX:st_circle(d,x-4,y,7,c<<8|255u,7);st_circle(d,x+4,y,7,c<<8|255u,7);break;
-    case WT_SPLIT:st_circle(d,x,y,10,c<<8|255u,7);st_dot(d,x+4,y-3,3,c);break;
-    case WT_FX:su_edge(d,x-11,y-9,22,18,3,c,7);st_circle(d,x,y,5,c<<8|255u,7);break;
-    case WT_ISO:su_mid(d,x,y+5,13,36,c,"ISO");break;
-    case WT_DETAIL:for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,x-7+i*7,y-7+j*7,(i+j)%2?2:1,c);break;
-    case WT_TONE:{int p[]={x-10,y+9,x-6,y+8,x-2,y+3,x+2,y-3,x+6,y-8,x+10,y-9};st_polyline(d,p,6,9,c);break;}
-    case WT_WB:st_circle(d,x,y,5,c<<8|255u,7);
-        for(int i=0;i<8;i++)st_line(d,x+8*mcos(i*45)/1000,y+8*isin(i*45)/1000,x+11*mcos(i*45)/1000,y+11*isin(i*45)/1000,7,c);
+    case WT_COLOUR:for(int i=0;i<4;i++){static const signed char a[4]={-5,-15,-8,-2},b[4]={8,3,15,11};
+        su_box(d,x-16+i*9,y+a[i],5,b[i]-a[i],2,c,255);}break;
+    case WT_MIX:st_circle(d,x-6,y,11,c<<8|255u,10);st_circle(d,x+6,y,11,c<<8|255u,10);break;
+    case WT_SPLIT:st_circle(d,x,y,15,c<<8|255u,10);st_dot(d,x+6,y-5,4,c);break;
+    case WT_FX:su_edge(d,x-16,y-12,32,25,4,c,10);st_circle(d,x,y,7,c<<8|255u,10);break;
+    case WT_ISO:su_mid(d,x,y+6,17,46,c,"ISO");break;
+    case WT_DETAIL:for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,x-11+i*11,y-11+j*11,(i+j)%2?3:2,c);break;
+    case WT_TONE:{int p[]={x-15,y+12,x-9,y+11,x-3,y+4,x+3,y-4,x+9,y-11,x+15,y-12};st_polyline(d,p,6,13,c);break;}
+    case WT_WB:st_circle(d,x,y,7,c<<8|255u,10);
+        for(int i=0;i<8;i++)st_line(d,x+12*mcos(i*45)/1000,y+12*isin(i*45)/1000,x+16*mcos(i*45)/1000,y+16*isin(i*45)/1000,10,c);
         break;
-    default:su_edge(d,x-9,y-5,13,13,3,c,7);su_edge(d,x-4,y-9,13,13,3,c,7);
+    default:su_edge(d,x-14,y-6,19,19,4,c,10);su_edge(d,x-5,y-12,19,19,4,c,10);
     }
 }
 enum { SP_LOOKS=20, SP_MORE, SP_FILTER, SP_TONING, SP_SET };   /* the rail's signs beside the colour tools' (WT_*) */
 static void su_sign(struct display_list *d,int t,int x,int y,unsigned c)
 {
     switch(t){
-    case SP_LOOKS:su_box(d,x-4,y-9,8,18,2,c,255);su_box(d,x-11,y-6,4,12,1,c,255);su_box(d,x+7,y-6,4,12,1,c,255);break;
-    case SP_MORE:for(int k=-1;k<2;k++)st_dot(d,x+k*8,y,3,c);break;
-    case SP_FILTER:st_circle(d,x,y,10,c<<8|255u,7);su_box(d,x-1,y-9,2,18,0,c,255);su_box(d,x,y-6,8,12,3,c,255);break;
-    case SP_TONING:st_dot(d,x,y+3,6,c);st_tri(d,x,y-6,5,0,c);break;
-    case SP_SET:for(int k=0;k<3;k++){su_box(d,x-10,y-8+k*7,20,2,0,c,255);st_dot(d,x-4+(k*7)%11,y-7+k*7,3,c);}break;
+    case SP_LOOKS:su_box(d,x-6,y-14,12,28,3,c,255);su_box(d,x-16,y-9,6,18,2,c,255);su_box(d,x+10,y-9,6,18,2,c,255);break;
+    case SP_MORE:for(int k=-1;k<2;k++)st_dot(d,x+k*12,y,4,c);break;
+    case SP_FILTER:st_circle(d,x,y,15,c<<8|255u,10);su_box(d,x-1,y-14,3,28,0,c,255);su_box(d,x,y-9,12,18,4,c,255);break;
+    case SP_TONING:st_dot(d,x,y+5,9,c);st_tri(d,x,y-8,8,0,c);break;
+    case SP_SET:for(int k=0;k<3;k++){su_box(d,x-15,y-12+k*11,30,3,0,c,255);st_dot(d,x-6+(k*11)%17,y-11+k*11,4,c);}break;
     default:su_icon(d,t,x,y,c);
     }
 }
@@ -228,6 +229,9 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
     u|=(unsigned)(k!=0)<<WT_DETAIL;
     return u|(unsigned)(ws_effect(v)!=WE_NONE||v->x[RX_BORDER])<<WT_FX|(unsigned)(v->x[RX_ISO]!=0)<<WT_ISO;
 }
+/* Eleven places of 46 px, and right of them 156 px for the views or the keys */
+#define RAIL_PITCH 46
+#define RAIL_AT(i) (50+(i)*RAIL_PITCH)
 static void su_rail(struct display_list *d,const struct studio_style *s,unsigned used)
 {
     static const char *const names[2][STRIP_TOOLS][3]={
@@ -238,16 +242,22 @@ static void su_rail(struct display_list *d,const struct studio_style *s,unsigned
     int focus=s->strip.rail,at=focus&&s->strip.home?0:su_place(s);
     su_box(d,28,436,664,1,0,T_LINE,255);
     for(int i=0;i<11&&set[i]>=0;i++){
-        int x=42+i*39,on=i==at;             /* 39: eleven places left of what stands at the right */
-        if(on&&focus){su_box(d,x-19,440,38,36,8,T_RAISED,255);su_edge(d,x-19,440,38,36,8,T_CREAM,10);}
-        su_sign(d,set[i],x,458,on?T_CREAM:T_MUTED);
-        if(on&&!focus)su_box(d,x-10,475,20,3,1,T_CREAM,255);
-        if(i&&i<=STRIP_TOOLS&&used>>(i-1)&1)st_dot(d,x+13,446,2,T_GOLD);
-        hit_add(x-19,438,39,42,HIT_RAIL,i,-1,-1,0,0,0);
+        int x=RAIL_AT(i),on=i==at;
+        if(on&&focus){su_box(d,x-23,438,46,40,8,T_RAISED,255);su_edge(d,x-23,438,46,40,8,T_CREAM,10);}
+        su_sign(d,set[i],x,459,on?T_CREAM:T_MUTED);
+        if(on&&!focus)su_box(d,x-14,476,28,3,1,T_CREAM,255);
+        if(i&&i<=STRIP_TOOLS&&used>>(i-1)&1)st_dot(d,x+17,441,3,T_GOLD);
+        hit_add(x-23,438,RAIL_PITCH,42,HIT_RAIL,i,-1,-1,0,0,0);
     }
-    if(focus){                              /* what Up does, where the views stand in a tool */
-        int x=468;
-        su_key(d,&x,&(struct su_key){OMK_KEY_UP,0,"Open",0});su_key(d,&x,&(struct su_key){OMK_KEY_MENU,"MENU","Back",-1});
+    if(focus){                              /* what Up and MENU do, where the views stand in a tool: the key over its word */
+        static const struct su_key k[2]={{OMK_KEY_UP,0,"Open",0},{OMK_KEY_MENU,"MENU","Back",-1}};
+        for(int i=0;i<2;i++){
+            int x=584+i*76,w=k[i].cap?display_advance(10,k[i].cap)+12:28;
+            su_box(d,x-w/2,440,w,17,5,T_LINE,255);
+            if(k[i].cap)su_mid(d,x,452,10,w,T_CREAM,k[i].cap);else st_tri(d,x,448,5,k[i].tri,T_CREAM);
+            su_mid(d,x,472,14,70,T_MUTED,k[i].does);
+            hit_add(x-38,438,76,42,HIT_KEY,k[i].key,-1,-1,0,0,0);
+        }
         return;
     }
     const char *const *v=0;int n=0,sel=0,x=692;
@@ -259,13 +269,13 @@ static void su_rail(struct display_list *d,const struct studio_style *s,unsigned
     if(!n)return;
     for(int i=n-1;i>=0;i--){
         int w=display_advance(13,v[i]);
-        su_txt(d,x-w,463,13,w+2,i==sel?T_CREAM:T_MUTED,v[i]);
-        if(i==sel)su_box(d,x-w,470,w,2,0,T_CREAM,255);
+        su_txt(d,x-w,472,13,w+2,i==sel?T_CREAM:T_MUTED,v[i]);
+        if(i==sel)su_box(d,x-w,477,w,2,0,T_CREAM,255);
         hit_add(x-w-7,438,w+14,42,HIT_VIEW,i,-1,-1,0,0,0);
         x-=w+14;
     }
     int kw=display_advance(10,"INFO")+12;
-    su_box(d,x-kw+4,448,kw,20,5,T_LINE,255);su_mid(d,x-kw/2+4,462,10,kw,T_CREAM,"INFO");
+    su_box(d,692-kw,440,kw,17,5,T_LINE,255);su_mid(d,692-kw/2,452,10,kw,T_CREAM,"INFO");    /* over the views it goes through */
 }
 
 /* ---- the strip's parts ---- */
@@ -1461,7 +1471,7 @@ static void su_copy(struct display_list *d,const struct studio_style *s)
     su_rows(d,rn,1,325,40);
     for(int i=1;i<n;i++){
         int cx=176+(i-1)*52,on=i==t,hot=on&&su.hot&&!u->copy_row;
-        if(on){su_box(d,cx-22,302,44,36,8,T_RAISED,255);su_edge(d,cx-22,302,44,36,8,hot?T_CREAM:T_MUTED,hot?10:5);}
+        if(on){su_box(d,cx-23,300,46,40,8,T_RAISED,255);su_edge(d,cx-23,300,46,40,8,hot?T_CREAM:T_MUTED,hot?10:5);}
         su_sign(d,su_places[mono][i+1],cx,320,on?T_CREAM:T_MUTED);
         hit_add(cx-26,298,52,44,HIT_ITEM,i,-1,0,0,0,0);
     }
