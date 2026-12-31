@@ -121,7 +121,8 @@ def looks():
     c('main-1', item=-5)
     c('left', item=-5)
     c('delete', item=-5, sub=0)
-    c('up', item=-5, sub=0, message='OK starts a new recipe')
+    c('up', item=-5, sub=6, grid=5)                   # Add recipes alone (D290)
+    c('menu', item=-5, sub=0)
     c('info', item=-5, sub=0)
     for i in range(4):
         c('main+1', item=i, dirty=0)
