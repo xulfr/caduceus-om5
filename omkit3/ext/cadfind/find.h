@@ -11,6 +11,8 @@
 #define FIND_MEMORY_MAX 0x200000u
 #define FIND_START 0                        /* a new subject's least score, 16.16 before the sigmoid: 50 % */
 #define FIND_KEEP (-55705)                  /* the present one's: 30 % */
+#define FIND_EYE_LEAST (-55525)             /* an eye: 30 % */
+#define FIND_EYE_SCORE 5u                   /* its channels in its map: the score, then the place */
 #define FIND_LOST_PASSES 6u                 /* passes without it until it is gone */
 
 /* A map of the network, as the file's head has it */
@@ -20,6 +22,19 @@ typedef struct {
     s32 unit[5];                            /* 2^24 / scale of score, dx, dy, w, h */
 } find_map;
 
+/* The map that also has the eyes. No "EYE1": a detector without */
+typedef struct {
+    char magic[4];
+    u32 map;
+    s32 unit[3];                            /* 2^24 / scale of the eye's score, and of its place from the cell's middle in cells */
+} find_eyes;
+
+/* What the maps of a picture made from `seed` must come out as. No "CHK1": a file made without */
+typedef struct {
+    char magic[4];
+    u32 seed, hash;
+} find_check;
+
 typedef struct {
     char magic[4];
     u16 version, heads;
@@ -28,6 +43,8 @@ typedef struct {
     u32 crc;
     u32 zero;
     find_map map[FIND_HEADS];
+    find_eyes eyes;
+    find_check check;
 } find_head;
 
 /* A box in the detector's picture, 1/16 pixels: centre and size. score: 16.16, before the sigmoid */
@@ -40,12 +57,27 @@ typedef struct {
     u32 on, lost;                           /* 1 - there is one; passes since it was last seen */
 } find_subject;
 
+static inline int find_tag(const char *a, const char *b)
+{
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+static inline int find_has_eyes(const find_head *h)
+{
+    return find_tag(h->eyes.magic, "EYE1");
+}
+
+static inline int find_has_check(const find_head *h)
+{
+    return find_tag(h->check.magic, "CHK1");
+}
+
 /* 0, or why the file is not one this can run */
 static inline const char *find_head_bad(const find_head *h, u32 width, u32 height)
 {
     u32 i;
 
-    if (h->magic[0] != 'B' || h->magic[1] != 'I' || h->magic[2] != 'R' || h->magic[3] != 'D' || h->version != 1)
+    if (!find_tag(h->magic, "BIRD") || h->version != 1)
         return "not a detector's file";
     if (h->width != width || h->height != height)
         return "another picture size";
@@ -62,6 +94,13 @@ static inline const char *find_head_bad(const find_head *h, u32 width, u32 heigh
             return "a map that does not fit";
         for (k = 0; k < 5; k++)
             if (m->unit[k] < 1 || m->unit[k] >= 1 << 23)
+                return "a scale out of range";
+    }
+    if (find_has_eyes(h)) {
+        if (h->eyes.map >= h->heads || h->map[h->eyes.map].channels < FIND_EYE_SCORE + 3)
+            return "eyes in a map that has none";
+        for (i = 0; i < 3; i++)
+            if (h->eyes.unit[i] < 1 || h->eyes.unit[i] >= 1 << 23)
                 return "a scale out of range";
     }
     return 0;
@@ -233,6 +272,65 @@ static inline int find_follow(find_subject *s, const find_box *b, u32 n)
     return 1;
 }
 
+/* The subject's eye: the best eye whose cell and place are in its box. 1 and its place in 1/16 pixels, 0 none good enough.
+ * The rule the training measures by: tools/nn/train/model.py, `add_eyes` */
+static inline int find_eye(const find_head *h, const volatile u8 *mem, const find_box *b, s32 *ex, s32 *ey)
+{
+    const find_map *m = &h->map[find_has_eyes(h) ? h->eyes.map : 0];
+    const volatile s16 *maps = (const volatile s16 *)(mem + m->at);
+    s32 x0 = b->x - b->w / 2, x1 = b->x + b->w / 2, y0 = b->y - b->h / 2, y1 = b->y + b->h / 2;
+    s32 side = (s32)m->cell * 16, best = -32769, col, row;
+    u32 step = m->vectors * 32u;
+
+    if (!find_has_eyes(h))
+        return 0;
+    for (row = find_high(y0, 0) / side; row < (s32)m->rows && row * side < y1; row++) {
+        const volatile s16 *p = maps + ((u32)row * m->channels + FIND_EYE_SCORE) * step;
+
+        for (col = find_high(x0, 0) / side; col < (s32)m->cols && col * side < x1; col++) {
+            s32 v = p[col], x, y;
+
+            if (v <= best || find_real(v, h->eyes.unit[0]) < FIND_EYE_LEAST)
+                continue;
+            x = (col * 65536 + 0x8000 + find_clamp(find_real(p[step + (u32)col], h->eyes.unit[1]), 16 << 16)) * (s32)m->cell / 4096;
+            y = (row * 65536 + 0x8000 + find_clamp(find_real(p[2 * step + (u32)col], h->eyes.unit[2]), 16 << 16)) * (s32)m->cell /
+                4096;
+            if (x < x0 || x > x1 || y < y0 || y > y1)
+                continue;
+            best = v;
+            *ex = x;
+            *ey = y;
+        }
+    }
+    return best >= -32768;
+}
+
+/* The network on a picture made from a seed (camera_test.py's `picture`), as one number over the maps' columns */
+static inline void find_check_picture(volatile u32 *p, u32 pixels, u32 seed)
+{
+    while (pixels--) {
+        seed = seed * 1103515245u + 12345u;
+        *p++ = seed >> 8;
+    }
+}
+
+static inline u32 find_check_hash(const find_head *h, const volatile u8 *mem)
+{
+    u32 sum = 2166136261u, i, line, k;
+
+    for (i = 0; i < h->heads; i++) {
+        const find_map *m = &h->map[i];
+
+        for (line = 0; line < (u32)m->rows * m->channels; line++) {
+            const volatile u32 *p = (const volatile u32 *)(mem + m->at + line * m->vectors * 64u);
+
+            for (k = 0; k < m->cols / 2u; k++)
+                sum = ((sum << 5 | sum >> 27) ^ p[k]) * 0x9e3779b1u;
+        }
+    }
+    return sum;
+}
+
 /* The subject in the firmware's frame of 640 x 480 over the whole picture, kept inside it: the detector's picture is the
  * same picture, 512 x 384. x, y: the centre */
 typedef struct {
@@ -258,6 +356,18 @@ static inline find_frame find_to_frame(const find_box *b)
     f.w = (s16)(x1 - x0);
     f.h = (s16)(y1 - y0);
     return f;
+}
+
+/* The eye's own small frame: a sixth of the subject's, from 16 to 40 */
+static inline find_frame find_eye_frame(const find_box *b, s32 x, s32 y)
+{
+    find_box e;
+
+    e.score = 0;
+    e.x = x;
+    e.y = y;
+    e.w = e.h = find_low(find_high(find_high(b->w, b->h) / 6, 13 * 16), 32 * 16);
+    return find_to_frame(&e);
 }
 
 #endif

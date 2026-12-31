@@ -6,12 +6,16 @@ the blob at their start and a picture of R G B 0 bytes at `picture`, and gives t
    32  a head, 36 bytes each: u32 place, u16 columns, rows, cell (picture pixels), channels, vectors a row, 0,
        i32 x 5: 2^24 / scale for score, dx, dy, w, h
   176  'EYE1', u32 which head has the map of eyes, i32 x 3: 2^24 / scale of its channels 5 to 7: the eye's score, and its
-       place from the cell's middle in cells. Zeros: a detector without eyes. CADFIND does not read this yet
+       place from the cell's middle in cells. Zeros: a detector without eyes
+  196  'CHK1', u32 seed, u32 hash: what the heads must be for the picture made from the seed (camera_test.py's `picture`), over
+       every row's and channel's columns. CADFIND runs this once after loading; zeros: no check
 A head's value (channel c, row y, column x) is the i16 at place + ((y * channels + c) * vectors * 32 + x) * 2."""
 import struct
 import sys
 import zlib
 from pathlib import Path
+
+import numpy as np
 
 import net
 import routines as r
@@ -19,6 +23,7 @@ import timing
 from compile import Plan, vectors
 
 NAME = 'BIRD'
+SEED = 20261231                              # the self check's picture
 
 
 def image(plan, name=NAME):
@@ -33,7 +38,34 @@ def image(plan, name=NAME):
     return head(zlib.crc32(head(0) + rows)) + rows
 
 
-def blob(plan, scale, eyes=False):
+def lcg(seed, n):
+    """x = 1103515245 x + 12345, 32 bits"""
+    out, x = np.empty(n, np.uint32), seed
+    for i in range(n):
+        x = (x * 1103515245 + 12345) & 0xffffffff
+        out[i] = x
+    return out
+
+
+def picture(seed, width, height):
+    """R G B 0 bytes: each pixel bits 8 to 31 of the next word"""
+    return (lcg(seed, width * height) >> 8).astype('<u4').tobytes()
+
+
+def hashed(data):
+    h = 2166136261
+    for w in np.frombuffer(data, '<u4').tolist():
+        h = (((h << 5 | h >> 27) & 0xffffffff) ^ w) * 0x9e3779b1 & 0xffffffff
+    return h
+
+
+def check(weights):
+    raw = np.frombuffer(picture(SEED, net.WIDTH, net.HEIGHT), np.uint8).reshape(net.HEIGHT, net.WIDTH, 4)[..., :3]
+    maps = net.run(net.BIRD, weights, raw)
+    return struct.pack('<4s2I', b'CHK1', SEED, hashed(b''.join(maps[h].transpose(1, 0, 2).astype('<i2').tobytes() for h in net.HEADS)))
+
+
+def blob(plan, scale, weights, eyes=False):
     heads = b''
     for h, cell in net.HEADS.items():
         c, rows, cols = plan.shape[h]
@@ -45,7 +77,7 @@ def blob(plan, scale, eyes=False):
     out = (top + bytes(32 - len(top)) + heads).ljust(176, b'\0')
     if eyes:
         out += struct.pack('<4sI3i', b'EYE1', list(net.HEADS).index(net.EYES), *(round((1 << 24) / s) for s in scale[net.EYES][5:8]))
-    return out.ljust(256, b'\0') + plan.blob
+    return (out.ljust(196, b'\0') + check(weights)).ljust(256, b'\0') + plan.blob
 
 
 def write(folder, weights, scale, eyes=False):
@@ -53,7 +85,7 @@ def write(folder, weights, scale, eyes=False):
     folder = Path(folder)
     text = timing.report(plan)
     (folder / f'{NAME}.DSP').write_bytes(image(plan))
-    (folder / f'{NAME}.BIN').write_bytes(blob(plan, scale, eyes))
+    (folder / f'{NAME}.BIN').write_bytes(blob(plan, scale, weights, eyes))
     (folder / f'{NAME}.TXT').write_text(text + '\n')
     return text
 

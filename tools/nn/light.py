@@ -86,7 +86,7 @@ def main():
     check(w)
     plan = Plan(net.BIRD, w)
     (out / 'LIGHT.DSP').write_bytes(package.image(plan, 'LIGHT'))
-    (out / 'LIGHT.BIN').write_bytes(package.blob(plan, SCALE))
+    (out / 'LIGHT.BIN').write_bytes(package.blob(plan, SCALE, w))
 
 
 if __name__ == '__main__':

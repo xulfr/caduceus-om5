@@ -74,8 +74,10 @@ static volatile u32 go, resting = 1, power = 1;
 static volatile u32 photos;                 /* the dial is at a mode for photos */
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
+enum { CHECK_NONE, CHECK_ASK, CHECK_RIGHT, CHECK_WRONG };
+static volatile u32 check;                  /* the network against its file's own answer, once after it is loaded */
 static volatile struct {
-    u32 pictures, passes, seen, busy, bad, no_view;
+    u32 pictures, passes, seen, eyes, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
     s32 top;
     s16 x, y, w, h;
@@ -84,6 +86,8 @@ static volatile struct {
 /* The task */
 static front_geom geom;
 static find_subject subject;
+static s32 eye_x, eye_y;
+static int eye_on;                          /* the subject's eye in this pass */
 static u32 last_picture, last_pass, drawn, mask_ours, bad_row;
 
 static void frame_clear(void)
@@ -105,7 +109,7 @@ static int frame_taken(void)
     return p >= 0x60000000u && p < 0xb0000000u && *(const volatile u8 *)(p + 5) == 1;
 }
 
-static void frame_draw(const find_frame *f)
+static void frame_draw(u32 n, const find_frame *f)
 {
     u32 m = *(const volatile u8 *)FRAMES_MASK;
 
@@ -117,7 +121,7 @@ static void frame_draw(const find_frame *f)
         find_frames_mask(m | FRAMES_AF);
         mask_ours = 1;
     }
-    find_frames(1, f);
+    find_frames(n, f);
     drawn = 1;
 }
 
@@ -133,8 +137,9 @@ static void lose(void)
 
 static void subject_out(int seen)
 {
-    find_frame f;
+    find_frame f[2];                        /* the subject, its eye */
     cadbird_box b;
+    u32 n = eye_on ? 2 : 1, at = n - 1;
 
     if (!subject.on) {
         if (drawn) {
@@ -146,13 +151,15 @@ static void subject_out(int seen)
     }
     if (!seen)
         return;
-    f = find_to_frame(&subject.box);
-    did.x = f.x, did.y = f.y, did.w = f.w, did.h = f.h;
+    f[0] = find_to_frame(&subject.box);
+    if (eye_on)
+        f[1] = find_eye_frame(&subject.box, eye_x, eye_y);
+    did.x = f[0].x, did.y = f[0].y, did.w = f[0].w, did.h = f[0].h;
     if (focus) {
-        b.x = f.x, b.y = f.y, b.w = (u16)f.w, b.h = (u16)f.h, b.keep_ms = KEEP_MS;
+        b.x = f[at].x, b.y = f[at].y, b.w = (u16)f[at].w, b.h = (u16)f[at].h, b.keep_ms = KEEP_MS;
         focus->offer(&b);
     }
-    frame_draw(&f);
+    frame_draw(n, f);
 }
 
 /* 0 - it ran to its end; 1 - not this time; -1 - never again */
@@ -177,6 +184,21 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
         return -1;
     }
     return 1;
+}
+
+/* The whole network once on a picture whose answer its file has: whether this camera's engine works it out exactly */
+static void self_check(void)
+{
+    find_check_picture((volatile u32 *)picture, FRONT_W * FRONT_H_, head.check.seed);
+    if (engine(&net, net_par, FIND_DONE, &did.net_us))
+        return;                             /* the next round asks again, or `stop` */
+    did.result = find_check_hash(&head, maps);
+    if (did.result == head.check.hash) {
+        check = CHECK_RIGHT;
+    } else {
+        check = CHECK_WRONG;
+        stop = 1;
+    }
 }
 
 /* Without a detector: a box going round, a quarter turn of a diamond in 2 s */
@@ -242,6 +264,8 @@ static int pass(void)
         return 1;
     t = x->ticks();
     seen = find_follow(&subject, boxes, find_boxes(&head, maps, FIND_KEEP, boxes, &top));
+    eye_on = seen && find_eye(&head, maps, &subject.box, &eye_x, &eye_y);
+    did.eyes += (u32)eye_on;
     did.top = top;
     did.passes++;
     did.seen += seen;
@@ -289,7 +313,10 @@ static void task(void)
             find_sleep(REST_MS);
             continue;
         }
-        pass();
+        if (check == CHECK_ASK)
+            self_check();
+        else
+            pass();
         if (subject.on && !test && ((x->ticks() - last_pass) & TICKS) > KEEP_MS * 1000u)
             lose();                         /* no pictures: a photo is being taken */
         find_sleep(POLL_MS);
@@ -349,12 +376,15 @@ static const char *net_load(const model_name *m)
     net_par[0] = (u32)(uptr)net_memory;
     net_par[1] = 0;
     front_par[3] = (u32)(uptr)picture;
+    check = find_has_check(&head) ? CHECK_ASK : CHECK_NONE;
     return 0;
 }
 
 /* 0 - what the last detector had is given back; -7 not yet */
 static int net_drop(void)
 {
+    check = CHECK_NONE;
+    eye_on = 0;
     maps = 0;
     picture = 0;
     if (net.block && eng->free(self, net.block))
@@ -383,8 +413,8 @@ static void change(void)
             net_drop();
         } else {
             loaded = want;
-            LOG(OMK_LOG_INFO, "looking for %s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
-                head.memory >> 10, (u32)head.heads, net.est_us);
+            LOG(OMK_LOG_INFO, "looking for %s%s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
+                find_has_eyes(&head) ? " and their eyes" : "", head.memory >> 10, (u32)head.heads, net.est_us);
         }
     }
     if (!picture && saves && (picture = (u8 *)eng->memory(self, FRONT_W * FRONT_H_ * 4u)) != 0) {
@@ -420,23 +450,32 @@ static void save(void)
 
 static void report(u32 now)
 {
-    static u32 last, pictures, passes, seen, ends;
+    static u32 last, pictures, passes, seen, eyes, ends, checked;
     u32 ms = now - last, p = did.passes - passes;
 
     if (stop && !ends) {
         ends = 1;
-        LOG(OMK_LOG_ERROR, "stopped until the next start: the engine's outcome %u, result %x", did.outcome, did.result);
+        if (check == CHECK_WRONG)
+            LOG(OMK_LOG_ERROR, "engine check WRONG: %x, not %x: nothing until the next start", did.result, head.check.hash);
+        else
+            LOG(OMK_LOG_ERROR, "stopped until the next start: the engine's outcome %u, result %x", did.outcome, did.result);
+    }
+    if (check != checked) {
+        checked = check;
+        if (check == CHECK_RIGHT)
+            LOG(OMK_LOG_INFO, "engine check right, the network in %u us", did.net_us);
     }
     if (ms < REPORT_MS)
         return;
     if (did.pictures != pictures)
-        LOG(OMK_LOG_INFO, "%u passes in %u ms (%u pictures), seen in %u; best score %d/65536; at %d,%d %dx%d; engine %u + %u us, "
-            "the rest %u us; busy %u, failed %u, no picture %u", p, ms, did.pictures - pictures, did.seen - seen, did.top,
+        LOG(OMK_LOG_INFO, "%u passes in %u ms (%u pictures), seen in %u, its eye in %u; best score %d/65536; at %d,%d %dx%d; engine %u + %u us, "
+            "the rest %u us; busy %u, failed %u, no picture %u", p, ms, did.pictures - pictures, did.seen - seen, did.eyes - eyes, did.top,
             (int)did.x, (int)did.y, (int)did.w, (int)did.h, did.front_us, did.net_us, did.cpu_us, did.busy, did.bad, did.no_view);
     last = now;
     pictures = did.pictures;
     passes = did.passes;
     seen = did.seen;
+    eyes = did.eyes;
 }
 
 static u32 stored, stored_last, stored_buttons;     /* what the store holds */

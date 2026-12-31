@@ -192,7 +192,7 @@ static void test_head(void)
 {
     find_head h = head;
 
-    CHECK(sizeof(find_map) == 36 && sizeof(find_head) == 32 + FIND_HEADS * 36 && !find_head_bad(&head, 512, 384));
+    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 && !find_head_bad(&head, 512, 384));
     h.magic[1] = 'x';
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[2].at = MEM - 64;
@@ -200,6 +200,81 @@ static void test_head(void)
     h = head, h.picture += 64;
     CHECK(find_head_bad(&h, 512, 384) != 0);
     CHECK(find_head_bad(&head, 480, 384) != 0);
+}
+
+static double sixteen(double v)
+{
+    return v * 16;
+}
+
+static void eye(u32 x, u32 y, double score, double dx, double dy)
+{
+    double v[3];
+    u32 k;
+
+    v[0] = score, v[1] = dx, v[2] = dy;
+    for (k = 0; k < 3; k++)
+        *value(0, 5 + k, x, y) = (s16)(v[k] * (1 << 24) / head.eyes.unit[k] + (v[k] < 0 ? -0.5 : 0.5));
+}
+
+static void test_eyes(void)
+{
+    find_head h;
+    find_box b = box(2, 200, 160, 80, 48), edge = box(2, 505, 380, 60, 60);     /* 160..240, 136..184; past the corner */
+    find_frame f;
+    s32 x = 0, y = 0;
+    u32 i, k;
+
+    memset(&net, 0, sizeof(net));
+    CHECK(!find_eye(&head, net.b, &b, &x, &y));       /* a detector without eyes */
+    memcpy(head.eyes.magic, "EYE1", 4);
+    head.eyes.map = 0;
+    for (k = 0; k < 3; k++)
+        head.eyes.unit[k] = (1 << 24) / (900 + 700 * (s32)k);
+    CHECK(!find_head_bad(&head, 512, 384));
+    for (k = 0; k < head.map[0].rows; k++)
+        for (i = 0; i < head.map[0].cols; i++)
+            eye(i, k, -5, 0, 0);
+    CHECK(!find_eye(&head, net.b, &b, &x, &y));
+    eye(40, 20, 6, 0, 0);                             /* another bird's, better */
+    eye(22, 18, -0.9, 0, 0);                          /* 29 %: not enough */
+    CHECK(!find_eye(&head, net.b, &b, &x, &y));
+    eye(23, 18, -0.8, 0.25, -0.5);
+    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3 && fabs(y - sixteen(18 * 8)) < 3);
+    eye(20, 17, 3, -2, 0);                            /* the best cell, its place left of the box */
+    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3);
+    eye(28, 21, 1, 0.5, 0.25);
+    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(29 * 8)) < 3 && fabs(y - sixteen(21.75 * 8)) < 3);
+    f = find_eye_frame(&b, x, y);
+    CHECK(abs(f.x - 290) <= 1 && abs(f.y - 217) <= 1 && f.w >= 16 && f.w <= 18 && f.h >= 16);
+    eye(63, 47, 2, 0, 0);
+    CHECK(find_eye(&head, net.b, &edge, &x, &y) && fabs(x - sixteen(63.5 * 8)) < 3);
+    h = head, h.eyes.map = 3;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    h = head, h.map[0].channels = 7;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    h = head, h.eyes.unit[2] = 0;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    memset(&head.eyes, 0, sizeof(head.eyes));
+}
+
+/* The same picture and number as tools/nn/package.py's: worked out there */
+static void test_check(void)
+{
+    static u32 pix[4];
+    u32 i, was;
+
+    find_check_picture(pix, 4, 20261231);
+    CHECK(pix[0] == 0xf11ca6 && pix[3] == 0x7514ed);
+    for (i = 0; i < MEM / 4; i++)
+        net.w[i] = i * 0x01000193u;
+    was = find_check_hash(&head, net.b);
+    CHECK(was == 0xa9ca6087);
+    *value(2, 7, 15, 11) ^= 1;                        /* the last value of all */
+    CHECK(find_check_hash(&head, net.b) != was);
+    *value(2, 7, 15, 11) ^= 1;
+    *value(2, 7, 16, 11) ^= 1;                        /* past the columns: the engine leaves what it likes there */
+    CHECK(find_check_hash(&head, net.b) == was);
 }
 
 static void lcd(u32 sw, u32 sh, u32 dw, u32 dh)         /* as the firmware's setter works the steps out */
@@ -261,6 +336,8 @@ int main(void)
 {
     make_head();
     test_head();
+    test_eyes();
+    test_check();
     test_cells();
     test_boxes();
     test_follow();
