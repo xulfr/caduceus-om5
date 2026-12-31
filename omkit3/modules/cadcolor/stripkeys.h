@@ -15,6 +15,7 @@ static struct ws_draft sk_first;            /* the look as it was opened: Undo c
 static struct mono_ui sk_mfirst;
 static s16 sk_own[SE_MAX];                  /* the same for a stock mode's settings, kept while its strip is up */
 static u32 sk_own_mode=~0u,sk_own_visit;
+static int notice;                          /* D333: SB_BRING says first that RECIPES.TXT could not be read in full (recipes_damaged) */
 static int sk_ack;                          /* a save was asked for by its own screen (a name, Delete): the OK after it only
                                                acknowledges it. Left with MENU or the rail, the next OK shoots (D81) */
 static int sk_clamp(int v,int lo,int hi){return v<lo?lo:v>hi?hi:v;}
@@ -54,8 +55,8 @@ static void strip_prepare(void)
 {
     if(!SK.on)return;
     int kind=sk_kind(),lib=sk_lib();
-    SK.bring=bring_n;
-    if(SK.sub==SB_BRING&&(!bring_n||bring_full))SK.sub=SB_NONE;     /* answered, and on the card; or no room: to delete some, asked again the next time */
+    SK.bring=notice?-notice:bring_n;SK.kept=recipes_kept_name();
+    if(SK.sub==SB_BRING&&!notice&&(!bring_n||bring_full))SK.sub=SB_NONE;     /* answered, and on the card; or no room: to delete some, asked again the next time */
     if(lib&&SK.sub!=SB_BRING&&kind!=SK_STOCK){
         SK.more=0;SK.stk=0;
         if((sk_item()<0&&SK.sub!=SB_OPTIONS)||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE&&SK.sub!=SB_PHOTO&&SK.sub!=SB_BRING))SK.sub=SB_NONE;
@@ -103,7 +104,9 @@ static void strip_open(void)
     SK.sub=SB_NONE;SK.fold=0;SK.home=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     bring_full=0;
-    if(bring_n&&SK.on){SK.sub=SB_BRING;SK.rail=0;}      /* first of all */
+    notice=archive_writable?recipes_damaged():0;
+    if(!SK.on&&notice){sk_say("RECIPES.TXT is damaged");notice=0;}
+    if((bring_n||notice)&&SK.on){SK.sub=SB_BRING;SK.rail=0;}      /* first of all */
     else if(bring_n)bring_answer(1);        /* the old panels have no question */
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
@@ -323,7 +326,7 @@ static void sk_pick(int steps)              /* along the line */
         return;
     }
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
-    if(SK.sub==SB_DELETE||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,1);return;}
+    if(SK.sub==SB_DELETE||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,!notice);return;}
     if(SK.sub==SB_OPTIONS){SK.opt=sk_clamp(SK.opt+steps,0,SO_COUNT-1);return;}
     if(SK.sub==SB_COPY){
         int m=mono_visit,*w=SK.copy_row?&SK.copy_src[m]:&SK.copy_tool[m];
@@ -720,6 +723,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
 {
     tail=OMK_KEY_OK;
     if(style.sheet==SH_HOME)return sheet_key(d)&&!visit;
+    if(SK.sub==SB_BRING&&notice){notice=0;SK.choice=0;return 0;}
     if(SK.sub==SB_BRING){bring_answer(!SK.choice);return 0;}
     if(!SK.rail){
         if(SK.sub==SB_NAME||(SK.sub==SB_DELETE&&SK.choice)){

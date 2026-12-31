@@ -19,6 +19,8 @@ static struct {
     u8 bak_first;                           /* RECIPES.BAK is the older or damaged one: write it first (else it is the only whole) */
     u8 ours;                                /* what is in RECIPES.TXT now is what a write that failed left of it */
     u8 replaced;                            /* the file is a computer's: RECIPES.BAK may have newer recipes */
+    u8 hurt;                                /* recipes_damaged */
+    u8 kept;                                /* 1 - the copy of it is on the card; 2 - there is no name for one */
     u8 owed, answer;                        /* it has: they are asked about (D331). This save carries the answer */
 } rf;
 
@@ -87,6 +89,66 @@ static int rf_same(const omk_api *api, omk_mod *m)
     }
     api->file_close(f);
     return len == rf.len && (!len || h == rf.sum);
+}
+
+/* ---- a file that cannot be read in full ---- */
+static char kept_txt[] = "DAMAGED1.TXT";
+#define KEPT_DIGIT 7
+#define KEPT_MAX 9
+
+int recipes_damaged(void)
+{
+    return rf.hurt;
+}
+
+const char *recipes_kept_name(void)
+{
+    return kept_txt;
+}
+
+/* The name for the copy of RECIPES.TXT (rf.sum, rf.len): the file that is one already, else the first free. 0 - none */
+static int kept_find(const omk_api *api, omk_mod *m)
+{
+    for (int i = 1; i <= KEPT_MAX; i++) {
+        omk_file *f;
+        u32 h = RF_SUM0, len = 0, got;
+
+        kept_txt[KEPT_DIGIT] = (char)('0' + i);
+        f = rec_absent && rec_absent(kept_txt) ? 0 : api->file_open(m, kept_txt, "r");
+        if (!f)
+            return 1;
+        while ((got = api->file_read(f, back32, sizeof(back32))) > 0) {
+            h = rf_sum(h, (const u8 *)back32, got);
+            len += got;
+        }
+        api->file_close(f);
+        if (len == rf.len && h == rf.sum) {
+            rf.kept = 1;
+            return 1;
+        }
+        /* what a save cut short left of this very copy is a file of its own: the next name */
+    }
+    rf.kept = 2;
+    if (api->log)
+        api->log(m, OMK_LOG_WARN, "recipes: %s is damaged and nine others are kept already: read only", RF_FILE);
+    return 0;
+}
+
+/* The copy, before anything is written over the file. Uses rec_buf */
+static int kept_store(const omk_api *api, omk_mod *m)
+{
+    int n;
+
+    if (!rf.hurt || rf.kept)
+        return rf.kept != 2;
+    n = rec_load(api, m, RF_FILE, rec_buf, REC_BUF);
+    if (n <= 0 || (u32)n != rf.len || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.sum ||
+        !rec_store(api, m, kept_txt, rec_buf, (u32)n))
+        return 0;
+    rf.kept = 1;
+    if (api->log)
+        api->log(m, OMK_LOG_WARN, "recipes: %s, not read in full, kept as %s", RF_FILE, kept_txt);
+    return 1;
 }
 
 /* ---- names ---- */
@@ -160,7 +222,7 @@ struct rf_scan {
     u32 n, at;
     int head, format, end;                  /* the first line is ours; its format; the last line's number, -1 none */
     u32 save;
-    int good, bad;
+    int good, bad, bare;                    /* bare: recipes whose + line could not be read */
 };
 
 static int rf_word(const u8 **p, const u8 *e, const char *w)
@@ -259,6 +321,7 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
             /* a damaged or unknown one: the recipe is whole without it, and opens as its values */
             if (size > 2 && pn_sum("", 0, mix, size) == ((u32)mix[0] << 8 | mix[1]))
                 blend_get(mix + 2, size - 2, &t->b);
+            s->bare += t->kind == 1 && !t->b.on;
             continue;
         }
         rf_num(&p, e, &v);
@@ -416,7 +479,10 @@ int recipes_read(const omk_api *api, omk_mod *m, struct studio_archive *colour, 
                 rf.replaced = !(rec_absent && rec_absent(RF_BAK));
             rf_say(api, m, over || s.format > RF_FORMAT, over ? RF_FILE " (too many: read only)" :
                    s.format > RF_FORMAT ? RF_FILE " (a later version's: read only)" : RF_FILE, &s);
-            return !over && s.format <= RF_FORMAT;
+            if (!s.bare || over || s.format > RF_FORMAT)
+                return !over && s.format <= RF_FORMAT;
+            rf.hurt = 2;
+            return kept_find(api, m);
         }
     } else if (n < 0)                       /* longer than any of ours: nobody's to write over */
         s.good = s.bad = 0;
@@ -427,6 +493,10 @@ int recipes_read(const omk_api *api, omk_mod *m, struct studio_archive *colour, 
             rf_say(api, m, 1, there ? RF_BAK ", " RF_FILE " is damaged" : RF_BAK ", there is no " RF_FILE, &bak);
             rf.save = bak.save;
             rf.bak_first = 0;               /* the only whole one is not touched before the other is */
+            if (n > 0 && ((u32)n > (u32)got || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.sum)) {   /* else a save of ours cut short */
+                rf.hurt = 1;
+                return kept_find(api, m);
+            }
             return n >= 0;
         }
     }
@@ -546,6 +616,8 @@ int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *c
     rf.answer = 0;                          /* of a save that fails: asked again */
     if (api->card_busy() != 0 || colour->count > STUDIO_COPIES || mono->count > MONO_COPIES || !rf_same(api, m))
         return 0;
+    if (!kept_store(api, m))
+        return 0;
     n = rf_text(colour, mono, save);
     if (!n || (rf.bak_first && !owed && !rec_store(api, m, RF_BAK, rec_buf, n)))
         return 0;
@@ -554,7 +626,7 @@ int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *c
         rf.ours = 1;
         return 0;
     }
-    rf.ours = 0;
+    rf.ours = rf.hurt = 0;
     rf.len = n;
     rf.sum = rf_sum(RF_SUM0, rec_buf, n);
     if (owed)                               /* the safety copy has the only ones, and they are newer than the file's number */

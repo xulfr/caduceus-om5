@@ -58,7 +58,8 @@ struct strip_ui {
     int opt, opts;                          /* the option picked; 1 - the screen up was opened from the options (MENU: back there) */
     int grid, choice;                       /* More's item; Delete's answer (0 keep) */
     int adding;                             /* the Add list is up: 1 + the list it was opened from */
-    int bring;                              /* SB_BRING: how many */
+    int bring;                              /* SB_BRING: how many; -1, -2: the file was damaged (recipes_damaged) */
+    const char *kept;                       /* then: the name its copy gets */
     unsigned can;                           /* More's items that can be done now, a bit each (enum strip_item) */
     int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */
     int last[2];                            /* the tool last entered: what Copy from offers first */

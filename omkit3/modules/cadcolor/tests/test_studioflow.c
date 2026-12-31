@@ -54,8 +54,8 @@ static u32 mono_stars_of(const struct mono_archive *a)
 #include "looks_fixture.h"
 
 struct omk_file { u8 data[65536]; u32 len, pos; };
-enum { F_TXT, F_BAK, F_STYLE, F_COUNT };
-static const char *const file_names[F_COUNT]={"RECIPES.TXT","RECIPES.BAK","STYLE.DAT"};
+enum { F_TXT, F_BAK, F_STYLE, F_KEPT, F_COUNT };
+static const char *const file_names[F_COUNT]={"RECIPES.TXT","RECIPES.BAK","STYLE.DAT","DAMAGED1.TXT"};
 static struct omk_file files[F_COUNT];
 static void file_text(int f,const char *t){files[f].len=(u32)strlen(t);memcpy(files[f].data,t,files[f].len);}
 #define NO_RECIPES "# Caduceus recipes 1, save 0\r\n# End: 0 recipes\r\n"

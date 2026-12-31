@@ -447,6 +447,32 @@ static void bring_full_flow(void){
     for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
     library=card_lib;sync_copies();CHECK(recipes_write(api,NULL,&library,&mono_lib));
 }
+/* D333: a RECIPES.TXT that cannot be read in full: said before anything else, at each visit until it is read, and kept by the first save */
+static void damaged_flow(void){
+    static struct omk_file hurt;
+    for(int how=0;how<2;how++){
+        open_visit();to_lists();wipe();files[F_KEPT].len=0;
+        if(how){                            /* the line of what a recipe was mixed from */
+            library.blends[1].on=1;library.blends[1].base=library.copies[0];library.blends[1].b=library.copies[2];
+            CHECK(recipes_write(api,NULL,&library,&mono_lib));library.blends[1].on=0;
+        }
+        u8 *p=files[F_TXT].data;while(p[0]!='\n'||p[1]!=(how?'+':'C'))p++;
+        p[30]^=1;hurt=files[F_TXT];
+        for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
+        power_on();EQ(library.count,4);CHECK(archive_writable);
+        open_visit();CHECK(SK.sub==SB_BRING && notice==1+how);snapshot(how?"damaged_mix":"damaged");
+        K(OMK_KEY_UP);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);rear(1);front(1);CHECK(SK.sub==SB_BRING && !SK.choice && !archive_job);
+        K(OMK_KEY_MENU);CHECK(!visit);
+        open_visit();CHECK(SK.sub==SB_BRING);K(OMK_KEY_OK);CHECK(visit && !SK.sub && sk_lib() && !files[F_KEPT].len);
+        copy_made(C(0));disk_matches();
+        CHECK(files[F_KEPT].len==hurt.len && !memcmp(files[F_KEPT].data,hurt.data,hurt.len));
+        for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
+        open_visit();CHECK(!SK.sub);
+        for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
+        power_on();open_visit();CHECK(!SK.sub);
+    }
+    to_lists();wipe();files[F_KEPT].len=0;
+}
 /* D332: each list opens on the recipe it was left on, also when another list got longer or shorter meanwhile */
 static void tabs_kept_flow(void){
     open_visit();to_lists();wipe();
@@ -835,7 +861,7 @@ int STRIP_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
+    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();damaged_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
     touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();random_flow();mono_fx_flow(&fake);
     free(frame);free(looks);
     if(failed)return 1;

@@ -1,5 +1,5 @@
-// look_file.cjs om3|ep7|effects|card|newer FOLDER: the first looks of LookLab's library as FILMS.BIN or LOOKS.BIN, for run_strip.py's "looks"; effects: 20 of them as recipes (Clarity +2); card: the RECIPES.TXT every case starts with,
-// the four of tools/dev/films-test.json and Studio's six in black and white, as from a computer; newer: the RECIPES.BAK beside it, with one more that was saved since
+// look_file.cjs om3|ep7|effects|card|newer|damaged FOLDER: the first looks of LookLab's library as FILMS.BIN or LOOKS.BIN, for run_strip.py's "looks"; effects: 20 of them as recipes (Clarity +2); card: the RECIPES.TXT every case starts with,
+// the four of tools/dev/films-test.json and Studio's six in black and white, as from a computer; newer: the RECIPES.BAK beside it, with one more that was saved since; damaged: the RECIPES.TXT as RECIPES.BAK, and a character of the first recipe spoilt in the .TXT
 const fs = require('node:fs');
 const path = require('node:path');
 const { filmsBin, ep7Bin } = require('../../looklab/bank.js');
@@ -17,4 +17,8 @@ else if (camera === 'card' || camera === 'newer') {
   if (newer) list.push({ ...list[0], name: 'Newer', contrast: 2 });
   const text = Buffer.from(CODE.recipesTxt(list, { save: newer ? 1 : 0, mono })).toString('latin1');
   fs.writeFileSync(path.join(folder, newer ? 'RECIPES.BAK' : 'RECIPES.TXT'), text.replace('Caduceus Newer', '1 Caduceus Newer'), 'latin1');
-} else throw new Error('om3, ep7, effects, card or newer');
+} else if (camera === 'damaged') {
+  const [txt, bak] = ['RECIPES.TXT', 'RECIPES.BAK'].map((n) => path.join(folder, n)), text = fs.readFileSync(txt, 'latin1');
+  fs.writeFileSync(bak, text, 'latin1');
+  fs.writeFileSync(txt, text.replace(/^(Caduceus [^:]*: .{8})(.)/m, (_, a, c) => a + (c === '0' ? '1' : '0')), 'latin1');
+} else throw new Error('om3, ep7, effects, card, newer or damaged');

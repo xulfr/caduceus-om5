@@ -27,8 +27,8 @@ static int failed;
 #define CHECK(x) do{if(!(x)){failed=1;printf("%s:%d: %s\n",__FILE__,__LINE__,#x);}}while(0)
 
 struct omk_file { u8 data[131072]; u32 len, pos; int there; };
-static const char *const names[]={RF_FILE,RF_BAK};
-enum { TXT, BAK, F_COUNT };
+static const char *const names[]={RF_FILE,RF_BAK,"DAMAGED1.TXT","DAMAGED2.TXT","DAMAGED3.TXT","DAMAGED4.TXT","DAMAGED5.TXT","DAMAGED6.TXT","DAMAGED7.TXT","DAMAGED8.TXT","DAMAGED9.TXT"};
+enum { TXT, BAK, KEPT, F_COUNT=KEPT+9 };
 static struct omk_file files[F_COUNT];
 static int busy, warnings, room=-1, dead, flip=-1;  /* room: the bytes written before the power goes, -1 no end */
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
@@ -310,6 +310,57 @@ static void computer(void)
     again(1);CHECK(!recipes_newer(&api,NULL,&back,&mback,0));
 }
 
+/* D333: a RECIPES.TXT that cannot be read in full (a line spoilt by hand, one deleted) is kept under another name before
+ * anything is written over it */
+static int is_file(int f,const struct omk_file *w){return files[f].there && files[f].len==w->len && !memcmp(files[f].data,w->data,w->len);}
+static void damaged(void)
+{
+    static struct omk_file good,hurt,start[F_COUNT];
+    static char t[600];
+    for(int how=0;how<3;how++){
+        none();again(1);lib=back;mlib=mback;lib.count=4;mlib.count=2;
+        any_copy(&lib.blends[1].base,"Base");any_copy(&lib.blends[1].b,"B");lib.blends[1].on=1;lib.blends[1].share=50;
+        CHECK(recipes_write(&api,NULL,&lib,&mlib) && recipes_damaged()==0);good=files[TXT];
+        lib.blends[1].on=0;
+        if(how==2){                         /* the line of what a recipe was mixed from */
+            u8 *p=files[TXT].data;while(p[0]!='\n'||p[1]!='+')p++;
+            p[8]^=1;
+        }else{                              /* the owner's own edits: a recipe more, and a line spoilt or gone */
+            u8 *p=(u8 *)memchr(files[TXT].data,'\n',files[TXT].len)+1,*e=(u8 *)memchr(p,'\n',200)+1;
+            snprintf(t,sizeof(t),"%s\r\n",colour_line(6));
+            if(how)p[30]^=1;
+            else{memmove(p,e,files[TXT].len-(size_t)(e-files[TXT].data));files[TXT].len-=(u32)(e-p);}
+            memmove(p+strlen(t),p,files[TXT].len-(size_t)(p-files[TXT].data));memcpy(p,t,strlen(t));files[TXT].len+=(u32)strlen(t);
+            if(!how){files[TXT].len-=20;}   /* its end too */
+        }
+        hurt=files[TXT];
+        again(1);CHECK(back.count==4 && mback.count==2 && !files[KEPT].there);
+        CHECK(recipes_damaged()==(how==2?2:1) && !strcmp(recipes_kept_name(),"DAMAGED1.TXT"));
+        memcpy(start,files,sizeof(start));
+        for(int at=0;at<(int)hurt.len+3000;at+=97){     /* the power goes in that save: the file is there, or its copy */
+            memcpy(files,start,sizeof(files));again(1);room=at;recipes_write(&api,NULL,&back,&mback);
+            CHECK(is_file(TXT,&hurt)||is_file(KEPT,&hurt));
+            again(1);CHECK(back.count==4 && mback.count==2);
+            if(recipes_damaged() && is_file(KEPT,&hurt) && is_file(TXT,&hurt))CHECK(!strcmp(recipes_kept_name(),"DAMAGED1.TXT"));
+        }
+        memcpy(files,start,sizeof(files));again(1);
+        CHECK(recipes_write(&api,NULL,&back,&mback));
+        CHECK(is_file(KEPT,&hurt) && !files[KEPT+1].there && !recipes_damaged());
+        again(1);CHECK(!recipes_damaged() && back.count==4);
+        CHECK(recipes_write(&api,NULL,&back,&mback) && !files[KEPT+1].there);
+        /* another one: beside the first. The first put back: it is kept already */
+        files[TXT]=hurt;files[TXT].data[40]^=1;good=files[TXT];again(1);CHECK(!strcmp(recipes_kept_name(),"DAMAGED2.TXT"));
+        CHECK(recipes_write(&api,NULL,&back,&mback) && is_file(KEPT,&hurt) && is_file(KEPT+1,&good));
+        files[TXT]=hurt;again(1);CHECK(recipes_write(&api,NULL,&back,&mback) && !files[KEPT+2].there);
+        /* no name left: read only */
+        for(int i=0;i<9;i++){files[KEPT+i]=good;files[KEPT+i].data[60]^=(u8)(i+1);}
+        files[TXT]=hurt;again(0);CHECK(back.count==4 && !recipes_write(&api,NULL,&back,&mback) && is_file(TXT,&hurt));
+    }
+    /* a save of ours cut short, the safety copy whole: nothing is lost, nothing to say */
+    none();again(1);CHECK(recipes_write(&api,NULL,&back,&mback));files[TXT].len-=100;
+    again(1);CHECK(!recipes_damaged() && recipes_write(&api,NULL,&back,&mback) && !files[KEPT].there);
+}
+
 /* D330: a mode chosen is kept as its number + 1 and a Kelvin step can go right across the scale: such a mix comes back too */
 static void far_mix(void)
 {
@@ -430,7 +481,7 @@ int main(int argc,char **argv)
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));
-    first();full();cut();foreign();computer();far_mix();unanswered();lab();
+    first();full();cut();foreign();computer();far_mix();damaged();unanswered();lab();
     if(!failed)puts("ok");
     return failed;
 }

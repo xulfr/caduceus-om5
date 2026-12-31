@@ -29,6 +29,11 @@
 int recipes_read(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono);
 /* Write both. 1 - on the card, read back; 0 - not (busy, another file there than the one read, a write that failed) */
 int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *colour, const struct mono_archive *mono);
+/* D333: RECIPES.TXT could not be read in full: 1 - damaged, what is shown is the safety copy; 2 - whole, but not all of its
+ * + lines. The next recipes_write first keeps the file as recipes_kept_name(), DAMAGED1.TXT to DAMAGED9.TXT; 0 after it.
+ * With all nine taken by others the recipes are read only */
+int recipes_damaged(void);
+const char *recipes_kept_name(void);
 /* The number the next save gets: what is changed for it carries it (studio_copy.saved, mono_look.saved) */
 u32 recipes_next(void);
 /* The safety copy's recipes that were changed in the camera after the save the file was made from, and are not in the
