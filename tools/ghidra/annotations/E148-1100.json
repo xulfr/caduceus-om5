@@ -262,6 +262,13 @@
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
   },
   {
+   "address": "0x60412932",
+   "kind": "function",
+   "name": "frame_surface_plane",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
    "address": "0x6041eaae",
    "kind": "plate",
    "text": "S -> D processing parameters: raw mode 11 copies 12 saturations S+0x7044.. -> D+0x15a2..; raw mode 12 copies level/grain/shading S+0x705e..0x7060 -> D+0x15ae..0x15b0. Colour profile shading dropped here.",
@@ -274,6 +281,34 @@
    "name": "fcs_check_focus_stacking_enable",
    "added": "2026-12-30",
    "note": "research/OM5II-FOCUS-STACKING-LENSES-2026-12-30.md"
+  },
+  {
+   "address": "0x606d8898",
+   "kind": "function",
+   "name": "fcs_record_new",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
+   "address": "0x606d9e0f",
+   "kind": "function",
+   "name": "fcs_record_refresh",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
+   "address": "0x606da0d5",
+   "kind": "function",
+   "name": "fcs_target_read",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
+   "address": "0x606db655",
+   "kind": "function",
+   "name": "fcs_target_single_form",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
   },
   {
    "address": "0x6072355c",
@@ -533,6 +568,27 @@
    "name": "tp_gesture_cb",
    "added": "2026-12-10",
    "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x62151f3c",
+   "kind": "label",
+   "name": "fcs_run_stamp",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
+   "address": "0xa2750e78",
+   "kind": "label",
+   "name": "fcs_command",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
+  },
+  {
+   "address": "0xa2750f1c",
+   "kind": "label",
+   "name": "fcs_target",
+   "added": "2026-12-31",
+   "note": "research/OM5II-SUBJECT-SELECTION-2026-12-31.md"
   }
  ]
 }

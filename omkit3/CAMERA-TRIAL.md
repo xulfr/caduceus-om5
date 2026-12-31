@@ -33,6 +33,10 @@ The first seven matter most, the rest can wait for another day. **New on this ca
    f. **C-AF+TR**, half-press held: does the focus go to the bird and stay with it?
    g. Subject Detection **Off**: the frames go and stay away.
    While you hold half-press the camera draws its own green frames, and ours are hidden. In S-AF the camera does not ask for a bird: the frames are there, the focus is the camera's own.
+   **Not on card `0084-ee7ba2fa`, for the next one:**
+   g. **S-AF.** A small focus target away from the bird, half-press: does the focus go to the bird, with the green frame on it? Then move the target by hand: is it where you put it?
+   h. **Lock.** Menu, Button Settings, Rec button: Subject Selection. Two birds: a press puts "Lock" over the white frame, and it stays on that bird when the other comes nearer. Hold the button and turn a dial: the other bird. Press again: no "Lock".
+   i. **XPan.** A bird above or below the lines has no frame.
    At a freeze or a restart do not choose Birds again and send the log: the next start has it Off by itself.
 
 ## The others

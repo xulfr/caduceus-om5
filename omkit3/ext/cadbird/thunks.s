@@ -1,7 +1,7 @@
 # CADBIRD: trampolines and firmware calls (OM-5 Mark II 1.1). A firmware function's `call` carries the registers it saves
 # and its frame: both are its own, read at its stock callers.
 	.text
-	.global	_bird_tramp_gate, _bird_tramp_body, _bird_scale, _bird_unflip, _bird_index
+	.global	_bird_tramp_gate, _bird_tramp_body, _bird_tramp_new, _bird_tramp_target, _bird_scale, _bird_unflip, _bird_index
 
 # In place of `call 0x606d8f97,[],0` at 0x6071ff46 (the answer in d0)
 _bird_tramp_gate:
@@ -16,6 +16,21 @@ _bird_tramp_body:
 	call	_bird_set_body,[],0
 	add	32,sp
 	jmp	bird_body_ret
+
+# In place of the two `call 0x606da0d5,[a2],8` (a0: where the photographer's target goes), at 0x606d88d2 and 0x606d9e57
+_bird_tramp_new:
+	call	fw_target,[a2],8
+	add	-32,sp
+	call	_bird_new_target,[],0
+	add	32,sp
+	jmp	bird_new_ret
+
+_bird_tramp_target:
+	call	fw_target,[a2],8
+	add	-32,sp
+	call	_bird_read_target,[],0
+	add	32,sp
+	jmp	bird_target_ret
 
 # d0 -> bird_scale_args
 _bird_scale:

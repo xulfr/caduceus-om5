@@ -5,13 +5,15 @@
 #include "omk_types.h"
 
 static u8 ram[0x40000];                     /* 0xa2740000.. */
-static u32 caf;
+static u32 caf, stamp;
 static u8 track[128];
 #define TRACK_AT 0xa2780000u                /* an address the pointer cell can hold */
 static u8 *model(u32 a)
 {
     if (a == 0x6215e55cu)
         return (u8 *)&caf;
+    if (a == 0x62151f3cu)
+        return (u8 *)&stamp;
     if (a >= TRACK_AT && a < TRACK_AT + sizeof(track))
         return track + (a - TRACK_AT);
     if (a >= 0xa2740000u && a < 0xa2780000u)
@@ -119,6 +121,56 @@ static void test_gate_and_set(void)
     CHECK(!bird_running(&s, 5));
 }
 
+/* What the firmware's reader leaves: number 7, a group of 5 x 3, the small size */
+static void reread(void)
+{
+    static const u8 own[TARGET_BYTES] = {7, 0, 3, 1, 5, 0, 3, 0, 1, 1};
+
+    memcpy(model(TARGET), own, sizeof(own));
+}
+
+static void test_single(void)
+{
+    static const u8 mine[TARGET_BYTES] = {160 / 64 + 5 * 11, 0, 0, 0, 1, 0, 1, 0, 0, 1};
+    cadbird_box b = {160, 240, 100, 80, 300};
+    bird_shared s;
+
+    memset(&s, 0, sizeof(s));
+    memset(ram, 0x5a, sizeof(ram));
+    stamp = 0;
+    bird_put(&s, &b, 0);
+    R16(FOCUS_CODE) = 0x5100;               /* half press */
+    reread(); bird_single_new(&s); bird_single(&s, 1);
+    CHECK(!s.lent && R16(TARGET) == 7);
+    R16(FOCUS_CODE) = 0x1200;               /* C-AF: the photographer's; the subject has its own way there */
+    stamp = 1000;
+    reread(); bird_single(&s, 1);
+    CHECK(!s.lent && R16(TARGET) == 7 && R8(TARGET + 2) == 3);
+    R16(FOCUS_CODE) = CODE_SINGLE;
+    reread(); bird_single(&s, 1);
+    CHECK(s.lent && !memcmp(model(TARGET), mine, sizeof(mine)));
+    CHECK(R8(TARGET - 1) == 0x5a && R8(TARGET + TARGET_BYTES) == 0x5a);
+    b.x = 480; bird_put(&s, &b, 2);         /* it moves, or goes: the run keeps its place, over an end's 0 too */
+    reread(); bird_single(&s, 3);
+    CHECK(!memcmp(model(TARGET), mine, sizeof(mine)));
+    bird_put(&s, 0, 0);
+    stamp = 0;
+    reread(); bird_single(&s, 4);
+    CHECK(s.lent && !memcmp(model(TARGET), mine, sizeof(mine)) && s.singles == 1);
+    stamp = 2000;                           /* the next run, without a subject; one that comes late changes nothing */
+    reread(); bird_single(&s, 5);
+    CHECK(!s.lent && R16(TARGET) == 7);
+    bird_put(&s, &b, 6);
+    reread(); bird_single(&s, 6);
+    CHECK(!s.lent && R16(TARGET) == 7);
+    bird_single_new(&s);                    /* another half press at the same stamp */
+    reread(); R8(TARGET + 2) = 0; bird_single(&s, 7);
+    CHECK(s.lent && R16(TARGET) == 480 / 64 + 5 * 11 && R8(TARGET + 3) == 1);     /* a single small target stays small */
+    bird_single_new(&s);
+    reread(); bird_single(&s, 6 + 300001);  /* an old offer */
+    CHECK(!s.lent && R16(TARGET) == 7);
+}
+
 static void test_test_box(void)
 {
     cadbird_box b;
@@ -134,23 +186,25 @@ static void test_claims(void)
 {
     char line[256];
     FILE *f = fopen(CLAIMS, "r");
-    u32 a, n, slots = 0, point = 0;
+    u32 a, n, slots = 0, point = 0, target = 0;
 
     CHECK(f != 0);
     while (f && fgets(line, sizeof(line), f))
         if (sscanf(line, "region %x %u", &a, &n) == 2) {
             slots |= a + 0x40000000u == SLOT_BODY && n == SLOTS * SLOT_BYTES;
             point |= a + 0x40000000u == AF_POINT && n == AF_POINT_BYTES;
+            target |= a + 0x40000000u == TARGET && n == TARGET_BYTES;
         }
     if (f)
         fclose(f);
-    CHECK(slots && point);
+    CHECK(slots && point && target);
 }
 
 int main(void)
 {
     test_offer();
     test_gate_and_set();
+    test_single();
     test_test_box();
     test_claims();
     if (!failed)

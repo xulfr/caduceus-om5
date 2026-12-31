@@ -4,6 +4,9 @@ jump   0x6071ff46  dd 51 90 fb ff 00 00    # the C-AF chooser's question for a d
 jump   0x60720412  cd 4c ff 00 04          # its body case: call 0x6072035e,[],4 (then the empty setter 0x606d9d45)
 word   0x6072355c  0x00a059c8              # its question every frame: a C-AF that began without a subject (part 255) takes the body too, once
                                            # there is one: beq 0x607235b5 -> 0x607235a2
+jump   0x606d88d2  cd 03 18 20 08          # S-AF: the photographer's target read for a new record: call 0x606da0d5,[a2],8
+jump   0x606d9e57  cd 7e 02 20 08          # and read again before each choice of an area: the same call
+region 0x62750f1c  10                      # that target
 region 0x62751008  72                      # the three subject target slots: stock only reads them
 region 0x62751110  52                      # the AF point in force: written by every setter
 memory 16384

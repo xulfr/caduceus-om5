@@ -1,0 +1,106 @@
+From 3c708d82cd91e6f6738326b9def6b95d3fea79c3 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 31 Dec 2026 23:11:49 +0000
+Subject: [PATCH] feat(om5m2): om5m2.crop, the crop in force for an extension
+
+A detector on Live View's picture sees what a crop leaves out of the photo. The service gives the shape, nothing else.
+---
+ docs/platform/om5m2/events.md       |  4 ++++
+ src/ext/include/omk_om5m2.h         | 10 ++++++++++
+ src/platform/om5m2/fw1100/cropdrv.c | 17 +++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c     |  4 +++-
+ 4 files changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index eaa2d4c..3d0a550 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -43,6 +43,10 @@ another owner; -4 the hooks could not go in. The owner's functions run in the GU
+ toggle or a dial's step, which then comes back through `write`. `keep` once a second from the owner's timer.
+ `picture(m, number, object)` gives a number of the camera's picture table that has none (at most 16) a picture of the owner's.
+ 
++`om5m2.crop` (version 1, `om5m2_crop`): the photo shape in force that the camera does not have (XPan, 21:9, 5:4).
++`now(&w, &h)` gives 1 and its width : height, cut from the middle of the whole picture, or 0 for one of the camera's own
++shapes. CPU 0, any task. For whoever works on Live View's picture, which shows more than the photo will have.
++
+ `core.draw` (version 1, `omk_draw.h`): a CANI drawing on a screen, drawn by `core`'s Color Creator renderer (editor.c,
+ CPU 1). On this platform one screen, `OMK_SCREEN_PICTMODE`: the strip (256 x 256, the screen's item 111 given the Color
+ Creator background) or the whole screen (720 x 480: the camera's C3D kind 7, its five kind tables swapped while it is
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+index 23b0300..8e4d9ad 100644
+--- a/src/ext/include/omk_om5m2.h
++++ b/src/ext/include/omk_om5m2.h
+@@ -84,6 +84,16 @@ typedef struct {
+     int (*picture)(struct omk_mod *m, u32 number, const void *object);
+ } om5m2_ui_value;
+ 
++/* The service "om5m2.crop" (core's driver, version 1): the photo shape in force that the camera does not have (XPan, 21:9,
++ * 5:4; crop.c). now: 1 and the shape, width : height, cut from the middle of the whole picture; 0 - one of the camera's own.
++ * CPU 0, any task: Live View and the detectors' picture show more than the photo will have */
++#define OM5M2_CROP_SVC "om5m2.crop"
++#define OM5M2_CROP_VERSION 1
++typedef struct {
++    u32 version, size;
++    int (*now)(u32 *w, u32 *h);
++} om5m2_crop;
++
+ /* The job keys of the stills (core.stills_fx's subject, omk_stillfx.h): Color Creator's, the Colour Profiles' and
+  * (version 2) the Monochrome Profiles'. The film look's are Natural's (2). The Monochrome Profiles' stills keep their
+  * own list, whose last pass has their own shading: the masks take its place (give the profile's shading in them) */
+diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
+index c3ab4f1..84d40dc 100644
+--- a/src/platform/om5m2/fw1100/cropdrv.c
++++ b/src/platform/om5m2/fw1100/cropdrv.c
+@@ -23,6 +23,7 @@
+ #include "omk_drv.h"
+ #include "omk_core.h"
+ #include "omk_log.h"
++#include "omk_om5m2.h"
+ #include "cropgeom.h"
+ 
+ #define UNCACHED DRV_UNCACHED
+@@ -277,6 +278,22 @@ u32 drv_crop_now(void)
+     return crop_now();
+ }
+ 
++static int crop_shape(u32 *w, u32 *h)
++{
++    u32 crop = crop_now();
++
++    *w = cg_crop[crop][0];
++    *h = cg_crop[crop][1];
++    return crop != 0;
++}
++
++const om5m2_crop *drv_crop_svc(void)
++{
++    static const om5m2_crop svc = {OM5M2_CROP_VERSION, sizeof(om5m2_crop), crop_shape};
++
++    return &svc;
++}
++
+ u32 drv_shape_now(void)
+ {
+     u32 crop = crop_now(), a;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 8fe235d..d697870 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1304,6 +1304,7 @@ static const om5m2_settings settings_svc = {OM5M2_SETTINGS_VERSION, sizeof(om5m2
+ u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;
+ const om5m2_still *drv_still_svc(void);     /* pictprof.c */
+ const om5m2_ui_value *drv_ui_value_svc(void);   /* uiown.c */
++const om5m2_crop *drv_crop_svc(void);       /* cropdrv.c */
+ 
+ void drv_offers(void)
+ {
+@@ -1313,7 +1314,8 @@ void drv_offers(void)
+         log_printf(OMK_LOG_ERROR, "events: the platform's events not declared");
+     if (svc_offer_core(OM5M2_STILL_SVC, OM5M2_STILL_VERSION, drv_still_svc(), sizeof(om5m2_still)) ||
+         svc_offer_core(OM5M2_SETTINGS_SVC, OM5M2_SETTINGS_VERSION, &settings_svc, sizeof(settings_svc)) ||
+-        svc_offer_core(OM5M2_UI_VALUE_SVC, OM5M2_UI_VALUE_VERSION, drv_ui_value_svc(), sizeof(om5m2_ui_value)))
++        svc_offer_core(OM5M2_UI_VALUE_SVC, OM5M2_UI_VALUE_VERSION, drv_ui_value_svc(), sizeof(om5m2_ui_value)) ||
++        svc_offer_core(OM5M2_CROP_SVC, OM5M2_CROP_VERSION, drv_crop_svc(), sizeof(om5m2_crop)))
+         log_printf(OMK_LOG_ERROR, "services: the platform's services not offered");
+     if (svc_offer_core(OMK_DRAW_SVC, OMK_DRAW_VERSION, &draw_svc, sizeof(draw_svc)))
+         log_printf(OMK_LOG_ERROR, "services: the platform's drawing service not offered");

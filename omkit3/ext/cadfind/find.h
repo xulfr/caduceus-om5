@@ -667,6 +667,25 @@ static inline void find_pause(find_subject *s)
     }
 }
 
+/* The boxes whose middle is in a photo of the shape w : h, which the camera cuts from the middle of the 512 x 384 picture at its
+ * full width or height. How many: they come first, in their order */
+static inline u32 find_in_crop(find_box *b, u32 n, u32 w, u32 h)
+{
+    s32 x = 256 * 16, y = 192 * 16, dx, dy;
+    u32 i, k = 0;
+
+    if (w * 3 >= h * 4)
+        y = (s32)(256 * 16 * h / w);
+    else
+        x = (s32)(192 * 16 * w / h);
+    for (i = 0; i < n; i++) {
+        dx = b[i].x - 256 * 16, dy = b[i].y - 192 * 16;
+        if (dx >= -x && dx <= x && dy >= -y && dy <= y)
+            b[k++] = b[i];
+    }
+    return k;
+}
+
 /* The subject after a pass. fx, fy: where the photographer points, 1/16 pixels; held: the camera focuses on it now, so it
  * stays the same one, and longer unseen, as a locked one always is; whole: a pass on the whole picture, which alone tells who else is there. 1 - seen
  * in this pass */

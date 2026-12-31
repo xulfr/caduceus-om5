@@ -56,5 +56,17 @@ check(`ours are white, white, grey (${ours})`, String(ours) === '4,4,3');
 step(`write:${hex(LIST)}=${'e000'}`);        // another place: a list of the camera's own
 const theirs = colours(3);
 check(`the camera's own stay green (${theirs})`, String(theirs) === '6,6,6');
+
+// XPan, chosen in the Super Control Panel (aspect.mjs): the other subject, over its line (112 < 121 of 480), is none any more, and
+// the one going round has frames only while its middle is in the photo
+for (const t of ['ok', 'wait:800', 'down', 'down', 'right', 'right', 'main_dial:-1', 'wait:300', 'ok', 'wait:600', 'ok', 'wait:2500']) step(t);
+const seen = [], away = [];
+for (let k = 0; k < 20; k++) {
+  step('wait:400');
+  const m = mem(COUNT, 2).readUInt16LE(0), l = mem(LIST, 8 * Math.max(m, 1));
+  (m ? seen : away).push([...Array(m).keys()].map((i) => l.readInt16LE(8 * i + 2)));
+}
+console.log('in XPan, the middles down the picture:', seen.join('  '), `; without frames ${away.length} of 20`);
+check('XPan: one subject at a time, inside the lines (a pass or two late)', seen.length > 3 && seen.every((l) => l.length === 2 && l[0] >= 110 && l[0] <= 370));
 s.close();
 process.exit(bad ? 1 : 0);

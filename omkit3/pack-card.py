@@ -148,7 +148,7 @@ if args.find:
             "; Subject Detection in Button Settings, and in the Super Control Panel in Face & Eye Detection's place\n"
             'controls = on\npanel = on\n'
             '; the first N pictures the detector gets, as SEENn.BMP in OMKIT\\CADFIND (0 to 9)\nsave = 2\n'
-            '\n[CADBIRD]\n; C-AF goes to the subject that CADFIND has found; without one it does as always\nfollow = on\ntest_box = off\n')
+            '\n[CADBIRD]\n; C-AF and S-AF go to the subject that CADFIND has found; without one they do as always (single = off: S-AF always does)\nfollow = on\nsingle = on\ntest_box = off\n')
 # core refuses an extension whole when the sites that all of them declare do not fit its list (patch 0082)
 room = int(re.search(r'(?m)^#define HOOK_DECLS (\d+)', (args.out / 'OMKit/src/core/include/omk_hook.h').read_text())[1])
 sites = sum(len(re.findall(r'(?m)^(?:jump|word|region)\b', (HERE / 'ext' / Path(n).stem.lower() / 'res/claims.txt').read_text()))

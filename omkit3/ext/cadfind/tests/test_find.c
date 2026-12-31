@@ -606,14 +606,53 @@ static void test_probe(void)
 
 static void test_trial(void)
 {
-    char line[TRIAL_BYTES + 1] = "";
-    u32 crc = 0;
+    char line[TRIAL_LINE + 1] = "", text[TRIAL_BYTES + 1];
+    model_trial t, u;
+    u32 crc = 0, i, n;
 
     trial_line(line, "passed", 0x0b1fd09fu);
     CHECK(!strcmp(line, "passed 0b1fd09f\r\n"));
     CHECK(trial_is(line, "passed", &crc) && crc == 0x0b1fd09fu && !trial_is(line, "trying", 0));
+    trial_parse(&t, line, TRIAL_LINE);      /* CADFIND 0.7's file */
+    CHECK(t.n == 1 && t.passed[0] == 0x0b1fd09fu && !t.trying);
     line[8] = 'x', crc = 1;
     CHECK(!trial_is(line, "passed", &crc) && crc == 1);
+    trial_parse(&t, line, TRIAL_LINE);
+    CHECK(!t.n && !t.trying);
+
+    trial_pass(&t, 5, 1), trial_pass(&t, 6, 1), trial_pass(&t, 5, 1);
+    CHECK(t.n == 2 && trial_passed(&t, 5) && trial_passed(&t, 6) && !trial_passed(&t, 7));
+    t.trying = 1, t.crc = 7, t.number = 0x1f;
+    memset(text, 0, sizeof(text));
+    n = trial_text(&t, text);
+    CHECK(n == 68 && !strcmp(text, "passed 00000006\r\npassed 00000005\r\ntrying 00000007\r\nnumber 0000001f\r\n"));
+    trial_parse(&u, text, n);
+    CHECK(u.n == 2 && u.trying && u.crc == 7 && u.number == 0x1f && trial_passed(&u, 5));
+    trial_pass(&u, 6, 0);
+    CHECK(u.n == 1 && !trial_passed(&u, 6));
+    for (i = 100; i < 120; i++)
+        trial_pass(&u, i, 1);
+    CHECK(u.n == MODELS && trial_passed(&u, 119) && trial_passed(&u, 112) && !trial_passed(&u, 111));
+    u.trying = 1;
+    CHECK(trial_text(&u, text) == TRIAL_BYTES);
+}
+
+static void test_crop(void)
+{
+    /* the camera's frame lines in the viewfinder, 640 x 480: XPan 121..358, 21:9 102..377, 5:4 20..620 */
+    static const u32 shape[3][2] = {{65, 24}, {21, 9}, {5, 4}};
+    find_box b[4];
+    u32 i;
+
+    for (i = 0; i < 3; i++) {
+        memset(b, 0, sizeof(b));
+        b[0].x = 320 * 64 / 5, b[0].y = (i == 0 ? 116 : i == 1 ? 97 : 5) * 64 / 5, b[0].score = 1;      /* over the line, but in 5:4 */
+        b[1].x = 320 * 64 / 5, b[1].y = (i == 0 ? 126 : i == 1 ? 107 : 5) * 64 / 5, b[1].score = 2;
+        b[2].x = 10 * 64 / 5, b[2].y = 240 * 64 / 5, b[2].score = 3;
+        b[3].x = 630 * 64 / 5, b[3].y = (i == 0 ? 364 : i == 1 ? 383 : 240) * 64 / 5, b[3].score = 4;
+        CHECK(find_in_crop(b, 4, shape[i][0], shape[i][1]) == 2);
+        CHECK(i == 2 ? b[0].score == 1 && b[1].score == 2 : b[0].score == 2 && b[1].score == 3);
+    }
 }
 
 int main(void)
@@ -635,6 +674,7 @@ int main(void)
     test_view();
     test_models();
     test_trial();
+    test_crop();
     test_probe();
     if (!failed)
         puts("ok");

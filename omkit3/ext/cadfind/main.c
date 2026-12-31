@@ -38,6 +38,7 @@
 #define KEY_CHOICE 1
 #define KEY_LAST 2                          /* the last one that was not off: a press of the button brings it back */
 #define KEY_BUTTONS 3
+#define KEY_ENDED 4
 #define TRIAL "TRIAL.TXT"
 
 #define AF_POINT 0xa2751110u                /* the AF point in force: its kind, 0 the photographer's own; +0x10 x, +0x14 y, 640 x 480 */
@@ -79,13 +80,16 @@ static omk_mod *self;
 static const omk_ext_api *x;
 static const omk_engine *eng;
 static const cadbird_subject *focus;
+static const om5m2_crop *crop;
 static omk_store *store;
 static model_name models[MODELS];
 static u32 model_n, saves;
 static int show, test;
 
 /* Core task alone */
-static u32 passed;                          /* the crc of the detector TRIAL.TXT says "passed" for */
+static model_trial trial;                   /* as TRIAL.TXT has it */
+static u32 trial_from;                      /* the passes before the detector in memory */
+static u32 ended;                           /* the number of the last trial that a power-off ended, in the store */
 static omk_engine_prog front, net, probe;
 static u32 loaded, told;                    /* the detector in memory (1..), 0 none; the choice a refusal was logged for */
 static void *net_memory;                    /* taken once, for the largest detector of the card: effects and photos fill the rest */
@@ -454,6 +458,14 @@ static void layer_check(void)
     stop = 1;
 }
 
+/* What a crop in force leaves out of the photo is no subject. How many are left */
+static u32 in_crop(find_box *b, u32 n)
+{
+    u32 w, h;
+
+    return crop && crop->now(&w, &h) ? find_in_crop(b, n, w, h) : n;
+}
+
 /* Without a detector: a box going round and one that stays, a quarter turn of a diamond in 2 s */
 static int stand_in(void)
 {
@@ -470,7 +482,7 @@ static int stand_in(void)
     b[1].score = 7 << 13;                   /* another one, grey */
     b[1].x = 100 * 16, b[1].y = 90 * 16;
     b[1].w = 80 * 16, b[1].h = 60 * 16;
-    return find_follow(&subject, b, 2, point_x, point_y, 0, 1);
+    return find_follow(&subject, b, in_crop(b, 2), point_x, point_y, 0, 1);
 }
 
 /* The closer look's list for a picture of this shape. It is the same for every place: the place is in the source's address */
@@ -517,7 +529,7 @@ static void point_read(void)
     u32 px, py, app = 0, keys;
 
     held = (focus && focus->running()) || (x->ui_state(&app, &keys) >= 0 && app == APP_HALF);
-    if (held || *(const volatile u8 *)AF_POINT)
+    if (held || *(const volatile u8 *)AF_POINT || (focus && focus->lent()))      /* lent: the last S-AF left our own place there */
         return;
     px = p[4], py = p[5];
     if (px < 640 && py < 480) {
@@ -627,6 +639,7 @@ static int pass(void)
         }
         did.zooms++;
     }
+    n = in_crop(boxes, n);
     was = subject.box;
     seen = find_follow(&subject, boxes, n, point_x, point_y, held, !close_up);
     paused = 0;
@@ -765,59 +778,83 @@ static const char *net_load(const model_name *m)
     net_par[0] = (u32)(uptr)net_memory;
     net_par[1] = 0;
     front_par[3] = (u32)(uptr)picture;
-    check = !find_has_check(&head) ? CHECK_NONE : probe.block && passed != head.crc ? CHECK_PROBE : CHECK_ASK;
+    check = !find_has_check(&head) ? CHECK_NONE : probe.block && !trial_passed(&trial, head.crc) ? CHECK_PROBE : CHECK_ASK;
     probe_go = probe_done = 0;
     return 0;
 }
 
-/* TRIAL.TXT: whether a detector has passed its check and its first pictures on this camera. The line is on the card before its program runs the
- * first time, so that a start after a freeze or a restart in it finds "trying" and leaves the subject off (D275) */
+/* TRIAL.TXT: which detectors have passed their check and first pictures on this camera. The line is on the card before one's
+ * program runs the first time, so that a start after a freeze or a restart in it finds "trying" and leaves the subject off
+ * (D275). A camera switched off in the meantime is no such thing: on_power keeps the trial's number (D313) */
 
 /* 0; -1 the card is busy: ask again. A card that takes no files (its lock) is no reason to wait */
-static int trial_write(const char *word, u32 crc)
+static int trial_write(void)
 {
-    char line[TRIAL_BYTES];
+    char text[TRIAL_BYTES];
     omk_file *f;
-    u32 n = 0;
+    u32 n = trial_text(&trial, text), done = 0;
 
     if (api->card_busy())
         return -1;
-    trial_line(line, word, crc);
     f = api->file_open(self, TRIAL, "w");
     if (f) {
-        n = api->file_write(f, line, sizeof(line));
+        done = api->file_write(f, text, n);
         api->file_close(f);
     }
-    if (n != sizeof(line))
+    if (done != n)
         LOG(OMK_LOG_WARN, TRIAL " not written");
     return 0;
 }
 
-/* 1 - the run before ended while a detector was tried */
+/* The detector in memory is tried from now, or (0) none is. As trial_write */
+static int trial_try(int on)
+{
+    model_trial was = trial;
+
+    if (!on && !trial.trying)
+        return 0;
+    trial.trying = (u32)on;
+    trial.crc = head.crc;
+    if (on)
+        trial.number = (trial.number > ended ? trial.number : ended) + 1;
+    if (!trial_write())
+        return 0;
+    trial = was;
+    return -1;
+}
+
+/* 1 - the run before ended by itself while a detector was tried */
 static int trial_read(void)
 {
-    char line[TRIAL_BYTES];
+    char text[TRIAL_BYTES];
     omk_file *f = api->file_open(self, TRIAL, "r");
     u32 n;
 
+    if (store && api->store_get(store, KEY_ENDED, &ended, sizeof(ended)) != sizeof(ended))
+        ended = 0;
     if (!f)
         return 0;
-    n = api->file_read(f, line, sizeof(line));
+    n = api->file_read(f, text, sizeof(text));
     api->file_close(f);
-    if (n != sizeof(line))
-        return 0;
-    if (trial_is(line, "passed", &passed))
-        return 0;
-    return trial_is(line, "trying", 0);
+    trial_parse(&trial, text, n <= sizeof(text) ? n : 0);
+    return trial.trying && !(trial.number && trial.number == ended);
 }
 
 /* The check's result to the file, when the card is free. Core task */
 static void trial_step(void)
 {
-    if (check == CHECK_RIGHT && !stop && did.passes >= PASSES_GOOD && passed != head.crc && !trial_write("passed", head.crc))
-        passed = head.crc;
-    else if (stop && passed && !trial_write("trying", head.crc))       /* it passed before, and failed now */
-        passed = 0;
+    model_trial was = trial;
+    int right = check == CHECK_RIGHT && !stop && did.passes - trial_from >= PASSES_GOOD, had = trial_passed(&trial, head.crc);
+
+    if (!loaded || (right ? had : !stop || !had))
+        return;
+    trial_pass(&trial, head.crc, right);
+    trial.trying = !right;                  /* it passed before, and failed now */
+    trial.crc = head.crc;
+    if (!right)
+        trial.number = (trial.number > ended ? trial.number : ended) + 1;
+    if (trial_write())
+        trial = was;
 }
 
 /* 0 - the last detector's program is given back; -7 not yet */
@@ -840,7 +877,7 @@ static void change(void)
     u32 want = choice;
 
     go = 0;
-    if (!resting || (want && api->card_busy()) || net_drop())
+    if (!resting || (want && api->card_busy()) || net_drop() || trial_try(0))
         return;                             /* the next step asks again */
     if (want) {
         why = net_load(&models[want - 1]);
@@ -848,11 +885,12 @@ static void change(void)
             LOG(OMK_LOG_WARN, "%s: %s: not used", models[want - 1].file, why);
             told = want;
             net_drop();
-        } else if (check != CHECK_NONE && passed != head.crc && trial_write("trying", head.crc)) {
+        } else if (check != CHECK_NONE && !trial_passed(&trial, head.crc) && trial_try(1)) {
             net_drop();
             return;                         /* the card is busy: the next step asks again */
         } else {
             loaded = want;
+            trial_from = did.passes;
             LOG(OMK_LOG_INFO, "looking for %s%s%s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
                 find_has_eyes(&head) ? " and their eyes" : "", find_has_beaks(&head) ? " and heads" : "", head.memory >> 10, (u32)head.heads, net.est_us);
         }
@@ -1049,7 +1087,11 @@ static void tick(void *ctx)
 
 static void on_power(u32 event, void *ctx)
 {
+    u32 n = event == OMK_POWER_RESUME || event == OMK_POWER_WAKE || stop || !trial.trying ? 0 : trial.number;
+
     (void)ctx;
+    if (store && n != ended && !api->store_set(store, KEY_ENDED, &n, sizeof(n), OMK_STORE_PERSIST))
+        ended = n;                          /* switched off, not gone down, while a detector was tried */
     power = event == OMK_POWER_RESUME || event == OMK_POWER_WAKE;
 }
 
@@ -1181,7 +1223,7 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     test = api->cfg_bool(self, "test", 0);
     saves = (u32)api->cfg_int(self, "save", 0);
     saves = saves > 9 ? 0 : saves;
-    store = api->store_open(self, 64);
+    store = api->store_open(self, 96);
     find_models();
     if (model_n || saves) {
         if (api->svc_find(self, OMK_ENGINE_SVC, OMK_ENGINE_VERSION, &p, 0) || !p) {
@@ -1217,6 +1259,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     p = 0;
     if (!api->svc_find(self, CADBIRD_SVC, CADBIRD_SVC_VERSION, &p, 0))
         focus = (const cadbird_subject *)p;
+    if (!api->svc_find(self, OM5M2_CROP_SVC, OM5M2_CROP_VERSION, &p, 0))
+        crop = (const om5m2_crop *)p;
     if (api->on_power(self, on_power, 0) || api->every(self, TICK_MS, tick, 0) ||
         api->svc_offer(self, CADFIND_SVC, CADFIND_SVC_VERSION, &table, sizeof(table)))
         return 3;
