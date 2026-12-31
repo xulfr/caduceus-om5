@@ -58,6 +58,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),
     (r'su_settings|home\w*|palette_\w+|studio_palette\w*', 'gen-more-settings'),
     (r'su_(rail|railed|used|place|home)|sk_(go|to_rail|enter|back|places?)', 'gen-ok-rail mono-tools gen-more-grid'),
+    (r'su_(icon|sign)|#define RAIL_.*', 'gen-ok-rail mono-tools gen-more-copy touch-more'),     # D320: the tools' signs, on the rail and in Copy
     # stripkeys.h, the keys; cadcolor.c, what they do
     (r'sk_(menu|leave|over|to_looks)', 'menu-shooting gen-saves-each-way'),
     (r'sk_(edit|fresh)|SK_FIRST', 'first-tool gen-options gen-options-mono'),
