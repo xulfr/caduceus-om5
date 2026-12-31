@@ -17,8 +17,11 @@
 #define FIND_EYE_FAINT (-229376)            /* an eye that speaks for its box: -3.5; what it adds: a fifth of what it has over that, */
 #define FIND_EYE_ADDS 58982                 /* at most 0.9 */
 #define FIND_EYE_SCORE 5u                   /* its channels in its map: the score, then the place */
+#define FIND_HEAD_LEAST (-55525)            /* a head: 30 % */
+#define FIND_HEAD_SCORE 8u                  /* its channels: the score, the place, the side */
 #define FIND_CELLS 256u                     /* the cells and eyes of a pass that are looked at: the best */
 #define FIND_EYES 64u
+#define FIND_HEADS_SEEN 32u
 #define FIND_AGREE 2u                       /* passes that must show a new subject in the same place */
 #define FIND_AGREE_IN 3u                    /* passes from one of them to the next */
 #define FIND_SWITCH 3u                      /* passes in which another box must be better than the subject's */
@@ -40,6 +43,13 @@ typedef struct {
     s32 unit[3];                            /* 2^24 / scale of the eye's score, and of its place from the cell's middle in cells */
 } find_eyes;
 
+/* The map that also has the heads, each a square. No "HED1": a detector without */
+typedef struct {
+    char magic[4];
+    u32 map;
+    s32 unit[4];                            /* 2^24 / scale of the head's score, its place as an eye's, and its side as a box's */
+} find_beaks;
+
 /* What the maps of a picture made from `seed` must come out as. No "CHK1": a file made without */
 typedef struct {
     char magic[4];
@@ -58,6 +68,7 @@ typedef struct {
     find_check check;
     char layers_magic[4];                   /* "LAY1": that many find_layer after the blob */
     u32 layers;
+    find_beaks beaks;
 } find_head;
 
 #define FIND_LAYERS 32u
@@ -86,7 +97,8 @@ typedef struct {
 typedef struct {
     find_box cell[FIND_CELLS];
     find_spot eye[FIND_EYES];
-    u32 cells, eyes;
+    find_box beak[FIND_HEADS_SEEN];         /* the heads */
+    u32 cells, eyes, beaks;
     u8 used[FIND_CELLS];
 } find_pool;
 
@@ -107,6 +119,11 @@ static inline int find_tag(const char *a, const char *b)
 static inline int find_has_eyes(const find_head *h)
 {
     return find_tag(h->eyes.magic, "EYE1");
+}
+
+static inline int find_has_beaks(const find_head *h)
+{
+    return find_tag(h->beaks.magic, "HED1");
 }
 
 static inline int find_has_check(const find_head *h)
@@ -143,6 +160,13 @@ static inline const char *find_head_bad(const find_head *h, u32 width, u32 heigh
             return "eyes in a map that has none";
         for (i = 0; i < 3; i++)
             if (h->eyes.unit[i] < 1 || h->eyes.unit[i] >= 1 << 23)
+                return "a scale out of range";
+    }
+    if (find_has_beaks(h)) {
+        if (h->beaks.map >= h->heads || h->map[h->beaks.map].channels < FIND_HEAD_SCORE + 4)
+            return "heads in a map that has none";
+        for (i = 0; i < 4; i++)
+            if (h->beaks.unit[i] < 1 || h->beaks.unit[i] >= 1 << 23)
                 return "a scale out of range";
     }
     return 0;
@@ -294,6 +318,41 @@ static inline void find_collect(const find_head *h, const volatile u8 *mem, find
     }
 }
 
+/* The heads of a detector that has them. Few cells reach the least, so each value is read by itself */
+static inline void find_collect_beaks(const find_head *h, const volatile u8 *mem, find_pool *pool)
+{
+    const find_map *m = &h->map[find_has_beaks(h) ? h->beaks.map : 0];
+    const volatile s16 *maps = (const volatile s16 *)(mem + m->at);
+    u32 x, y, k, step = m->vectors * 32u;
+    s32 least = FIND_HEAD_LEAST;
+
+    pool->beaks = 0;
+    if (!find_has_beaks(h))
+        return;
+    for (y = 0; y < m->rows; y++) {
+        const volatile s16 *row = maps + (y * m->channels + FIND_HEAD_SCORE) * step;
+        u32 pair = 0;
+
+        for (x = 0; x < m->cols; x++) {
+            find_box b;
+
+            if (!(x & 1))
+                pair = ((const volatile u32 *)row)[x >> 1];
+            b.score = find_real((s16)(x & 1 ? pair >> 16 : pair), h->beaks.unit[0]);
+            if (b.score < least)
+                continue;
+            k = find_place(pool->beak, sizeof(b), pool->beaks, FIND_HEADS_SEEN, b.score, &least);
+            if (k == FIND_HEADS_SEEN)
+                continue;
+            b.x = ((s32)(x << 16) + 0x8000 + find_clamp(find_real(row[step + x], h->beaks.unit[1]), 16 << 16)) * (s32)m->cell / 4096;
+            b.y = ((s32)(y << 16) + 0x8000 + find_clamp(find_real(row[2 * step + x], h->beaks.unit[2]), 16 << 16)) * (s32)m->cell / 4096;
+            b.w = b.h = find_side(find_real(row[3 * step + x], h->beaks.unit[3]), m->cell);
+            pool->beak[k] = b;
+            pool->beaks += k == pool->beaks;
+        }
+    }
+}
+
 /* The best eye whose place is in the box; 0 - none that good */
 static inline const find_spot *find_best_eye(const find_pool *p, const find_box *b, s32 least)
 {
@@ -307,6 +366,19 @@ static inline const find_spot *find_best_eye(const find_pool *p, const find_box 
         if (e->score >= least && (!best || e->score > best->score) && find_high(dx, -dx) * 2 <= b->w && find_high(dy, -dy) * 2 <= b->h)
             best = e;
     }
+    return best;
+}
+
+/* The best head whose middle is in the box; 0 - none */
+static inline int find_inside(const find_box *a, const find_box *b);
+static inline const find_box *find_best_beak(const find_pool *p, const find_box *b)
+{
+    const find_box *best = 0;
+    u32 i;
+
+    for (i = 0; i < p->beaks; i++)
+        if ((!best || p->beak[i].score > best->score) && find_inside(&p->beak[i], b))
+            best = &p->beak[i];
     return best;
 }
 

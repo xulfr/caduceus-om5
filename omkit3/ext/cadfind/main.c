@@ -100,7 +100,7 @@ static volatile u32 save_ask, save_ready;
 enum { CHECK_NONE, CHECK_PROBE, CHECK_ASK, CHECK_LAYERS, CHECK_RIGHT, CHECK_WRONG };
 static volatile u32 check;                  /* the network against its file's own answer, once after it is loaded */
 static volatile struct {
-    u32 pictures, passes, seen, eyes, zooms, held, far, others, busy, bad, no_view;
+    u32 pictures, passes, seen, eyes, beaks, zooms, held, far, others, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
     s32 top;
     s16 x, y, w, h;
@@ -122,6 +122,8 @@ static find_pool pool;
 static find_subject subject;
 static s32 eye_x, eye_y;
 static u32 eye_on;                          /* the subject's eye: passes it still stands for, 0 none */
+static find_box beak;
+static u32 beak_on;                         /* its head, the same way: aimed at when there is no eye */
 static s32 point_x = 256 * 16, point_y = 192 * 16;      /* where the photographer points, in the detector's picture */
 static int held;                            /* the camera focuses now, or the shutter button is half down */
 static int close_up;                        /* the last pass was a closer look */
@@ -193,7 +195,7 @@ static void frame_draw(u32 n)
 static void lose(void)
 {
     if (subject.on || drawn) {
-        subject.on = subject.others = subject.lasts = subject.want_n = eye_on = 0;
+        subject.on = subject.others = subject.lasts = subject.want_n = eye_on = beak_on = 0;
         if (focus)
             focus->clear();
         frame_clear();
@@ -226,7 +228,7 @@ static void subject_out(int seen)
     if (!seen)
         return;
     f = find_to_frame(&subject.box);
-    e = eye_on ? find_eye_frame(&subject.box, eye_x, eye_y) : f;
+    e = eye_on ? find_eye_frame(&subject.box, eye_x, eye_y) : beak_on ? find_to_frame(&beak) : f;
     did.x = f.x, did.y = f.y, did.w = f.w, did.h = f.h;
     if (focus) {
         a.x = f.x, a.y = f.y, a.w = f.w, a.h = f.h;
@@ -243,7 +245,7 @@ static void subject_out(int seen)
     frame_put(&n, f, c);
     if (c == WHITE)
         frame_put(&n, find_around(&f, AROUND), c);
-    if (eye_on)
+    if (eye_on || beak_on)
         frame_put(&n, e, c);
     for (i = 0; i < subject.others && n < FRAMES; i++)
         frame_put(&n, find_to_frame(&subject.other[i]), GREY);
@@ -441,10 +443,28 @@ static void point_read(void)
 }
 
 /* The subject's eye in this pass; a pass or two without it is no reason to go to the body and back */
+static void beak_find(int seen, const find_box *was)
+{
+    const find_box *b = seen ? find_best_beak(&pool, &subject.box) : 0;
+
+    if (b) {
+        beak = *b;
+        beak_on = EYE_PASSES;
+        did.beaks++;
+        return;
+    }
+    if (!beak_on || !seen)
+        return;
+    beak.x += subject.box.x - was->x, beak.y += subject.box.y - was->y;
+    beak_on = find_inside(&beak, &subject.box) ? beak_on - 1 : 0;
+}
+
 static void eye_find(int seen, const find_box *was)
 {
     const find_spot *e = seen ? find_best_eye(&pool, &subject.box, FIND_EYE_LEAST) : 0;
     find_box at;
+
+    beak_find(seen, was);
 
     if (e) {
         eye_x = e->x, eye_y = e->y;
@@ -511,10 +531,15 @@ static int pass(void)
         return 1;
     t = x->ticks();
     n = find_boxes(&head, maps, FIND_KEEP, &pool, boxes, &top);
+    find_collect_beaks(&head, maps, &pool);
     if (close_up) {
         n = find_zoomed(&zoom, boxes, n);
         for (i = 0; i < pool.eyes; i++)
             find_out(&zoom, &pool.eye[i].x, &pool.eye[i].y);
+        for (i = 0; i < pool.beaks; i++) {
+            find_out(&zoom, &pool.beak[i].x, &pool.beak[i].y);
+            pool.beak[i].w /= 2, pool.beak[i].h /= 2;
+        }
         did.zooms++;
     }
     was = subject.box;
@@ -701,7 +726,7 @@ static void trial_step(void)
 static int net_drop(void)
 {
     check = CHECK_NONE;
-    eye_on = 0;
+    eye_on = beak_on = 0;
     maps = 0;
     picture = 0;
     if (net.block && eng->free(self, net.block))
@@ -730,8 +755,8 @@ static void change(void)
             return;                         /* the card is busy: the next step asks again */
         } else {
             loaded = want;
-            LOG(OMK_LOG_INFO, "looking for %s%s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
-                find_has_eyes(&head) ? " and their eyes" : "", head.memory >> 10, (u32)head.heads, net.est_us);
+            LOG(OMK_LOG_INFO, "looking for %s%s%s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
+                find_has_eyes(&head) ? " and their eyes" : "", find_has_beaks(&head) ? " and heads" : "", head.memory >> 10, (u32)head.heads, net.est_us);
         }
     }
     if (!picture && !model_n && saves && net_memory) {      /* without a detector: the pictures alone */
@@ -806,7 +831,7 @@ static const char *layer_name(u32 i)
 
 static void report(u32 now)
 {
-    static u32 last, pictures, passes, seen, eyes, zooms, helds, fars, others, ends, checked;
+    static u32 last, pictures, passes, seen, eyes, beaks, zooms, helds, fars, others, ends, checked;
     u32 ms = now - last, p = did.passes - passes;
 
     if (stop && !ends) {
@@ -839,8 +864,8 @@ static void report(u32 now)
             "the rest %u us; busy %u, failed %u, no picture %u", p, ms, did.pictures - pictures, did.seen - seen, did.eyes - eyes, did.top,
             (int)did.x, (int)did.y, (int)did.w, (int)did.h, did.front_us, did.net_us, did.cpu_us, did.busy, did.bad, did.no_view);
     if (did.pictures != pictures)
-        LOG(OMK_LOG_INFO, "%u closer looks, focusing in %u passes, out of its reach in %u, others %u; pointing at %d,%d", did.zooms - zooms,
-            did.held - helds, did.far - fars, did.others - others, (int)(point_x * 5 / 64), (int)(point_y * 5 / 64));
+        LOG(OMK_LOG_INFO, "%u closer looks, focusing in %u passes, out of its reach in %u, others %u, its head in %u; pointing at %d,%d", did.zooms - zooms,
+            did.held - helds, did.far - fars, did.others - others, did.beaks - beaks, (int)(point_x * 5 / 64), (int)(point_y * 5 / 64));
     zooms = did.zooms;
     helds = did.held;
     fars = did.far;
@@ -850,6 +875,7 @@ static void report(u32 now)
     passes = did.passes;
     seen = did.seen;
     eyes = did.eyes;
+    beaks = did.beaks;
 }
 
 static u32 stored, stored_last, stored_buttons;     /* what the store holds */

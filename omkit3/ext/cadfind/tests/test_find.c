@@ -273,7 +273,7 @@ static void test_head(void)
 {
     find_head h = head;
 
-    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 && !find_head_bad(&head, 512, 384));
+    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 + 24 && (u8 *)&head.beaks - (u8 *)&head == 216 && !find_head_bad(&head, 512, 384));
     h.magic[1] = 'x';
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[2].at = MEM - 64;
@@ -281,6 +281,60 @@ static void test_head(void)
     h = head, h.picture += 64;
     CHECK(find_head_bad(&h, 512, 384) != 0);
     CHECK(find_head_bad(&head, 480, 384) != 0);
+}
+
+/* A map of 12 channels: a head's score, place and side; none in a detector without the tag */
+static void beak_put(u32 x, u32 y, double score, double dx, double dy, double side)
+{
+    double v[4];
+    u32 k;
+
+    v[0] = score, v[1] = dx, v[2] = dy, v[3] = side;
+    for (k = 0; k < 4; k++)
+        *value(0, 8 + k, x, y) = (s16)(v[k] * (1 << 24) / head.beaks.unit[k] + (v[k] < 0 ? -0.5 : 0.5));
+}
+
+static void test_beaks(void)
+{
+    find_head keep = head, h;
+    find_box b = box(2, 200, 160, 80, 48);                      /* 160..240, 136..184 */
+    const find_box *a;
+    u32 i, k;
+
+    memset(&net, 0, sizeof(net));
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(!pool.beaks && !find_best_beak(&pool, &b));
+    memcpy(head.beaks.magic, "HED1", 4);
+    for (k = 0; k < 4; k++)
+        head.beaks.unit[k] = (1 << 24) / (900 + 500 * (s32)k);
+    CHECK(find_head_bad(&head, 512, 384) != 0);                 /* 8 channels: no heads in it */
+    head.map[0].channels = 12;
+    for (i = 1; i < 3; i++)
+        head.map[i].at += 48 * 4 * 128;
+    CHECK(!find_head_bad(&head, 512, 384));
+    h = head, h.beaks.unit[3] = 0;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    h = head, h.beaks.map = 3;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    for (k = 0; k < 48; k++)
+        for (i = 0; i < 64; i++)
+            beak_put(i, k, -5, 0, 0, 1);
+    beak_put(40, 20, 6, 0, 0, 1);                               /* another bird's, better */
+    beak_put(22, 18, -0.9, 0, 0, 1);                            /* 29 %: not enough */
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(pool.beaks == 1 && !find_best_beak(&pool, &b));
+    beak_put(23, 18, -0.8, 0.25, -0.5, 1.5);                    /* 18 pixels, round (190, 144) */
+    beak_put(20, 17, 3, -2, 0, 1);                              /* better, its middle left of the box */
+    find_collect_beaks(&head, net.b, &pool);
+    a = find_best_beak(&pool, &b);
+    CHECK(a && abs(a->x - 190 * 16) < 3 && abs(a->y - 144 * 16) < 3 && abs(a->w - 18 * 16) < 4 && a->w == a->h);
+    for (i = 0; i < 64 * 48; i++)                               /* more than there is room for: the best stay */
+        beak_put(i % 64, i / 64, 0.001 * (i * 7 % 3072), 0, 0, 1);
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(pool.beaks == FIND_HEADS_SEEN);
+    for (i = 0; i < pool.beaks; i++)
+        CHECK(pool.beak[i].score / 65536.0 > 0.001 * (3072 - (int)FIND_HEADS_SEEN) - 0.01);
+    head = keep;
 }
 
 static double sixteen(double v)
@@ -484,6 +538,7 @@ int main(void)
     make_head();
     test_head();
     test_eyes();
+    test_beaks();
     test_check();
     test_layers();
     test_cells();
