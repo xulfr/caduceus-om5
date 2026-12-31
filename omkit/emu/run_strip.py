@@ -9,8 +9,11 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
-"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN ("recipes": as RECIPES.TXT, D242); with "looks_in": "OM3MOD" or "EP7MOD" in that
-folder at the top of the card, where the other camera has it (D140).
+Every card has the RECIPES.TXT of look_file.cjs `card`: four colour recipes and six in black and white; "recipes": false leaves it out (Studio's starters), "newer": true adds a RECIPES.BAK with
+one more, saved since (D272).
+"looks": "om3" or "ep7" adds LookLab's library as that camera's file in its own folder, OM3MOD or EP7MOD (D140); its looks are under Add.
+`item` is told by list: a recipe's place in Colour or Mono (0..), 1000 and up in Add, 1100 and up its black and white ones, below 0 as in liblist.h. `copies`: how many
+recipes there are more than at the opening.
 "photos": true puts two photos in the card's DCIM (made up: cadcolor/tests/photo_fixture.h).
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
@@ -31,6 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OMK_HOOK = '0x605af510'
+MONO_PRESETS = 6
 OPEN = 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:900'
 
 
@@ -65,6 +69,13 @@ def read(log):
             r = json.loads(line[6:]) or {}
             out.append(dict(r, state=state, token=tok))
             tok = None
+    for r in out:
+        n = [r.get('copies', 0) & 0xffff, r.get('copies', 0) >> 16]
+        colours = r.get('adds', 0) + n[0]
+        i = r.get('item', 0)
+        if i >= 0:
+            r['item'] = 1000 + i if i < r.get('adds', 0) else i - r['adds'] if i < colours else 1100 + i - colours if i < colours + MONO_PRESETS else i - colours - MONO_PRESETS
+        r['copies'] = sum(n)
     return out
 
 
@@ -74,16 +85,18 @@ def one(a, case):
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
     card = (a.build / case.get('card', 'card-studio')).resolve()
-    if any(case.get(k) for k in ('cadcolor', 'films', 'looks', 'photos')):   # the card with more on it
-        card = (a.out / 'cards' / name).resolve()
-        shutil.copytree(a.build / case.get('card', 'card-studio'), card)
+    shutil.copytree(card, a.out / 'cards' / name)
+    card = (a.out / 'cards' / name).resolve()
+    for what in ['card'] * case.get('recipes', True) + ['newer'] * case.get('newer', False):
+        (card / 'OMKIT/CADCOLOR').mkdir(parents=True, exist_ok=True)
+        subprocess.run(['node', str(HERE / 'look_file.cjs'), what, str(card / 'OMKIT/CADCOLOR')], check=True)
     if case.get('films'):
         shutil.copytree(a.build / 'card-camera/OMKIT/FILMLOOK', card / 'OMKIT/FILMLOOK')  # sess.mjs leaves the long names out
     if case.get('cadcolor'):
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
     if case.get('looks'):
-        folder = card / case.get('looks_in', 'OMKIT/CADCOLOR')
+        folder = card / {'om3': 'OM3MOD', 'ep7': 'EP7MOD'}[case['looks']]
         folder.mkdir(parents=True, exist_ok=True)
         subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(folder)], check=True)
     if case.get('photos'):
@@ -106,6 +119,8 @@ def one(a, case):
     got = read(log)                                          # the start itself has no record
     got = got[len([t for t in first if not t.startswith(('poke:', 'set:'))]) - 1:]    # from the opening
     before = got[0] if got else {}
+    for r in got[1:] + got[:1]:
+        r['copies'] = r.get('copies', 0) - before.get('copies', 0)
     marks = {}
     asked = [s for s in steps if not s[0].startswith(('poke:', 'set:'))]
     for i, ((tok, *want), r) in enumerate(zip(asked, got[1:])):

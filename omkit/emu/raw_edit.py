@@ -68,7 +68,7 @@ CASES = {
     # a Colour Profile in force: the edit starts with it, before the first recipe it comes back
     'in-use': (['profile:54', OK, LOOK, FRONT % 1, LOOK, FRONT % -1, LOOK, MENU, LOOK],
                [(11, 1, 2), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 405], ['starts with the profile in force']),
-    # recipes with an effect (an OM-3 look file made by look_file.cjs, Clarity +2): core's subject, the large layout
+    # recipes with an effect (made by look_file.cjs, Clarity +2): core's subject, the large layout
     'effects': ([OK, FRONT % 1, LOOK, FRONT % 1, LOOK, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
                 ['starts with no profile', r'subject key 11: .* clarity 2', r'made with the look \(look 1', 'no subject']),
     # a saved photo in Studio (D118), left by a half-press, then the RAW edit: colour, and a monochrome one's memory
@@ -134,7 +134,8 @@ def run(a, name, write_at):
     folder = a.build / 'card-camera-debug'
     if name == 'effects':
         folder = Path(shutil.copytree(folder, out / 'card'))
-        subprocess.run(['node', HERE / 'look_file.cjs', 'om3', folder / 'OMKIT/CADCOLOR'], check=True)
+        (folder / 'OMKIT/CADCOLOR').mkdir(exist_ok=True)
+        subprocess.run(['node', HERE / 'look_file.cjs', 'effects', folder / 'OMKIT/CADCOLOR'], check=True)
         ini = folder / 'OMKIT/OMKIT.INI'
         ini.write_text(ini.read_text().replace('effects = off', 'effects = on'))
     if name == 'after-photo':

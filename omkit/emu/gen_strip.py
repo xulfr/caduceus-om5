@@ -103,7 +103,7 @@ def colour(name, about, place, **extra):
 
 def mono(name, about, place, **extra):
     c = Case(f'gen-{name}', about, **extra)
-    c('sub+1', kind=1, item=4)
+    c('sub+1', kind=1, item=0)
     c(f'tool:{place}', place=place, tool=place - 1, rail=0, view=0, row=0, dirty=0)
     return c
 
@@ -131,7 +131,8 @@ def looks():
     c('main+9', item=3)
     c('left', item=2)
     c('right', item=3)
-    c('delete', item=3, sub=0, message='Only your own can be deleted')
+    c('delete', item=3, sub=5, choice=0)
+    c('menu', item=3, sub=0)
     c('main-9', item=-5)
     c('main+1', item=0)
     c('on:sector,2', item=1, rail=0, sub=0)
@@ -172,7 +173,7 @@ def looks():
     c('menu', rail=1, place=1)
     c('menu', place=0, rail=0, copies=0)
     c('wait:3000', copies=0)
-    c('on:view,1', kind=1, item=4)
+    c('on:view,1', kind=1, item=0)
     c('on:view,2', kind=2, item=-18)
     c('on:view,3', kind=2, item=-26)
     c('on:view,3', kind=2, item=-26)
@@ -181,24 +182,28 @@ def looks():
     c('wait:2000', visit=0, state='0x108')
     yield c
 
-    c = Case('gen-lists', 'The rear dial changes the list, stopping at Colour and Art; each list is found where it was left')
+    c = Case('gen-lists', 'The rear dial changes the list, stopping at Colour and Add; each list is found where it was left')
     c('wait:100', kind=2, item=-18)
     c('sub-1', kind=2, item=-26)
-    c('sub-1', kind=2, item=-26)
     c('main+4', item=-30)
+    c('sub-1', kind=0, item=1000)                     # Add: the starters
+    c('sub-1', kind=0, item=1000)
+    c('main+1', item=1001)
+    c('sub+1', kind=2, item=-30)
     c('sub+1', kind=2, item=-18)
     c('main+1', item=-19)
-    c('sub+1', kind=1, item=4)
-    c('main+2', item=6)
+    c('sub+1', kind=1, item=0)
+    c('main+2', item=2)
     c('sub+1', kind=0, item=0)
     c('sub+1', kind=0, item=0)
     c('main+1', item=1)
-    c('sub-1', kind=1, item=6)
+    c('sub-1', kind=1, item=2)
     c('sub-1', kind=2, item=-19)
     c('sub-1', kind=2, item=-30)
+    c('sub-1', kind=0, item=1001)
     c('sub+9', kind=0, item=1)
     c('info', sub=7)
-    c('sub-1', kind=1, item=6, sub=7)                 # the card goes along
+    c('sub-1', kind=1, item=2, sub=7)                 # the card goes along
     c('sub-1', kind=2, item=-19, sub=0)
     c('info', sub=0)
     c('up', sub=0, message='No options for a camera mode')
@@ -206,10 +211,57 @@ def looks():
     c('wait:2000', visit=0, state='0x108')
     yield c
 
+    c = Case('gen-add', 'Add (D271): a starter used becomes a recipe, once; one that is edited too; a black and white one goes to Mono')
+    c('sub-2', kind=0, place=0, item=1000)
+    c('main+2', item=1002)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', kind=0, item=4, copies=1, job=0)    # last of the Colour list
+    c('sub-9', item=1000)
+    c('main+2', item=1002)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=3)
+    c('wait:900', item=4, copies=1)                   # the same: not added again
+    c('sub-9', item=1000)
+    c('main+1', item=1001)
+    c('tool:4', place=4, dirty=0)
+    c('main+1', dirty=1)
+    c('menu', rail=1)
+    c('menu', place=0)
+    c('wait:3000')
+    c('info', kind=0, item=5, copies=2, dirty=0, job=0)
+    c('info', sub=0)
+    c('sub-9', kind=0)
+    c('main+30', kind=1, item=1105)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=4)
+    c('wait:900', kind=1, item='<1000', job=0)
+    c('menu', visit=0)
+    yield c
+
+    c = Case('gen-starters', 'A new card, no recipe file: ten colour and six black and white recipes; the first change makes the folder and the file', recipes=False)
+    c('sub+2', kind=0, item=0)
+    c('main+12', item=9)
+    c('sub-1', kind=1, item=0)
+    c('main+9', item=5)
+    c('sub+1', kind=0, item=9)
+    c('delete', sub=5)
+    c('sub-1', choice=1)
+    c('ok', sub=0)
+    c('wait:3000', copies=-1, job=0, message='Deleted')
+    c('menu', visit=0)
+    yield c
+
     c = Case('gen-options', 'Up: the options by every key and by touch; New recipe from this, Favourite, Rename, Delete')
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
-    c('up', sub=6, grid=0, can=921)
+    c('up', sub=6, grid=0, can=1017)
     c('up', sub=6, grid=0)
     c('left', grid=0)
     c('right', grid=1)
@@ -218,7 +270,8 @@ def looks():
     c('sub-1', grid=4)
     c('sub-1', grid=4)
     c('sub+1', grid=3)
-    c('ok', sub=6, copies=0)                          # Delete: the card's
+    c('ok', sub=5, choice=0)                          # Delete: asked
+    c('menu', sub=6, grid=3, copies=0)
     c('up', grid=1)
     c('down', grid=3)
     c('down', grid=4, rail=0)                         # the fifth is alone on its row
@@ -266,21 +319,21 @@ def looks():
     yield c
 
     c = Case('gen-options-mono', 'The options of a mono recipe: New recipe from this, Rename, Delete')
-    c('sub+1', kind=1, item=4)
-    c('main+1', item=5)
-    c('up', sub=6, grid=0, can=921)
+    c('sub+1', kind=1, item=0)
+    c('main+1', item=1)
+    c('up', sub=6, grid=0, can=1017)
     c('ok', sub=0)
     c('wait:3000', job=0, place=4, rail=0, dirty=0, message='Your copy: Red Filter 2')
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
-    c('wait:3000', item=10)                 # the record is written at a key: the next one shows the save is over
+    c('wait:3000', item=6)                 # the record is written at a key: the next one shows the save is over
     c('up', sub=6, can=1017, job=0)
     c('main+2', grid=2)
     c('ok', sub=4)
     c('main+1', sub=4)
     c('ok', sub=0)
-    c('wait:3000', job=0, place=0, item=10, message='Renamed')
+    c('wait:3000', job=0, place=0, item=6, message='Renamed')
     c('up', sub=6)
     c('main+3', grid=3)
     c('ok', sub=5)
@@ -290,20 +343,21 @@ def looks():
     c('menu', visit=0)
     yield c
 
-    c = Case('gen-looks-mono', 'Mono: every recipe to both ends, the trash on Studio\'s own, New recipe')
-    c('sub+1', kind=1, item=4, place=0)
+    c = Case('gen-looks-mono', 'Mono: every recipe to both ends, the trash, New recipe')
+    c('sub+1', kind=1, item=0, place=0)
     c('main-1', item=-8)
     c('main-1', item=-8)
     c('delete', item=-8, sub=0)
-    for i in range(4, 10):
+    for i in range(6):
         c('main+1', item=i, dirty=0)
-    c('main+1', item=9)
+    c('main+1', item=5)
     c('main-12', item=-8)
-    c('main+12', item=9)
-    c('left', item=8)
-    c('right', item=9)
-    c('delete', item=9, sub=0, message='Only your own can be deleted')
-    c('on:sector,5', item=8)
+    c('main+12', item=5)
+    c('left', item=4)
+    c('right', item=5)
+    c('delete', item=5, sub=5, choice=0)
+    c('menu', item=5, sub=0)
+    c('on:sector,5', item=4)
     c('info', sub=7)
     c('info', sub=0)
     c('down', rail=0, place=4, dirty=0)
@@ -392,7 +446,7 @@ def colour_tools():
     c('on:ctl,0', row=0)
     c('delete', now=8)
     c('menu', rail=1)
-    c('delete', message='Reset')          # by now the look is a saved copy, started from itself
+    c('delete', message='Reset')          # as it was opened
     leave(c, 1)
     yield c
 
@@ -983,7 +1037,7 @@ def stock_settings():
 
 def more():
     c = colour('more-grid', 'More: the ten items by every key, what cannot be done, the recipe card, MENU', 10)
-    c('wait:100', grid=0, can=923)
+    c('wait:100', grid=0, can=1019)
     for i in range(1, 10):
         c('sub-1', grid=i)
     c('sub-1', grid=9)
@@ -1002,9 +1056,11 @@ def more():
     c('sub-2', grid=2)
     c('ok', sub=0)                                   # Undo: nothing changed
     c('sub-3', grid=5)
-    c('ok', sub=0)                                   # Rename: not a copy of one's own
+    c('ok', sub=4)                                   # Rename
+    c('menu', sub=0)
     c('sub-1', grid=6)
-    c('ok', sub=0)
+    c('ok', sub=5, choice=0)                         # Delete: asked
+    c('menu', sub=0)
     c('on:item,2', grid=2)
     c('on:item,2', sub=0)
     c('down', grid=7)
@@ -1135,7 +1191,7 @@ def more():
     c = Case('gen-more-undo-fav', 'Undo changes, Favourite on and off, the favourite first in the list')
     c('sub+2', kind=0, item=0)
     c('main+2', item=2)
-    c('tool:10', place=10, can=923)
+    c('tool:10', place=10, can=1019)
     c('on:item,4', grid=4)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
@@ -1155,7 +1211,7 @@ def more():
     c('main+2', value='^' + own, dirty=1)
     c('on:rail,10', place=10)
     c('wait:3000')
-    c('on:item,2', grid=2, copies=1)
+    c('on:item,2', grid=2, copies=0)
     c('ok', message='As it was opened')
     c('wait:3000')
     c('on:rail,4', place=4, value='$' + own)
@@ -1247,12 +1303,12 @@ def longer():
     c('main+1', value=2, dirty=1)
     c('menu', rail=1)                                 # MENU
     c('menu', place=0)
-    c('wait:3000', copies=1)
-    c('tool:4', place=4, value=2, item=4)
-    c('wait:100', copies=1, dirty=0)
+    c('wait:3000', copies=0)
+    c('tool:4', place=4, value=2, item=0)
+    c('wait:100', copies=0, dirty=0)
     c('main+1', value=3)                              # along the rail
     c('on:rail,0', place=0)
-    c('wait:3000', copies=1)
+    c('wait:3000', copies=0)
     c('tool:4', value=3, dirty=0)
     c('main+1', value=4)                              # INFO, then MENU
     c('info', view=1, value=4)
@@ -1260,28 +1316,28 @@ def longer():
     c('info', view=0)
     c('up', param=12, value=4)                        # back from the Wheel view the row is Hue (D104): Saturation kept
     c('menu', rail=1)
-    c('wait:3000', copies=1)
-    c('on:rail,4', value=4, dirty=0, copies=1)
+    c('wait:3000', copies=0)
+    c('on:rail,4', value=4, dirty=0, copies=0)
     c('main+1', value=5)                              # OK
     c('ok', visit=0)
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
     c('ok', state='0x418', visit=2)
-    c('wait:900', copies=1, item=4)
-    c('tool:4', value=5, copies=1, dirty=0)
+    c('wait:900', copies=0, item=0)
+    c('tool:4', value=5, copies=0, dirty=0)
     c('main+1', value=6)                              # half-press
     c('s1', visit=0, state='0x108')
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
     c('ok', state='0x418', visit=3)
-    c('wait:900', copies=1)
-    c('on:rail,4', value=6, copies=1, dirty=0)
+    c('wait:900', copies=0)
+    c('on:rail,4', value=6, copies=0, dirty=0)
     c('menu', rail=1)
-    c('menu', place=0, copies=1)
+    c('menu', place=0, copies=0)
     c('tool:3', place=3)                           # seen, not changed
     c('info', view=1)
-    c('on:rail,0', place=0, copies=1, dirty=0)
-    c('wait:3000', copies=1)
+    c('on:rail,0', place=0, copies=0, dirty=0)
+    c('wait:3000', copies=0)
     c('menu', visit=0)
     yield c
 
@@ -1291,7 +1347,7 @@ def longer():
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
-    c('wait:3000', copies=1)
+    c('wait:3000', copies=0)
     c('ok', visit=0)
     c('wait:3000', state='0x108')
     yield c
@@ -1362,13 +1418,13 @@ def longer():
 
     # cadcolor.c (the home profiles, owner 2026-12-12): Profile 1 of each kind unless More > Settings says, never asked
     c = Case('gen-apply-mono', 'Mono from Natural: OK goes to the home Monochrome Profile unasked; Studio opens on Mono')
-    c('sub+1', kind=1, item=4)
-    c('main+2', item=6)
+    c('sub+1', kind=1, item=0)
+    c('main+2', item=2)
     c('ok', sheet=0, visit=0)
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
     c('ok', state='0x418', visit=2)
-    c('wait:900', kind=1, item=6, place=0)
+    c('wait:900', kind=1, item=2, place=0)
     c('tool:2', place=2)
     c('ok', visit=0)
     c('wait:3000', state='0x108')

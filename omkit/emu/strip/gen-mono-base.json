@@ -1,6 +1,6 @@
 {"name": "gen-mono-base", "about": "Mono Base: the look to start from, the one mixed in and its share, the trash, touch",
  "steps": [
-  ["sub+1", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 0}],
   ["down", {}],
   ["on:rail,1", {"place": 1, "tool": 0, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],

@@ -19,7 +19,7 @@
   ["on:rail,6", {"tool": 5}],
   ["menu"],
   ["menu", {"place": 0, "rail": 0}],
-  ["main+1", {"item": 5}],
+  ["main+1", {"item": 1}],
   ["down", {"place": 4, "tool": 3, "rail": 0}],
   ["s1", {"visit": 0, "state": "0x108"}]
  ]}

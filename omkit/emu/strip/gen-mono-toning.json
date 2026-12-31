@@ -1,6 +1,6 @@
 {"name": "gen-mono-toning", "about": "Mono Toning: five tones, no number, the trash, touch",
  "steps": [
-  ["sub+1", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 0}],
   ["down", {}],
   ["on:rail,3", {"place": 3, "tool": 2, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"rail": 1, "place": 3}],

@@ -1,6 +1,6 @@
 {"name": "gen-mono-detail", "about": "Mono Detail, effects off: two tiles, sharpness and grain, touch",
  "steps": [
-  ["sub+1", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 0}],
   ["down", {}],
   ["on:rail,5", {"place": 5, "tool": 4, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"rail": 1, "place": 5}],

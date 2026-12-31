@@ -1,0 +1,13 @@
+{"name": "newer-leave", "about": "D272: the same, Leave out", "newer": true,
+ "steps": [
+  ["wait:100", {"sub": 10}],
+  ["right", {"choice": 1}],
+  ["ok", {"sub": 0}],
+  ["wait:3000", {}],
+  ["info", {"copies": 0, "job": 0}],
+  ["info", {"sub": 0}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2, "sub": 0, "copies": 0}]
+ ]}

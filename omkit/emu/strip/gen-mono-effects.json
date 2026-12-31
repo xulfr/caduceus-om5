@@ -1,6 +1,6 @@
 {"name": "gen-mono-effects", "about": "Mono Effects: every choice, the number of the first three, the trash, touch",
  "steps": [
-  ["sub+1", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 0}],
   ["down", {}],
   ["on:rail,6", {"place": 6, "tool": 5, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],

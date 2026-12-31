@@ -17,7 +17,7 @@ from pathlib import Path
 import raw_edit
 
 HERE = Path(__file__).resolve().parent
-LOOKS, OWN = r'OM3MOD\\FILMS\.BIN: 20 looks from the OM-3', r'CADCOLOR: (LOOKS|STUDIO)\.BIN: 10 looks'
+LOOKS, OWN = r'OM3MOD\\FILMS\.BIN: 20 looks from the OM-3', r'10 colour and 6 monochrome recipes, 0 missing from the file'
 SAME = 'its OMKit files are the ones this run loaded'
 AGAIN = r'replaced while this run went on \(C:\\OM3MOD\\FILMS\.BIN\): the camera restarts'
 CASES = {   # there at the start; what the computer does ({a} the same file, {b} another); the log's lines, and one that must not be there

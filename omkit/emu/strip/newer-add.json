@@ -1,0 +1,18 @@
+{"name": "newer-add", "about": "D272: RECIPES.TXT from a computer lacks a recipe saved in the camera since: asked first of all; MENU is Later: shooting, and asked at the next opening, Add them puts it in the list, and it is not asked again", "newer": true,
+ "steps": [
+  ["wait:100", {"sub": 10, "choice": 0, "copies": 0}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2, "sub": 10}],
+  ["ok", {"sub": 0}],
+  ["wait:3000", {}],
+  ["info", {"copies": 1, "job": 0}],
+  ["info", {"sub": 0}],
+  ["turn:sub+9", {"kind": 0}],
+  ["turn:main+9", {"item": 4}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 3, "sub": 0, "copies": 1, "item": 4}]
+ ]}

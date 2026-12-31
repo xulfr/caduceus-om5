@@ -348,6 +348,11 @@ static void lab(void)
     CHECK(!strcmp(mlib.copies[0].name,"Bw 2") && mlib.copies[0].saved==4 && mlib.fav[MONO_PRESETS]);
 }
 
+static void new_card(void)                  /* "test_archive starters": the file that Studio's own recipes make */
+{
+    none();again(1);lib=back;mlib=mback;
+    CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
+}
 static int taken(const char *n,void *ctx){for(const char **t=ctx;*t;t++)if(!strcmp(*t,n))return 1;return 0;}
 int main(int argc,char **argv)
 {
@@ -357,6 +362,7 @@ int main(int argc,char **argv)
     api.card_busy=card;api.log=logger;
     srand(7);
     if(argc>1 && !strcmp(argv[1],"sample")){sample();return failed;}
+    if(argc>1 && !strcmp(argv[1],"starters")){new_card();return failed;}
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));

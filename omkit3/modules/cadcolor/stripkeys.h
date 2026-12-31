@@ -830,7 +830,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
 enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
        PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
        PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_FILM, PB_PHOTO, PB_PHOTO_NUM,
-       PB_PHOTO_SEEN, PB_ISO, PB_ISO_YOURS, PB_COUNT };
+       PB_PHOTO_SEEN, PB_ISO, PB_ISO_YOURS, PB_ADDS, PB_COUNT };
 static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
 static int sk_now(void);
 /* The camera's ISO setting as the core task saw it last (-1 not a photo mode), and the photographer's own while a recipe's
@@ -855,6 +855,7 @@ static void sk_probe(void)
     b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;b[PB_FILM]=film_on;     /* the areas a touch can land on, 52 bytes each */
     /* a photo: 1 chosen, 2 on the screen, 4 work under way, its failure from bit 8; its number; the look it is coloured with */
     b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)ph_why()<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
+    b[PB_ADDS]=(u32)imported;               /* the colour items that are Add's, before the recipes */
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 

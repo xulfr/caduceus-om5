@@ -6,7 +6,7 @@
   ["main+1", {"dirty": 1}],
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
-  ["wait:3000", {"copies": 1}],
+  ["wait:3000", {"copies": 0}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}]
  ]}
