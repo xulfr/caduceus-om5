@@ -1674,6 +1674,14 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
     if(s->photo_note){su_box(d,48,12,display_advance(12,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,28,12,300,T_CREAM,s->photo_note);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_under(d,s,lib);return;}
+    if(u->sub==SB_BRING&&u->bring<0){
+        static const char *const ok[1]={"OK"};
+        static char say[96];
+        say[0]=0;ln_put(say,96,&n,u->bring==-1?"These are from the safety copy. A save keeps your file as ":"Some mixes open as plain recipes. A save keeps your file as ");
+        ln_put(say,96,&n,u->kept);ln_put(say,96,&n,".");
+        su_ask(d,s,u->bring==-1?"RECIPES.TXT is damaged":"A part of RECIPES.TXT is damaged",say,ok,1,0,"Go on");
+        su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Later",-1},1);return;
+    }
     if(u->sub==SB_BRING){
         q[0]=0;ln_put(q,40,&n,"Add ");ln_num(q,40,&n,u->bring,0);ln_put(q,40,&n,u->bring>1?" newer recipes?":" newer recipe?");
         su_ask(d,s,q,"Saved in the camera after you copied RECIPES.TXT.",bring,2,u->choice,"Choose");

@@ -142,13 +142,16 @@ Lines end in CR LF (LF is read too). A byte order mark, empty lines and other `#
 each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.
 
 **Reading.** A file that is whole (every line good, none missing) is used. Else the safety copy, if that is whole. If neither is, or if the format is a later one or
-there are too many recipes, what can be read is shown and nothing is ever written over it. With no file at all Studio has its starters (`starters.h`).
+there are too many recipes, what can be read is shown and nothing is ever written over it.
+If the safety copy is used, or a `+` line of a whole file could not be read, Studio says so and the next save first keeps the file as it is as `DAMAGED1.TXT` (the first free number
+up to 9; none free: read only). A file that is only the beginning of the safety copy is a save of the camera's that was cut short: nothing is lost, so nothing is kept (D333). With no file at all Studio has its starters (`starters.h`).
 
 **Saving.** First `RECIPES.BAK`, read back; then `RECIPES.TXT`, read back. One of the two is whole at every moment. Studio does not save over a file that
 changed since it was read.
 
 **A file from a computer** is one that is whole and is not the safety copy. If the safety copy has recipes with a save number above the file's N that are not in it, they were
-made or changed on the camera after the file was copied off: Studio asks once whether to add them.
+made or changed on the camera after the file was copied off: Studio asks whether to add them. Until it is answered a save writes `RECIPES.TXT` alone, with the
+file's own N, so the safety copy keeps them and the question comes back at the next start. If there is no room for all of them, none is added and it is asked again later (D331).
 
 ## Where a look lives in the camera
 

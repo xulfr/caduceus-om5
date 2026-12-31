@@ -120,8 +120,7 @@ static int blend_parse(const u8 *p, u32 n, struct studio_blend *b)
     if (b->share > 100 || k >= n - at)
         return 0;
     for (i = 0; i < k && i < STUDIO_ADJ; i++)
-        if (!bounded(b->adj[i] = (signed char)p[at + i], 24))
-            return 0;
+        b->adj[i] = (signed char)p[at + i]; /* any: a mode chosen, a long way in Kelvin; ws_value keeps each in its range */
     at += k;
     k = p[at++];
     if (2 * k > n - at)
