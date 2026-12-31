@@ -61,11 +61,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `682d527` (the refactored card 0070-`4ecdfae2`, OM-Emu `main` `7b8ada8`): the 40 strip cases `pick.py` gave since `accc56e` and `save-by-touch` (`gen-ok-rail` with its expectation corrected: More has five tiles a line),
-  `raw_edit.py`, `studio_raw.mjs` plain, `colour` and `off`, `omkit-camera-card`, `studio-scp-natural`, OM Kit's `good`, `mod`, `modagain`, `modfail`, `prof`, `profback`, `profedit`, `profsafe`. Before it `427a55d` (card 0070-`25cdf6e6`, OM-Emu `main` `7b8ada8`): the 22 strip cases `pick.py` gave and `save-by-touch`, `raw_edit.py`'s cases, `studio_raw.mjs` plain, `colour` and `off`,
-  `omkit-camera-card`, `studio-scp-natural`, OM Kit's own `good`, `prof`, `profback`, `profedit`, `profsafe`. Not run again since `accc56e`: `usb_looks.py`, `omkit-camera-stillsfx` (on OM-Emu's
-  `fix/e148-ipi-stride`), `omkit-cadkeyt-keys`, `studio-scp-timeout`. The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit. `studio_raw.mjs` and
-  `raw_edit.py` need `OM_FW_DIR` set to the firmware file's folder.
+- Emulator-tested to: `e401ee5` (the one card with the stand-in detector LIGHT, OM-Emu `main` `7b8ada8`): the 18 strip cases `pick.py` gave since `1214f3b` (all 47 for the combination on the build before
+  patches 0082 and 0083), `find_controls.mjs`, `studio_raw.mjs` plain, `colour` and `off`, `raw_edit.py`, `usb_looks.py`, `focus_stack.py`, `omkit-camera-card`, `omkit-cadkeyt-keys`, `studio-scp-natural`, `-dest`, `-timeout`, and
+  OM Kit's `ext`, `good`, `mod`, `modagain`, `modfail`, `prof`, `profback`, `profedit`, `profsafe` with `OMK_STRICT=0` (its strict memory check needs OM Kit's pinned OM-Emu). Not run: `omkit-camera-stillsfx`
+  (on OM-Emu's `fix/e148-ipi-stride`). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit. `studio_raw.mjs`, `raw_edit.py`, `focus_stack.py` and `find_controls.mjs` need `OM_FW_DIR` set.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
