@@ -46,7 +46,7 @@ LookLab keeps your black and white recipes as they are; you edit those on the ca
 | | |
 |---|---|
 | **I copy a file from LookLab to the card** | It becomes your list, exactly as you saved it. |
-| **I changed recipes on the camera in the meantime** | Studio notices that they are not in the new file and asks once: **Add them** or **Leave out**. |
+| **I changed recipes on the camera in the meantime** | Studio notices that they are not in the new file and asks once: **Add them** or **Leave out**. If your list is too full for them it says so: delete some, and it asks again the next time. |
 | **I delete a recipe I am shooting with** | Your photos stay the same until you choose another one. |
 | **The card comes out during a save** | Studio keeps a safety copy beside the file, `RECIPES.BAK`, and uses it by itself. |
 | **I update Caduceus** | Copy the new files into the `OMKIT` folder you have. They hold no recipe file, so yours stays. On a Mac, do not choose **Replace** for a folder: that deletes what is in it. |

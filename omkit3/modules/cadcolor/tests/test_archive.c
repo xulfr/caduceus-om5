@@ -284,12 +284,14 @@ static void computer(void)
             continue;
         }
         if(answer)CHECK(recipes_newer(&api,NULL,&back,&mback,1)==3 && back.count==4 && mback.count==2);
+        else CHECK(!recipes_newer(&api,NULL,&back,&mback,-1) && back.count==2 && mback.count==1);
         if(answer==2){                      /* the power goes in the save: the recipes are still there, one way or the other */
             struct omk_file s[F_COUNT];
             struct studio_archive a=back;struct mono_archive b=mback;
             memcpy(s,files,sizeof(s));
             for(int at=0;at<2*(int)files[BAK].len+60;at+=13){
                 memcpy(files,s,sizeof(s));again(1);recipes_newer(&api,NULL,&back,&mback,0);
+                a=back;b=mback;recipes_newer(&api,NULL,&a,&b,1);
                 room=at;recipes_write(&api,NULL,&a,&b);
                 again(1);
                 int left=recipes_newer(&api,NULL,&back,&mback,0);
@@ -306,6 +308,68 @@ static void computer(void)
     /* the same file put back untouched: no question */
     none();again(1);lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
     again(1);CHECK(!recipes_newer(&api,NULL,&back,&mback,0));
+}
+
+/* D330: a mode chosen is kept as its number + 1 and a Kelvin step can go right across the scale: such a mix comes back too */
+static void far_mix(void)
+{
+    static struct studio_blend b,c;
+    static u8 t[MIX_BYTES];
+    any_copy(&b.base,"Base");any_copy(&b.b,"B");b.on=1;b.share=50;
+    for(int p=0;p<WP_COUNT;p++)for(int way=0;way<2;way++){
+        b.adj[p]=(signed char)(p==WP_ISO?RX_ISO_MAX+1:p==WP_KELVIN?(way?-1:1)*(RX_KELVIN_HI-RX_KELVIN_LO):way?-20:20);
+        CHECK(blend_get(t,blend_put(&b,t),&c) && !memcmp(b.adj,c.adj,STUDIO_ADJ));
+        b.adj[p]=0;
+    }
+}
+
+/* D331: "Add N newer recipes?" stands while something else is saved, and after a restart: they are lost by an answer only */
+static void unanswered(void)
+{
+    static struct omk_file pc,mid[F_COUNT];
+    for(int answer=-1;answer<2;answer+=2){
+        none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
+        CHECK(recipes_write(&api,NULL,&lib,&mlib));
+        pc=files[TXT];
+        any_copy(&lib.copies[2],"New one");lib.copies[2].saved=recipes_next();lib.count=3;
+        CHECK(recipes_write(&api,NULL,&lib,&mlib));
+        files[TXT]=pc;again(1);
+        CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
+        lib=back;mlib=mback;
+        for(int k=0;k<3;k++){               /* saves before the answer, the camera off and on after the second */
+            any_mono(&mlib.copies[1+k],k?k>1?"Third":"Second":"First");mlib.copies[1+k].saved=recipes_next();mlib.count=(u32)(2+k);
+            if(k==1){flip=100;CHECK(!recipes_write(&api,NULL,&lib,&mlib));flip=-1;}
+            CHECK(recipes_write(&api,NULL,&lib,&mlib));
+            if(k!=1)continue;
+            memcpy(mid,files,sizeof(mid));
+            again(1);CHECK(same(&lib,&mlib,&back,&mback));CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
+        }
+        kept=lib;mkept=mlib;
+        CHECK(recipes_newer(&api,NULL,&kept,&mkept,answer)==(answer>0) && kept.count==(answer>0?3u:2u) && mkept.count==4);
+        CHECK(recipes_write(&api,NULL,&kept,&mkept));
+        CHECK(files[TXT].len==files[BAK].len && !memcmp(files[TXT].data,files[BAK].data,files[TXT].len));
+        again(1);CHECK(same(&kept,&mkept,&back,&mback) && !recipes_newer(&api,NULL,&back,&mback,0));
+        /* an answer whose save failed is none: the next save keeps them */
+        memcpy(files,mid,sizeof(mid));again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
+        kept=back;mkept=mback;recipes_newer(&api,NULL,&kept,&mkept,answer);
+        busy=1;CHECK(!recipes_write(&api,NULL,&kept,&mkept));busy=0;
+        CHECK(recipes_write(&api,NULL,&back,&mback));
+        again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
+    }
+    /* not room for all of them: nothing is added, and they stay */
+    none();again(1);lib=back;mlib=mback;lib.count=1;
+    CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    for(int i=1;i<STUDIO_COPIES;i++){char n[LOOK_NAME+1];snprintf(n,sizeof(n),"Lab %d",i%1000);lib.copies[i]=lib.copies[0];snprintf(lib.copies[i].look.name,LOOK_NAME+1,"%s",n);}
+    lib.count=STUDIO_COPIES-1;CHECK(recipes_write(&api,NULL,&lib,&mlib));pc=files[TXT];
+    lib.count=1;
+    for(int i=1;i<3;i++){any_copy(&lib.copies[i],i>1?"New two":"New one");lib.copies[i].saved=recipes_next();lib.count++;}
+    CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    files[TXT]=pc;again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==2);
+    kept=back;mkept=mback;CHECK(recipes_newer(&api,NULL,&kept,&mkept,1)==-1);
+    back.count--;CHECK(recipes_write(&api,NULL,&back,&mback));        /* one deleted: room for both */
+    again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==2);
+    CHECK(recipes_newer(&api,NULL,&back,&mback,1)==2 && back.count==STUDIO_COPIES && recipes_write(&api,NULL,&back,&mback));
+    again(1);CHECK(back.count==STUDIO_COPIES && !recipes_newer(&api,NULL,&back,&mback,0));
 }
 
 /* A file of the camera's and what LookLab makes of it (recipe_file.h, tests/bank_test.cjs reads and writes the same two):
@@ -366,7 +430,7 @@ int main(int argc,char **argv)
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));
-    first();full();cut();foreign();computer();lab();
+    first();full();cut();foreign();computer();far_mix();unanswered();lab();
     if(!failed)puts("ok");
     return failed;
 }

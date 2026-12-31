@@ -148,7 +148,8 @@ there are too many recipes, what can be read is shown and nothing is ever writte
 changed since it was read.
 
 **A file from a computer** is one that is whole and is not the safety copy. If the safety copy has recipes with a save number above the file's N that are not in it, they were
-made or changed on the camera after the file was copied off: Studio asks once whether to add them.
+made or changed on the camera after the file was copied off: Studio asks whether to add them. Until it is answered a save writes `RECIPES.TXT` alone, with the
+file's own N, so the safety copy keeps them and the question comes back at the next start. If there is no room for all of them, none is added and it is asked again later (D331).
 
 ## Where a look lives in the camera
 

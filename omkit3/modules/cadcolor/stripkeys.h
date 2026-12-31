@@ -55,7 +55,7 @@ static void strip_prepare(void)
     if(!SK.on)return;
     int kind=sk_kind(),lib=sk_lib();
     SK.bring=bring_n;
-    if(SK.sub==SB_BRING&&!bring_n)SK.sub=SB_NONE;       /* answered, and on the card */
+    if(SK.sub==SB_BRING&&(!bring_n||bring_full))SK.sub=SB_NONE;     /* answered, and on the card; or no room: to delete some, asked again the next time */
     if(lib&&SK.sub!=SB_BRING&&kind!=SK_STOCK){
         SK.more=0;SK.stk=0;
         if((sk_item()<0&&SK.sub!=SB_OPTIONS)||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE&&SK.sub!=SB_PHOTO&&SK.sub!=SB_BRING))SK.sub=SB_NONE;
@@ -102,6 +102,7 @@ static void strip_open(void)
     SK.adding=0;
     SK.sub=SB_NONE;SK.fold=0;SK.home=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
+    bring_full=0;
     if(bring_n&&SK.on){SK.sub=SB_BRING;SK.rail=0;}      /* first of all */
     else if(bring_n)bring_answer(1);        /* the old panels have no question */
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;

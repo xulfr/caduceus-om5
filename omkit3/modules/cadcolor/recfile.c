@@ -19,6 +19,7 @@ static struct {
     u8 bak_first;                           /* RECIPES.BAK is the older or damaged one: write it first (else it is the only whole) */
     u8 ours;                                /* what is in RECIPES.TXT now is what a write that failed left of it */
     u8 replaced;                            /* the file is a computer's: RECIPES.BAK may have newer recipes */
+    u8 owed, answer;                        /* it has: they are asked about (D331). This save carries the answer */
 } rf;
 
 int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
@@ -539,12 +540,14 @@ u32 recipes_next(void)
 
 int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *colour, const struct mono_archive *mono)
 {
-    u32 save = recipes_next(), n;
+    int owed = rf.owed && !rf.answer;
+    u32 save = owed ? rf.save : recipes_next(), n;
 
+    rf.answer = 0;                          /* of a save that fails: asked again */
     if (api->card_busy() != 0 || colour->count > STUDIO_COPIES || mono->count > MONO_COPIES || !rf_same(api, m))
         return 0;
     n = rf_text(colour, mono, save);
-    if (!n || (rf.bak_first && !rec_store(api, m, RF_BAK, rec_buf, n)))
+    if (!n || (rf.bak_first && !owed && !rec_store(api, m, RF_BAK, rec_buf, n)))
         return 0;
     if (!rec_store(api, m, RF_FILE, rec_buf, n)) {
         rf.bak_first = 0;                   /* the safety copy is the whole one now: the file first, next time */
@@ -554,11 +557,13 @@ int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *c
     rf.ours = 0;
     rf.len = n;
     rf.sum = rf_sum(RF_SUM0, rec_buf, n);
+    if (owed)                               /* the safety copy has the only ones, and they are newer than the file's number */
+        return 1;
     rf.save = save;
     if (!rf.bak_first && !rec_store(api, m, RF_BAK, rec_buf, n) && api->log)
         api->log(m, OMK_LOG_WARN, "recipes: %s not written", RF_BAK);      /* the next save starts with it */
     rf.bak_first = 1;
-    rf.replaced = 0;
+    rf.replaced = rf.owed = 0;
     return 1;
 }
 
@@ -582,23 +587,32 @@ static int rf_there(const struct rf_item *t, const struct studio_archive *colour
     return 0;
 }
 
-int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int add)
+int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int answer)
 {
     static struct rf_scan s;
     int n, found = 0;
 
-    if (!rf.replaced || (n = rec_load(api, m, RF_BAK, rec_buf, REC_BUF)) <= 0)
+    if (answer < 0) {
+        rf.answer = 1;
         return 0;
+    }
+    if (!rf.replaced || (n = rec_load(api, m, RF_BAK, rec_buf, REC_BUF)) <= 0)
+        return rf.owed ? -2 : 0;
     rf_scan_of(&s, rec_buf, (u32)n);
     while (rf_next(&s, &item)) {
         u32 saved = item.kind == 1 ? item.c.saved : item.l.saved;
 
         if (saved <= rf.save || rf_there(&item, colour, mono))
             continue;
-        found += add ? rf_add(&item, colour, mono) : 1;
+        if (answer && !rf_add(&item, colour, mono))
+            return -1;
+        found++;
     }
-    if (add)
+    if (answer) {
         rf.top = s.save;                    /* the numbers go on from the later of the two */
+        rf.answer = 1;
+    } else
+        rf.owed = found != 0;
     if (found)
         rf.bak_first = 0;                   /* they are nowhere else until the file has them, or is to do without */
     return found;

@@ -12,7 +12,8 @@
  * A save writes the safety copy, reads it back, then writes the file itself and reads that back: one of the two is whole at
  * every moment. The file is used where it is whole; else the safety copy. A whole file that is not the safety copy came
  * from a computer: recipes changed in the camera after the save it was made from are then missing from it, and Studio asks
- * about them (recipes_newer) before its next save. Plain C, also built on the host */
+ * about them (recipes_newer). Until the answer a save writes the file alone, under the number it came with, and the
+ * safety copy keeps them (D331). Plain C, also built on the host */
 #ifndef RECFILE_H
 #define RECFILE_H
 #include "caddrv.h"
@@ -31,8 +32,10 @@ int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *c
 /* The number the next save gets: what is changed for it carries it (studio_copy.saved, mono_look.saved) */
 u32 recipes_next(void);
 /* The safety copy's recipes that were changed in the camera after the save the file was made from, and are not in the
- * libraries: their number. add: put them in as well, a name in use with the next number, as far as there is room */
-int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int add);
+ * libraries. answer 0: their number, and they are owed an answer from here on. 1: put them in, a name in use with the next
+ * number; -1 when there is not room for all, -2 when the copy cannot be read: then the libraries are not to be saved.
+ * -1: without them. The next recipes_write is the answer's save; when it fails they are owed again */
+int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int answer);
 /* The first of "name", "name 2", "name 3".. for which used(name, ctx) is 0, at most LOOK_NAME characters */
 void recipe_name(char out[LOOK_NAME + 1], const char *from, int (*used)(const char *name, void *ctx), void *ctx);
 
