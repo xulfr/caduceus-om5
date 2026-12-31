@@ -34,6 +34,7 @@
 
 ## Release preparation
 
+- [Release notes for the next alpha (draft)](RELEASE-NOTES-NEXT.md)
 - [Your recipes: the user guide to the recipe file, on the camera and in LookLab](RECIPES.md)
 - [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
 - [Next camera day: what to check, how to pack the release and debug cards](CAMERA-DAY-CHECKLIST.md)

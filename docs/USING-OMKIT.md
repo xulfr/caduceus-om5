@@ -1,6 +1,7 @@
 # Using it
 
-> For **v0.3.0-alpha1**. [Install](INSTALL-OMKIT.md) it first. On a flashed v0.1 or v0.2 build, read
+> For the release after **v0.3.0-alpha1** ([what is new](RELEASE-NOTES-NEXT.md)). Much of it has not been tried on a camera.
+> [Install](INSTALL-OMKIT.md) it first. On a flashed v0.1 or v0.2 build, read
 > [Using it, old builds](USING.md) instead.
 
 ## Studio
@@ -19,6 +20,50 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 
 In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
 two numbers for one item, each dial has one. Everything also works by touch.
+
+## Films and recipes
+
+A **film** is what you start from and never changes. A **recipe** is what you make. Choose either and press **OK** to shoot with it.
+Change a film and your version is saved as a recipe: [Your recipes](RECIPES.md).
+
+## ISO and border
+
+Both belong to a recipe.
+
+- **ISO:** in the edit screen, the **ISO** tool. Choose **None** to leave the ISO alone. Your own ISO comes back with the next recipe
+  that has none, or with a camera picture mode. Choose one before you take the card out, or the camera stays on the recipe's ISO.
+- **Border:** **Effects**, press **Down**, **Border**. White or black, five widths. It is in the JPEG.
+
+## Crops: 5:4, 21:9 and XPan
+
+They are in the camera's own **Aspect** setting, after 3:4: in the Super Control Panel (**OK** from shooting) and under **Image Aspect**
+in the menu. The JPEG is cropped and the RAW keeps the whole picture. Movies and High Res Shot ignore the crop. With viewfinder Style 1
+or 2 the frame lines do not show it. It applies to the whole camera, not to one of C1 to C4.
+
+## Bird detection
+
+Set **Subject Detection** to **Birds** in the Super Control Panel. It takes the place of Face & Eye Detection there, which is still in the
+AF menu. You can also give Subject Detection to a button: a press turns it on or off, and holding it while turning a dial chooses the
+subject.
+
+- A white frame marks the bird it has chosen, with a small one on the eye. Other birds have grey frames.
+- It chooses the bird at the AF target, or else the one nearest the middle.
+- In **C-AF** and **C-AF+TR** the camera focuses on it. While you hold half-press you see the camera's own green frames.
+- In **S-AF** you see the frames, but focus works as usual.
+
+It works for photos, not movies. It misses some birds and sometimes frames other things.
+
+## Focus stacking
+
+More autofocus lenses can be used than the camera offers by itself. The camera has no correction for the way these lenses change the
+size of the picture while focusing, so look at edges closely.
+
+## Recipes in your photos, and on a RAW
+
+A new JPEG or ORF taken with a colour recipe carries it, and LookLab can open it: [From a photo](RECIPES.md#from-a-photo).
+
+To use a recipe on a photo you have already taken: play it (it needs the RAW), **OK**, **RAW Data Edit**, **Current**. The front dial
+changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a new JPEG.
 
 ## A saved photo instead of Live View
 
@@ -44,7 +89,7 @@ under **Add recipes** in the options. It never writes to those folders. Changes 
 ## Known issues
 
 - **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.
-- A shot taken in the first 1 to 2 seconds after switching on has the camera's own look.
+- A shot taken in the first 1 to 2 seconds after switching on may not have your recipe or crop.
 - Halation, glow and clarity show only in the photo, not on the screen, and the photo takes longer to save.
 - "Saving to card" can stay on the screen until the next key (fixed after v0.3.0-alpha1).
 - After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.

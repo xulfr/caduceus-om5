@@ -2,7 +2,8 @@
 
 > For the release after **v0.3.0-alpha1**.
 
-**In short:** a **recipe** is a named set of settings: colours, tone, white balance, grain and so on. All your recipes are in one
+**In short:** a **recipe** is a named set of settings: colours, tone, white balance, grain and so on. A **film** is what you start from; a
+**recipe** is what you make. All your recipes are in one
 file on the SD card, `OMKIT/CADCOLOR/RECIPES.TXT`. Studio on the camera and LookLab on your computer open the same file, and
 both save to it. To back up, copy that file.
 
@@ -28,6 +29,13 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 
 You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
 changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card.
+
+A recipe can also hold its own **ISO** (the ISO tool) and a **border** (Effects, then Down).
+
+## Coming from v0.3.0-alpha1
+
+Recipes from that version do not come across, and it cannot read `RECIPES.TXT`. Copy your whole `OMKIT` folder to your computer before
+you update. [What to do](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1).
 
 ## On your computer
 
