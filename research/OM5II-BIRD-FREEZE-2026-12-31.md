@@ -38,6 +38,10 @@ network share one thing that no other question has: an address in B0. The hand a
 use it for anything else (one writes it once more, in a loop). So B0's value selects the stream engine, and with another value both do nothing. Ours never set it, and the first cards' loops overwrote it (D279). With that rule in the
 emulator each of the four cards fails there as it did on the camera. Earlier comparisons looked at the words that hand values, not at what the register they name holds.
 
+**Fifth camera run (card `20008dbd`, 18:51): it works.** All nine questions right, `chunk` among them; the network's checksum over its test picture is the one the computer gives (98f0fb8b), so the whole network computes on the camera
+what it computes in the emulator. Measured: 18.5 to 18.9 ms for the network and 1.6 ms for the picture before it (estimates 16.3 and 2.5), about 23 passes a second, none failed in the complete lines of the log; the owner saw frames on birds.
+How well it finds them is the model's matter and still to be improved. The debug build's snapshot "application stuck" at 46.8 s came after 8 s in one state with a key held; the camera went on as before.
+
 **Side effect seen.** Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
 A new core or a changed file tries it again.
 

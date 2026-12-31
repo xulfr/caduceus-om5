@@ -39,7 +39,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. **The one card** (`caduceus3-0084-20008dbd-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
+1. **The one card** (`caduceus3-0084-20008dbd-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is with the owner. **The bird detector works on it** (31 December 18:51: every engine test and the network's check right, 18.6 ms a pass, frames on birds; its accuracy and frame colours are being worked on). The rest of the list is **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
    The two before it, `0083-210bfdbb` and `0083-ec0cca24`, froze or restarted once Birds was chosen (the owner, 31 December). `0083-78bb1ab8` did not: its engine tests were right, the network ended at its first step and nothing was detected. `0083-9c5a2235` has only the bird change of this card and failed again (18:34); its log showed why: the stream engine works only while B0 holds 1, and ours never set it (D279). `0084-224648ff` is this card without that fix. D274 to D279, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
    The crops are in the camera's own Image Aspect since core patch 0084 (D280-D282), no longer in Studio: `omkit/emu/aspect.mjs` walks them.
    `claude/next-alpha` is merged to `main` only on the
