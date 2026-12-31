@@ -49,7 +49,14 @@ subject.
 - A white frame marks the bird it has chosen, with a small one on the eye. Other birds have grey frames.
 - It chooses the bird at the AF target, or else the one nearest the middle.
 - In **C-AF** and **C-AF+TR** the camera focuses on it. While you hold half-press you see the camera's own green frames.
-- In **S-AF** you see the frames, but focus works as usual.
+- In **S-AF** it focuses on the bird too, even if your AF target is somewhere else. Without a bird, S-AF works as usual.
+- With a 5:4, 21:9 or XPan crop, birds outside the crop are ignored.
+
+**Lock on to one bird.** In the menu under **Button Settings**, give a button (the Rec button, for example) **Subject Selection**.
+
+- Press it: the bird with the white frame is locked, and **Lock** stands over it. Other birds do not take over.
+- Hold it and turn a dial: the next bird.
+- Press it again: the lock is off. It also ends when the bird is lost, when you open the menu or Play, and when you switch off.
 
 It works for photos, not movies. It misses some birds and sometimes frames other things.
 

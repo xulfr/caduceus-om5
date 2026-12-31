@@ -48,10 +48,11 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 
 **Shooting**
 
-- **Bird detection.** Turn on **Subject Detection**, **Birds**. Frames mark the bird and its eye, and in C-AF the camera
-  focuses on it. It misses some birds and sometimes frames things that are not birds. In S-AF you see the frames, but
-  focus works as usual.
+- **Bird detection.** Turn on **Subject Detection**, **Birds**. Frames mark the bird and its eye, and the camera focuses on
+  it, in S-AF and in C-AF. It misses some birds and sometimes frames things that are not birds.
   *Tried on a camera: it found birds. The newest frames and the focus changes have not been tried.*
+- **Lock on to one bird.** Give a button the function **Subject Selection**. A press locks the bird with the white frame,
+  holding the button and turning a dial goes to the next bird, and another press lets go.
 - **5:4, 21:9 and XPan** in the camera's own Aspect setting. The JPEG is cropped; the RAW keeps the whole picture.
   *An earlier version gave correct photos on a camera but showed the wrong frame lines. The fix has not been tried.*
 - **Focus stacking with more lenses.** Lenses the camera did not offer it for can be chosen. Look closely at the result:
@@ -70,11 +71,15 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 ## Fixed or improved
 
 - Studio responds faster.
+- The tool icons along the bottom of Studio are larger, and cover no more of the picture.
 - A recipe changed while the camera is still writing photos is now saved afterwards. "Saving to card" no longer stays on
   the screen.
 - Star Light keeps the colour of each lamp, with thinner rays.
 - Clarity also deepens shadows, and no longer puts a pink halo round a bright white light.
-- Several rare ways to lose a change to a recipe.
+- Several rare ways to lose a change to a recipe. When you copy an older recipe file to the card and your list is too full
+  for the newer recipes, Studio now says so and keeps them safe.
+- If `RECIPES.TXT` is damaged, for example by an edit by hand, Studio tells you and keeps your file as `DAMAGED1.TXT` before
+  it saves.
 
 ## Known issues
 
@@ -93,8 +98,9 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 ## Turning things off
 
 In `OMKIT/OMKIT.INI`: `remember = off` under `[CADCOLOR]` keeps recipes out of your photos, `iso = off` there stops
-recipes setting the ISO, `focus_stack = off` under `[CADDRV]` gives the camera's own lens list, and `panel = off` under
-`[CADFIND]` puts Face & Eye Detection back in the Super Control Panel.
+recipes setting the ISO, `focus_stack = off` under `[CADDRV]` gives the camera's own lens list, `panel = off` under
+`[CADFIND]` puts Face & Eye Detection back in the Super Control Panel, and `single = off` under `[CADBIRD]` leaves S-AF to
+the camera.
 
 Without the card, or with **OK** held while switching on, the camera is stock.
 
@@ -107,7 +113,4 @@ Without the card, or with **OK** held while switching on, the camera is stock.
 
 Being worked on; do not expect them yet:
 
-- A button to lock on to one bird.
-- Larger tool icons in Studio.
 - A new bird model, and aiming at a bird's head when its eye cannot be seen.
-- A check for faults.

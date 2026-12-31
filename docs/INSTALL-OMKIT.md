@@ -112,6 +112,7 @@ adds:
 | | `trace = on` | bug hunt (R4-12): each library key and the camera's answers about its picture modes logged as warnings, which reach the card at once; off by default |
 | `[CADDRV]` | `focus_stack = off` | focus stacking only with the camera's own list of lenses (after v0.3.0-alpha1; not camera-tested) |
 | `[CADFIND]` | `panel = off` | the Super Control Panel keeps Face & Eye Detection; Subject Detection stays available to a button (after v0.3.0-alpha1) |
+| `[CADBIRD]` | `single = off` | S-AF ignores the bird and uses your AF target; C-AF still follows the bird (after v0.3.0-alpha1) |
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |
