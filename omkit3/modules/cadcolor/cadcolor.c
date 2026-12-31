@@ -4924,7 +4924,7 @@ static void load_films(void)
         api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
 }
 
-/* The looks of the OM-3 or E-P7 file `path` (bank_open's) behind the ones in bank_recipes. curves, isos: the CURVES.BIN and
+/* The looks of the OM-3 or E-P7 file `path` behind the ones in bank_recipes. curves, isos: the CURVES.BIN and
  * FILMISO.BIN beside it (0 none); a FILMS.BIN's own parts go before them, as on the OM-3. 1 - looks came from it */
 static int bank_load(const char *path, int films, const char *curves, const char *isos, u8 *buf)
 {

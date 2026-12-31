@@ -67,7 +67,7 @@ static void to_photo(u32 num){for(int i=0;i<12&&ph.num!=num;i++){front(1);for(in
 static u32 redrawn(void){ph.news++;press_raw(OMK_KEY_WAKE,0);return rd16(frame+8);}
 static int note_drawn(void){u32 n=redrawn(),k;pr.off=1;k=redrawn();pr.off=0;redrawn();return k<n;}     /* pr_note is in the picture */
 static void raw_rest_flow(void){
-    open_visit();look(1);K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);
+    open_visit();look(C(1));K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);
     for(int k=0;k<60&&(ph_quick()||!ph.shown);k++)pass(1);
     CHECK(layer&&ph.num==112&&!cam_opens);     /* the newest has no RAW */
     pass(200);EQ(pr.state,PR_NONE);CHECK(!cam_opens&&!style.photo_note&&!style.photo_close&&!ph_waits());

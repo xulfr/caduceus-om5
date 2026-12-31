@@ -29,9 +29,7 @@ void bank_starter(int i, struct recipe *r);
 int bank_kind(const u8 *buf, u32 len);
 /* The service for the other cameras' folders, 0 without it: then a path there opens nothing */
 void bank_cards_use(const omk_cardread *svc);
-/* `path` for reading: "FOLDER\NAME" at the top of the card */
-omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path);
-/* Core API: the file `path` (as bank_open's), or, when that is a FILMS.BIN, its part called `part`, into buf. Its length; 0 - none there,
+/* Core API: the file `path`, "FOLDER\NAME" at the top of the card, or, when that is a FILMS.BIN, its part called `part`, into buf. Its length; 0 - none there,
  * longer than cap or damaged */
 u32 bank_file(const omk_api *api, omk_mod *m, const char *path, const char *part, u8 *buf, u32 cap);
 /* The looks of an OM-3 or E-P7 file into out (BANK_EP7_LOOKS of them), *skipped: the looks left out. curves: CURVES.BIN's bytes

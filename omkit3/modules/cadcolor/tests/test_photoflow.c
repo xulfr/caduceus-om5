@@ -99,7 +99,7 @@ static int near_to(u32 p,int r,int g,int b){
 }
 
 static void browse_flow(void){
-    open_visit();look(1);
+    open_visit();look(C(1));
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
     K(OMK_KEY_UP);front(SI_COUNT);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
     CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
@@ -130,7 +130,7 @@ static void tuned_flow(void){
     u32 was,now;
     int n;
     /* the picture is turned as the EXIF says: stored red top left, it is top right, and bars are beside it */
-    look(0);turns();
+    look(C(0));turns();
     K(OMK_KEY_DOWN);turns();CHECK(!sk_lib());
     if(sk_tool()!=WT_COLOUR)tool(WT_COLOUR);
     was=pixel(256+70,100);CHECK(!(pixel(20,200)>>8)&&!(pixel(500,200)>>8)&&(was>>24)>120);
@@ -149,7 +149,7 @@ static void tuned_flow(void){
 }
 static void more_photo_flow(void){
     /* from More, and Live View again: at once, and the same photo back without reading it */
-    look(1);K(OMK_KEY_DOWN);turns();
+    look(C(1));K(OMK_KEY_DOWN);turns();
     more_at(SI_PHOTO);snapshot("more_photo");K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO);turns();snapshot("photo_tools");
     rear(-1);CHECK(!ph.on);if(queued)flush_job();CHECK(!layer);
     int n=finds;rear(1);turns();CHECK(layer&&finds==n);
@@ -176,7 +176,7 @@ static void noted_flow(void){
     static struct recipe r;
     char t[PN_FIELD+1];
     u32 plain,same;
-    open_visit();look(1);K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    open_visit();look(C(1));K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     /* taken with the look the strip is on: that look gives the photo as it is, whatever its settings are */
     CHECK(sk_item()>=0&&sk_item()<nlooks);resolve(sk_item(),&r);
     memset(&n,0,sizeof(n));n.slot=1;strcpy(n.name,"Old one");
@@ -196,7 +196,7 @@ static void noted_flow(void){
     /* the note of a photo in another picture mode, or another profile's: not this photo's */
     show_noted(t,PJ_M_NATURAL);EQ(ph.noted,PHN_NONE);
     show_noted(t,PJ_M_CP1+1);EQ(ph.noted,PHN_NONE);
-    t[strlen(t)-1]^=1;show_noted(t,0);EQ(ph.noted,PHN_NONE);     /* damaged */
+    t[strlen(t)/2]^=1;show_noted(t,0);EQ(ph.noted,PHN_NONE);     /* damaged */
     n.film=0x12345678;CHECK(pn_write(&n,t));show_noted(t,0);EQ(ph.noted,PHN_NO_FILM);
     CHECK(strstr(ph_words(),"film is not on this card"));snapshot("photo_noted_nofilm");
     K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
@@ -247,8 +247,8 @@ int PHOTO_MAIN(void){
     memcpy(photo_bad,photo_file,sizeof(photo_file));
     for(u32 i=4;i<1400;i++)photo_bad[i]=0;
     ui_ini="strip";
-    api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && photo==&photo_fake);
+    api=&fake;cad=&cadfake;names_on=1;
+    card_recipes();CHECK(studio_on && SK.on && photo==&photo_fake);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
     PHOTO_FLOWS
     free(frame);free(looks);

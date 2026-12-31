@@ -52,7 +52,7 @@ static void tone_flow(void){
 }
 static void tables_flow(void){
     static u8 one[OMK_ISPB_SIZE],want[OMK_ISPB_SIZE];
-    open_visit();look(0);tool(WT_COLOUR);row_at(0);
+    open_visit();look(C(0));tool(WT_COLOUR);row_at(0);
     int v=val(WP_HUE),to=v>0?-1:1;
     front(to);idle();memcpy(one,given,sizeof(one));front(to);idle();memcpy(want,given,sizeof(want));
     CHECK(memcmp(one,want,sizeof(want)));front(-2*to);idle();EQ(val(WP_HUE),v);
@@ -61,14 +61,14 @@ static void tables_flow(void){
     step(0);CHECK(!memcmp(given,want,sizeof(want)));
     more_at(SI_UNDO);K(OMK_KEY_OK);rest();to_lists();rest();wipe();
     /* ... and in a list, on the recipe after it */
-    look(1);idle();memcpy(one,given,sizeof(one));look(2);idle();memcpy(want,given,sizeof(want));CHECK(memcmp(one,want,sizeof(want)));
-    look(0);idle();cut_in=one_more;front(1);step(0);CHECK(!cut_in && style.lib_item==2 && !memcmp(given,one,sizeof(one)));
+    look(C(1));idle();memcpy(one,given,sizeof(one));look(C(2));idle();memcpy(want,given,sizeof(want));CHECK(memcmp(one,want,sizeof(want)));
+    look(C(0));idle();cut_in=one_more;front(1);step(0);CHECK(!cut_in && style.lib_item==C(2) && !memcmp(given,one,sizeof(one)));
     step(0);CHECK(!memcmp(given,want,sizeof(want)));
 }
 /* D161: a key's tables are given as soon as the key is done, not at the next step; one job at a time */
 static void soon_flow(void){
     static u8 want[OMK_ISPB_SIZE];
-    look(2);idle();memcpy(want,given,sizeof(want));look(1);idle();CHECK(memcmp(given,want,sizeof(want)));
+    look(C(2));idle();memcpy(want,given,sizeof(want));look(C(1));idle();CHECK(memcmp(given,want,sizeof(want)));
     show_at_once=1;
     int n=given_n;
     front(1);CHECK(queued==show_now && show_job);front(-1);front(1);CHECK(given_n==n);
@@ -81,16 +81,16 @@ static void soon_flow(void){
 }
 /* D167: a save while photos are being written waits for the card, whatever is saved: it is not a failed write */
 static void busy_flow(void){
-    open_visit();look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    open_visit();look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
     int v=val(WP_HUE),n=(int)library.count;
     busy=1;K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     for(int i=0;i<5;i++){step(0);if(queued)flush_job();press_raw(OMK_KEY_DELETE_UP,0);}
     EQ(archive_job,1);EQ(library.count,n);
     K(OMK_KEY_RIGHT);CHECK(visit&&!strcmp(style.message,"Saving to card"));
     CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING&&!visit);step(0);EQ(archive_job,1);    /* MENU leaves all the same */
-    busy=0;step(0);rest();open_visit();rest();EQ(library.count,n+1);EQ(copy_values[n][EV_HUE],v);CHECK(!wsd.dirty&&!ws_keep);
+    busy=0;step(0);rest();open_visit();rest();EQ(library.count,n);EQ(copy_values[0][EV_HUE],v);CHECK(!wsd.dirty&&!ws_keep);
     /* and a black and white one's */
-    to_lists();rear(1);CHECK(mono_visit);mono_look_to(0);n=(int)mono_lib.count;
+    to_lists();rear(1);CHECK(mono_visit);mono_look_to(M(0));n=(int)mono_lib.count;
     busy=1;K(OMK_KEY_UP);K(OMK_KEY_OK);
     for(int i=0;i<3;i++){step(0);if(queued)flush_job();}
     EQ(mono_job,1);busy=0;step(0);rest();EQ(mono_lib.count,n+1);
@@ -99,17 +99,17 @@ static void busy_flow(void){
 /* D150 with D167 and D165: the wakes a write asks for go on while it waits for the photos, and take its end over with no key;
  * a colour change that waited is saved by them on a black and white page too */
 static void waking_flow(void){
-    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
     int n=(int)library.count,v=val(WP_HUE);
     busy=1;wake_at=0;K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_DOWN);CHECK(style.message&&!strcmp(style.message,"Saving to card"));
     for(int i=0;i<20;i++){step(0);if(queued)flush_job();CHECK(wake_at);wake();}
     EQ(archive_job,1);EQ(library.count,n);CHECK(style.message&&!strcmp(style.message,"Saving to card"));
     busy=0;for(int i=0;i<8&&wake_at;i++){step(0);if(queued)flush_job();wake();}
-    CHECK(!wake_at&&!archive_job);EQ(library.count,n+1);EQ(copy_values[n][EV_HUE],v);
+    CHECK(!wake_at&&!archive_job);EQ(library.count,n);EQ(copy_values[0][EV_HUE],v);
     CHECK(!style.message||strcmp(style.message,"Saving to card"));
     to_lists();rest();
     /* the second change waits behind the first; the black and white list is open when the card is free */
-    look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);rail();CHECK(archive_job==1);
+    look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);rail();CHECK(archive_job==1);
     K(OMK_KEY_UP);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
     K(OMK_KEY_MENU);if(sk_lib())rear(1);
     for(int i=0;i<12&&(wake_at||queued);i++){step(0);if(queued)flush_job();if(wake_at)wake();}
@@ -122,19 +122,16 @@ static void open_and_turn(void){int j=archive_job;in_key=1;open_visit();press_ra
 /* A second change made while the first one's save waits, and Studio left at once: saved by the core task alone, with no key and
  * no visit after it (the camera may be switched off next) */
 static void left_flow(void){
-    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
     int n=(int)library.count;static struct recipe want;
     busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);
     for(int i=0;i<3;i++){step(0);if(queued)flush_job();}
     busy=0;for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
-    {static struct studio_archive card;int at=0;
-     studio_read(api,NULL,looks_crc32(files[0].data,files[0].len),&card);
-     while(at<(int)card.count&&memcmp(card.copies[at].values,want.v,sizeof(want.v)))at++;
-     CHECK(at<(int)card.count);EQ(card.count,n+1);CHECK(!ws_commit_due);}
+    {CHECK(disk_read()&&!memcmp(disk.copies[0].values,want.v,sizeof(want.v)));EQ(disk.count,n);CHECK(!ws_commit_due);}
     open_visit();CHECK(!wsd.dirty&&!archive_job);rest();to_lists();rest();
     /* Studio opened again just as the core task takes the first save's end over: taken over once, by one of them */
-    look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);n=(int)library.count;
+    look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);n=(int)library.count;
     busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);busy=0;claim_in=open_and_turn;claims=0;
     for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
@@ -144,9 +141,9 @@ static void left_flow(void){
 /* D203: the recipe in use renamed, then off and on: still the one in use, by its new name; so are C1..C4's */
 static void rename_flow(void){
     struct cm_state c[PROFILES];
-    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);
+    open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);
     more_at(SI_NEW);K(OMK_KEY_OK);rest();           /* a recipe with a name of its own: not found by the look it began as */
-    int at=wsd.src,k=0;CHECK(library.count==1&&at==imported);
+    int at=wsd.src,k=0;CHECK(MADE==1&&at==OWN);
     K(OMK_KEY_OK);rest();
     if(!visit)open_visit();
     while(k<PROFILES&&held[k].index!=at+1)k++;
@@ -234,8 +231,8 @@ static int change(int i){                   /* recipe i's first hue moved; the w
 static void aside_flow(void){
     int a,b,c,v0,v1,v2;
     open_visit();to_lists();wipe();
-    for(int i=0;i<3;i++){look(i);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}      /* three of the owner's own */
-    EQ(library.count,3);a=imported;b=a+1;c=a+2;
+    for(int i=0;i<3;i++){look(C(i));K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}      /* three of the owner's own */
+    EQ(MADE,3);a=OWN;b=a+1;c=a+2;
     v0=change(a);v1=change(b);v2=change(c);EQ(aside.n,2);
     /* the last one, then the first: as they were left, and saved as they are left again */
     look(c);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v2);CHECK(wsd.dirty&&style.message&&!strcmp(style.message,"Not saved"));EQ(aside.n,2);snapshot("aside");
@@ -244,55 +241,56 @@ static void aside_flow(void){
     /* Undo is still the recipe as the library has it */
     int was=hue_now(a);more_at(SI_UNDO);K(OMK_KEY_OK);rest();to_lists();rest();EQ(hue_now(a),was);
     /* a delete before it moves it; its own takes it along */
-    v0=change(a);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,2);EQ(aside.n,1);EQ(aside.at[0].d.src,a);
+    v0=change(a);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(MADE,2);EQ(aside.n,1);EQ(aside.at[0].d.src,a);
     look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);CHECK(!aside.n&&!wsd.dirty);
-    v1=change(a);look(b);K(OMK_KEY_DOWN);EQ(aside.n,1);CHECK(!wsd.dirty);to_lists();look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();CHECK(!aside.n);EQ(library.count,1);
+    v1=change(a);look(b);K(OMK_KEY_DOWN);EQ(aside.n,1);CHECK(!wsd.dirty);to_lists();look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();CHECK(!aside.n);EQ(MADE,1);
     /* one deleted while another's changes are in the tools' draft: they stay */
-    look(1);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,2);
-    v1=change(b);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,1);look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);
-    /* a card's recipe changed, not saved, then another: the first still becomes a recipe of its own, in its place */
-    v0=change(0);v1=change(1);EQ(library.count,1);
+    look(C(1));K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();EQ(MADE,2);
+    v1=change(b);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(MADE,1);look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);
+    /* one changed, not saved, then another: each still gets its own changes */
+    v0=change(C(0));v1=change(C(1));EQ(MADE,1);
     CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING&&!visit);open_visit();CHECK(!sk_lib());      /* the next visit is on the last one, as before */
-    EQ(val(WP_HUE),v1);to_lists();rest();EQ(library.count,2);EQ(hue_now(a+1),v1);EQ(aside.n,1);
-    look(0);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v0);to_lists();rest();EQ(library.count,3);EQ(hue_now(a+2),v0);CHECK(!aside.n&&!wsd.dirty);
+    EQ(val(WP_HUE),v1);to_lists();rest();EQ(MADE,1);EQ(hue_now(C(1)),v1);EQ(aside.n,1);
+    look(C(0));K(OMK_KEY_DOWN);EQ(val(WP_HUE),v0);to_lists();rest();EQ(MADE,1);EQ(hue_now(C(0)),v0);CHECK(!aside.n&&!wsd.dirty);
     /* a copy the card did not take, its name taken by the next one */
     short_write=1;look(a);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();short_write=0;CHECK(!sk_lib()&&wsd.src<0&&wsd.dirty);
     failed_leave();to_lists();look(a);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();
-    int n=(int)library.count;EQ(n,4);EQ(aside.n,1);
+    EQ(MADE,2);EQ(aside.n,1);
     front(-20);EQ(style.lib_item,LR_NEW);K(OMK_KEY_DOWN);CHECK(!sk_lib()&&wsd.src<0&&wsd.dirty&&!ws_named[0]);
-    to_lists();rest();EQ(library.count,5);CHECK(!wsd.dirty&&!aside.n);wipe();
+    to_lists();rest();EQ(MADE,3);CHECK(!wsd.dirty&&!aside.n);wipe();
     /* more than there is room for: the oldest goes */
-    for(int i=0;i<DRAFTS+2;i++){look(0);short_write=1;K(OMK_KEY_UP);K(OMK_KEY_OK);rest();failed_leave();}
-    look(1);K(OMK_KEY_DOWN);EQ(aside.n,DRAFTS);aside.n=0;to_lists();rest();wipe();
+    for(int i=0;i<DRAFTS+2;i++){look(C(0));short_write=1;K(OMK_KEY_UP);K(OMK_KEY_OK);rest();failed_leave();}
+    look(C(1));K(OMK_KEY_DOWN);EQ(aside.n,DRAFTS);aside.n=0;to_lists();rest();wipe();
 }
 static void mono_wipe(void){
-    while(mono_lib.count){u32 n=mono_lib.count;mono_look_to(MONO_PRESETS+(int)n-1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,n-1);if(mono_lib.count!=n-1)break;}
+    while(MMADE>0){u32 n=mono_lib.count;mono_look_to(M((int)n-1));K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,n-1);if(mono_lib.count!=n-1)break;}
 }
 static int mono_left_at(int i,int by){      /* mono recipe i's highlights moved by `by`; the write fails */
     mono_look_to(i);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE);
     front(by);CHECK(mono.dirty);int v=mono.draft.v[MC_SHADOW];failed_leave();CHECK(mono_at(&mono_lib,i)->v[MC_SHADOW]!=v);return v;
 }
 static void mono_aside_flow(void){
-    int a=MONO_PRESETS,v0,v1,v2;
+    int a=M(3),v0,v1,v2;
     open_visit();to_lists();tab(LT_MONO);mono_wipe();
-    for(int i=0;i<3;i++){mono_look_to(i);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}
-    EQ(mono_lib.count,3);
+    mono_lib.count=3;mono_sync();rear(1);rear(-1);      /* room for three more */
+    for(int i=0;i<3;i++){mono_look_to(M(i));K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}
+    EQ((int)mono_lib.count-3,3);
     v0=mono_left_at(a,1);v1=mono_left_at(a+1,1);v2=mono_left_at(a+2,1);EQ(mono_aside.n,2);CHECK(mono_keep==3);
     /* the last one in the same visit, not only in the next */
     mono_look_to(a+2);K(OMK_KEY_DOWN);EQ(mono.draft.v[MC_SHADOW],v2);CHECK(mono.dirty&&!mono_keep&&mono.message&&!strcmp(mono.message,"Not saved"));
     to_lists();rest();EQ(mono_at(&mono_lib,a+2)->v[MC_SHADOW],v2);
     /* the first is deleted: the second's changes go into the second, not into the one now at its old place */
-    mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,2);EQ(mono_aside.n,1);
+    mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ((int)mono_lib.count-3,2);EQ(mono_aside.n,1);
     mono_look_to(a);K(OMK_KEY_DOWN);EQ(mono.draft.v[MC_SHADOW],v1);to_lists();rest();
-    EQ(mono_lib.count,2);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v1);EQ(mono_at(&mono_lib,a+1)->v[MC_SHADOW],v2);CHECK(!mono_aside.n);
+    EQ((int)mono_lib.count-3,2);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v1);EQ(mono_at(&mono_lib,a+1)->v[MC_SHADOW],v2);CHECK(!mono_aside.n);
     /* the same for the one the next visit opens by itself */
-    v2=mono_left_at(a+1,1);mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,1);CHECK(mono_keep&&mono_resume.source==a);
+    v2=mono_left_at(a+1,1);mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ((int)mono_lib.count-3,1);CHECK(mono_keep&&mono_resume.source==a);
     K(OMK_KEY_MENU);CHECK(!visit);current_profile=OMK_PROF_MONO(1);entry();CHECK(visit&&mono_visit&&!sk_lib());EQ(mono.draft.v[MC_SHADOW],v2);
-    to_lists();rest();EQ(mono_lib.count,1);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v2);
-    (void)v0;mono_wipe();K(OMK_KEY_MENU);current_profile=OMK_PROF_COLOR(1);
+    to_lists();rest();EQ((int)mono_lib.count-3,1);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v2);
+    (void)v0;mono_lib=card_mono;mono_sync();CHECK(recipes_write(api,NULL,&library,&mono_lib));K(OMK_KEY_MENU);current_profile=OMK_PROF_COLOR(1);
 }
 static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do too */
-    static u8 was[OMK_ISPB_SIZE];static struct studio_archive card;static struct mono_archive mcard;
+    static u8 was[OMK_ISPB_SIZE];
     int last=-1;
     rnd=seed;show_at_once=1;key_log=getenv("TASKS_LOG")!=0;
     for(int i=0;i<4000 && !failed;i++){
@@ -318,8 +316,7 @@ static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do to
             if(at==nlooks)fprintf(stderr,"a draft lost: page %d src %d dirty %d keep %d visit %u\n",style.page,wsd.src,wsd.dirty,ws_keep,visit);
             CHECK(at<nlooks);unsaved=0;}
         CHECK(archive_writable);
-        if(last!=0){studio_read(api,NULL,looks_crc32(files[0].data,files[0].len),&card);CHECK(card.count==library.count&&!memcmp(card.copies,library.copies,card.count*sizeof(card.copies[0]))&&!memcmp(card.fav,library.fav,sizeof(card.fav)));
-            mono_read(api,NULL,&mcard);CHECK(mcard.count==mono_lib.count&&!memcmp(mcard.fav,mono_lib.fav,sizeof(mcard.fav)));}
+        if(last!=0)disk_matches();
         if(failed)fprintf(stderr,"at %u/%d: page %d src %d count %u sub %d\n",seed,i,style.page,wsd.src,library.count,SK.sub);
     }
     show_at_once=0;natural_on=0;
@@ -338,8 +335,8 @@ int main(void){
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;(void)strip_main;
     ui_ini="strip";
-    api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
+    api=&fake;cad=&cadfake;names_on=1;
+    card_recipes();CHECK(studio_on && SK.on && nlooks==8);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     note_on=1;
     tone_flow();tables_flow();soon_flow();busy_flow();waking_flow();left_flow();rename_flow();aside_flow();mono_aside_flow();

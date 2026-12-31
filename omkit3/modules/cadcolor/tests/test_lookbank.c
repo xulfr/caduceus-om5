@@ -26,12 +26,13 @@ static int failed;
 static void le16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static void put32(u8 *p, u32 v) { le16(p, v); le16(p + 2, v >> 16); }
 
-/* One file for the fake core API: file_open gives it for any name */
+/* One file for the fake card service, whatever its name */
 struct omk_file { const u8 *data; u32 len, at; };
 static struct omk_file file;
-static omk_file *f_open(omk_mod *m, const char *path, const char *mode)
+static omk_file *f_open(omk_mod *m, const char *dir, const char *name)
 {
-    (void)m; (void)path; (void)mode;
+    (void)m;
+    CHECK(!strcmp(dir, "OM3MOD") && name[0] != '\\');
     file.at = 0;
     return file.data ? &file : 0;
 }
@@ -44,7 +45,8 @@ static u32 f_read(omk_file *f, void *out, u32 n)
     return n;
 }
 static void f_close(omk_file *f) { (void)f; }
-static const omk_api api = {.file_open = f_open, .file_read = f_read, .file_close = f_close};
+static const omk_cardread cards_fake = {.version = OMK_CARDREAD_VERSION, .size = sizeof(omk_cardread), .open = f_open};
+static const omk_api api = {.file_read = f_read, .file_close = f_close};
 
 static u8 om3[OM3_LEN], curves[BANK_CURVES], ep7[BANK_FILE_MAX], films[8 + 40 + 700 + OM3_LEN + BANK_CURVES];
 static struct recipe r[LOOK_MAX];
@@ -177,38 +179,18 @@ static void iso_test(void)
 }
 
 /* RECIPES.TXT (D242): 32 of the lines at their longest fit the buffer; what is not a line of ours is counted */
-static void notes_test(void)
+/* Studio's own starters: whole recipes with names of their own */
+static void starters_test(void)
 {
-    static u8 buf[BANK_FILE_MAX + 1];
-    static struct pn_note a;
-    struct recipe want;
-    char t[PN_MAX + 1];
-    int skipped, n = 0;
+    static struct recipe s[BANK_STARTERS], none;
 
-    CHECK(LOOK_MAX * (PN_LINE + 2) <= BANK_FILE_MAX);
-    memset(&a, 0, sizeof(a));
-    strcpy(a.name, "Night @ 9");
-    a.whole = PN_ALL;
-    a.hue[2] = -4;
-    a.cells[FILM_SHADOWS] = 5;
-    a.sharp = -5;
-    a.wb = RXW_SHADE;
-    a.film = 0x12345678;
-    a.gnd[0] = -2;
-    a.curve.n = 2;
-    a.curve.pt[2] = 200;
-    a.curve.pt[3] = 255;
-    CHECK(pn_write(&a, t));
-    for (int i = 0; i < LOOK_MAX + 1; i++)
-        n += sprintf((char *)buf + n, "%s\n", t);
-    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, 0, 0, r, &skipped) == LOOK_MAX && skipped == 1);
-    pn_recipe(&a, &want);
-    strcpy(want.look.name, "Night ? 9");
-    CHECK(!memcmp(&r[0], &want, sizeof(want)) && !memcmp(&r[31], &want, sizeof(want)));
-    CHECK(want.look.shadows == 5 && want.look.sharpness == -2 && want.v[EV_SHARP] == -5 && film_id_get(want.x + RX_FILM) == 0x12345678);
-    n = sprintf((char *)buf, "\xef\xbb\xbf# mine\r\n%s\r\nhello\r\n%.20s\r\n%s", t, t, t);   /* no end of line at the end */
-    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, 0, 0, r, &skipped) == 2 && skipped == 2);
-    CHECK(bank_kind((const u8 *)"Caduceus", 8) == BANK_UNKNOWN && bank_kind((const u8 *)"\xef\xbb\xbf", 4) == BANK_UNKNOWN);
+    for (int i = 0; i < BANK_STARTERS; i++) {
+        bank_starter(i, &s[i]);
+        CHECK(s[i].look.name[0] && memcmp(&s[i].look, &none.look, sizeof(none.look) - LOOK_NAME - 1));
+        for (int j = 0; j < i; j++)
+            CHECK(strcmp(s[i].look.name, s[j].look.name));
+    }
+    CHECK(!strcmp(s[0].look.name, "Portra 400") && s[0].x[RX_WB] == RXW_DAYLIGHT);
 }
 
 static void films_test(void)
@@ -234,23 +216,23 @@ static void films_test(void)
     memcpy(films + at + 600 + OM3_LEN, curves, BANK_CURVES);
     file.data = films;
     file.len = at + 600 + OM3_LEN + BANK_CURVES;
-    CHECK(bank_file(&api, 0, "FILMS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == OM3_LEN && !memcmp(buf, om3, OM3_LEN));
-    CHECK(bank_file(&api, 0, "FILMS.BIN", "CURVES.BIN", buf, BANK_CURVES) == BANK_CURVES && !memcmp(buf, curves, BANK_CURVES));
-    CHECK(!bank_file(&api, 0, "FILMS.BIN", "LOOKS", buf, sizeof(buf)));
-    CHECK(!bank_file(&api, 0, "FILMS.BIN", "CURVES.BIN", buf, BANK_CURVES - 1));
+    CHECK(bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == OM3_LEN && !memcmp(buf, om3, OM3_LEN));
+    CHECK(bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "CURVES.BIN", buf, BANK_CURVES) == BANK_CURVES && !memcmp(buf, curves, BANK_CURVES));
+    CHECK(!bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "LOOKS", buf, sizeof(buf)));
+    CHECK(!bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "CURVES.BIN", buf, BANK_CURVES - 1));
     file.len -= 1;                          /* cut short */
-    CHECK(!bank_file(&api, 0, "FILMS.BIN", "CURVES.BIN", buf, sizeof(buf)));
+    CHECK(!bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "CURVES.BIN", buf, sizeof(buf)));
     put32(films + 40, 4);                   /* a part inside the directory */
-    CHECK(!bank_file(&api, 0, "FILMS.BIN", "LOOKS.BIN", buf, sizeof(buf)));
+    CHECK(!bank_file(&api, 0, "OM3MOD\\FILMS.BIN", "LOOKS.BIN", buf, sizeof(buf)));
     file.data = om3;                        /* a file that is no container: itself */
     file.len = OM3_LEN;
-    CHECK(bank_file(&api, 0, "LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == OM3_LEN && !memcmp(buf, om3, OM3_LEN));
-    CHECK(bank_file(&api, 0, "LOOKS.BIN", "LOOKS.BIN", buf, OM3_LEN) == OM3_LEN);
-    CHECK(!bank_file(&api, 0, "LOOKS.BIN", "LOOKS.BIN", buf, OM3_LEN - 1));
+    CHECK(bank_file(&api, 0, "OM3MOD\\LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == OM3_LEN && !memcmp(buf, om3, OM3_LEN));
+    CHECK(bank_file(&api, 0, "OM3MOD\\LOOKS.BIN", "LOOKS.BIN", buf, OM3_LEN) == OM3_LEN);
+    CHECK(!bank_file(&api, 0, "OM3MOD\\LOOKS.BIN", "LOOKS.BIN", buf, OM3_LEN - 1));
     file.len = 5;
-    CHECK(bank_file(&api, 0, "LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == 5);
+    CHECK(bank_file(&api, 0, "OM3MOD\\LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)) == 5);
     file.data = 0;
-    CHECK(!bank_file(&api, 0, "LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)));
+    CHECK(!bank_file(&api, 0, "OM3MOD\\LOOKS.BIN", "LOOKS.BIN", buf, sizeof(buf)));
 }
 
 static u32 ep7_seal(int version, u32 n)
@@ -367,11 +349,11 @@ static int show(int argc, char **argv)
         file.len = (u32)fread(raw, 1, sizeof(raw), f);
         fclose(f);
         if (i == 1)
-            len = bank_file(&api, 0, "", "LOOKS.BIN", a, sizeof(a));
+            len = bank_file(&api, 0, "OM3MOD\\FILE", "LOOKS.BIN", a, sizeof(a));
         if (i == 2 || !memcmp(raw, "OMFS", 4))
-            clen = bank_file(&api, 0, "", "CURVES.BIN", c, sizeof(c));
+            clen = bank_file(&api, 0, "OM3MOD\\FILE", "CURVES.BIN", c, sizeof(c));
         if (i == 1 && !memcmp(raw, "OMFS", 4))
-            ilen = bank_file(&api, 0, "", "FILMISO.BIN", iso, sizeof(iso));
+            ilen = bank_file(&api, 0, "OM3MOD\\FILE", "FILMISO.BIN", iso, sizeof(iso));
     }
     int n = bank_parse(a, len, c, clen, iso, ilen, r, &skipped);
     printf("%d looks, %d left out\n", n, skipped);
@@ -392,12 +374,13 @@ static int show(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    bank_cards_use(&cards_fake);
     if (argc > 1)
         return show(argc, argv);
     om3_test();
     iso_test();
     films_test();
-    notes_test();
+    starters_test();
     ep7_test();
     mix_test();
     if (!failed)

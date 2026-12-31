@@ -72,12 +72,11 @@ void bank_cards_use(const omk_cardread *svc)
     cards = svc;
 }
 
-omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path)
+static omk_file *bank_open(omk_mod *m, const char *path)
 {
     char dir[9];
     u32 n = 0, i;
 
-    (void)api;
     while (path[n] && path[n] != '\\')
         n++;
     if (!path[n] || !cards || n >= sizeof(dir))
@@ -90,7 +89,7 @@ omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path)
 
 u32 bank_file(const omk_api *api, omk_mod *m, const char *path, const char *part, u8 *buf, u32 cap)
 {
-    omk_file *f = bank_open(api, m, path);
+    omk_file *f = bank_open(m, path);
     u8 head[8], entry[20], extra;
     u32 got, n, size = 0, off = 0, at;
 

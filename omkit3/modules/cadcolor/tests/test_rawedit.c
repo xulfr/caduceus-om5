@@ -67,9 +67,9 @@ static void raw_flow(void){
           !memcmp(ph.note.tints,preview.tints,6));
     {int c=comments;steps(5);EQ(comments,c);}                  /* given once */
     /* one whose tone waits for the camera's gamma, which only a development tells: it does not hold the development */
-    ini[view.slot].blacks=3;
+    library.copies[1].values[EV_BLACKS]=3;sync_copies();
     rfront(1);CHECK(got_look);steps(3);CHECK(shown_partial);EQ(ready_gen,gen_now);CHECK(!raw_text[0]);
-    ini[view.slot].blacks=0;
+    library.copies[1].values[EV_BLACKS]=0;sync_copies();
     rfront(-1);steps(3);CHECK(!memcmp(colour,last_block,sizeof(colour)));
     rfront(-1);CHECK(!got_look && !got_title[0]);steps(3);    /* the profile in use: its own tables */
     CHECK(last_block_on==was_on && !memcmp(before,last_block,was_on?sizeof(before):0));
@@ -77,15 +77,14 @@ static void raw_flow(void){
     for(int i=0;i<raw_n;i++)rfront(-1);
     CHECK(!got_look);
 
-    /* Film: the preset's own tables, byte for byte; the card's file missing: the camera's, still ready */
-    rrear(1);CHECK(got_look && !strncmp(got_title,"Film: ",6));EQ(raw_tab,1);steps(4);
-    EQ(ready_gen,gen_now);CHECK(film_on && last_block_on);CHECK(noted(raw_name,1));
-    rfront(1);CHECK(!strcmp(got_title,"Film: Portra 400") || !strncmp(got_title,"Film: ",6));steps(4);EQ(ready_gen,gen_now);
+    /* a recipe on a film: the preset's own tables, byte for byte */
+    rfront(-1);CHECK(!strcmp(got_title,"Colour: Portra 400"));EQ(raw_row[0],raw_n-1);steps(4);
+    EQ(ready_gen,gen_now);CHECK(as_film(0) && film_on);CHECK(noted(raw_name,1));
     /* Mono: the camera's own tables, every monochrome setting */
-    rrear(1);EQ(raw_tab,2);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
+    rrear(1);EQ(raw_tab,1);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
     CHECK(got.wb==-1);steps(3);EQ(ready_gen,gen_now);CHECK(!last_block_on);CHECK(!raw_text[0]&&!comment[0]);
-    rrear(1);EQ(raw_tab,0);EQ(raw_row[0],0);                   /* round; a list opens at its first recipe */
-    rrear(-1);EQ(raw_tab,2);
+    rrear(1);EQ(raw_tab,0);EQ(raw_row[0],raw_n-1);             /* round; a list is where it was left */
+    rrear(-1);EQ(raw_tab,1);
 
     /* refused by CADDRV: the camera's dial, no look under way */
     refuse=1;rfront(1);EQ(not_mine,1);CHECK(!raw_gen);refuse=0;not_mine=0;
@@ -134,8 +133,10 @@ int main(void){
     (void)studio_main;(void)strip_main;(void)film_main;
     ui_ini="strip";
     for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100+50*i);film_files[i].len=FILM_FILE_SIZE;}
-    api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && archive_writable);
+    api=&fake;cad=&cadfake;names_on=1;
+    files[F_TXT].len=0;reboot();CHECK(library.count==STUDIO_COPIES && mono_lib.count==MONO_PRESETS);      /* a first card: the starters */
+    {struct studio_copy *c=&library.copies[library.count-1];*c=(struct studio_copy){0};c->look=looks[FILM(1)];film_id_put(c->x+RX_FILM,films[1].id);sync_copies();}      /* and a film added */
+    CHECK(studio_on && archive_writable);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
     note_on=1;
     raw_flow();
