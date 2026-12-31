@@ -9,6 +9,7 @@ import markdown
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
     'docs/INSTALL-OMKIT.md': 'install', 'docs/USING-OMKIT.md': 'using', 'docs/FAQ.md': 'faq',
+    'docs/LOOKS-AND-RECIPES.md': 'looks-and-recipes',
     'docs/INSTALL.md': 'install-legacy', 'docs/USING.md': 'using-legacy',
     'docs/SAFETY.md': 'safety', 'docs/FIRST_FLASH.md': 'first-flash',
     'docs/FORMATS.md': 'formats', 'docs/WHITE_BALANCE.md': 'white-balance', 'docs/OM5_PREALPHA.md': 'om5-prealpha',
@@ -67,7 +68,7 @@ def render(source, slug):
     body = md.convert(text)
     body = re.sub(r'href="([^"]+)"', lambda m: 'href="' + escape(link(m[1], source), quote=True) + '"', body)
     title = re.search(r'^# (.+)$', text, re.M)[1]
-    nav = [('Tour', '../../'), ('Install', '../install/'), ('Using it', '../using/'), ('LookLab', '../../looklab/'),
+    nav = [('Tour', '../../'), ('Install', '../install/'), ('Using it', '../using/'), ('Looks and recipes', '../looks-and-recipes/'), ('LookLab', '../../looklab/'),
            ('FAQ', '../faq/'), ('Safety', '../safety/'), ('Roadmap', '../roadmap/'), ('Changelog', '../changelog/'),
            ('GitHub ↗', REPO)]
     links = ''.join(f'\n  <a class="tab" href="{url}"' + (' aria-current="page"' if url == f'../{slug}/' else '')

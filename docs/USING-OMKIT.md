@@ -32,6 +32,8 @@ black and white already has that look, and the new one comes on top. A card with
 
 ## Your own recipes
 
+New to this? [Looks and recipes](LOOKS-AND-RECIPES.md) explains the files, what saving does and what to back up.
+
 Pick or build up to 32 in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), choose **OM-5**, press **Save for OM-5**, and
 put the file, `RECIPES.TXT`, in `OMKIT/CADCOLOR` on the card. They take the place of the built-in colour recipes; delete the file to
 go back. Recipes you saved on the camera stay; favourite marks on built-in ones are cleared. v0.3.0-alpha1 cannot read this file: open

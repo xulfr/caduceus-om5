@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looks and recipes · Caduceus for OM-5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../site/doc.css"></head><body>
+<a class="skip" href="#content">Skip to content</a>
+<nav class="topnav" aria-label="Main"><div class="in">
+  <a class="brand" href="../../">Caduceus for OM-5</a>
+  <a class="tab" href="../../">Tour</a>
+  <a class="tab" href="../install/">Install</a>
+  <a class="tab" href="../using/">Using it</a>
+  <a class="tab" href="../looks-and-recipes/" aria-current="page">Looks and recipes</a>
+  <a class="tab" href="../../looklab/">LookLab</a>
+  <a class="tab" href="../faq/">FAQ</a>
+  <a class="tab" href="../safety/">Safety</a>
+  <a class="tab" href="../roadmap/">Roadmap</a>
+  <a class="tab" href="../changelog/">Changelog</a>
+  <a class="tab" href="https://github.com/xulfr/caduceus-om5">GitHub ↗</a>
+</div></nav>
+<div class="banner"><strong>Experimental firmware.</strong> Caduceus is an early, unofficial release for the OM-5 Mark II on firmware 1.1. Installing any modified firmware carries a risk to your camera. <a href="../safety/">Read the safety notes.</a></div>
+<main class="wrap" id="content">
+<div class="lead">
+<h1 id="looks-and-recipes">Looks and recipes</h1>
+<blockquote>
+<p>For the release after <strong>v0.3.0-alpha1</strong>. On the alpha itself, see <a href="#on-v030-alpha1">what is different</a>.</p>
+</blockquote>
+<p><strong>In short:</strong> recipes live in files on the SD card, not in the camera. LookLab writes one file, the camera writes others, and
+neither writes over the other's. To keep everything safe, copy the whole <code>OMKIT</code> folder to your computer.</p>
+</div>
+<nav class="toc" aria-label="On this page"><a href="#the-words">The words</a><a href="#the-files">The files</a><a href="#saving-on-the-camera">Saving on the camera</a><a href="#making-looks-in-looklab">Making looks in LookLab</a><a href="#what-a-new-recipestxt-does">What a new RECIPES.TXT does</a><a href="#from-the-camera-to-looklab">From the camera to LookLab</a><a href="#backing-up">Backing up</a><a href="#cards-from-the-om-3-or-e-p7">Cards from the OM-3 or E-P7</a><a href="#on-v030-alpha1">On v0.3.0-alpha1</a></nav>
+<section class="card">
+<h2 id="the-words">The words</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Recipe</strong></td>
+<td>A named set of settings in Studio: colours, tone, white balance, grain, glow and so on.</td>
+</tr>
+<tr>
+<td><strong>Look</strong></td>
+<td>A recipe that came from a file, such as the ten on the card or the ones you made in LookLab.</td>
+</tr>
+<tr>
+<td><strong>Your recipe</strong></td>
+<td>A recipe you saved on the camera.</td>
+</tr>
+<tr>
+<td><strong>Film</strong></td>
+<td>A film preset on Studio's Film tab (<code>.ISP</code> files from OMKit). Studio and LookLab can use one as the base of a recipe, but they never change the preset file.</td>
+</tr>
+<tr>
+<td><strong>Mono</strong></td>
+<td>A black and white recipe. These are made on the camera only.</td>
+</tr>
+<tr>
+<td><strong>Camera, Art</strong></td>
+<td>The camera's own picture modes and ART filters. They are not recipes, and their settings stay in the camera, not on the card.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Some look names are film names, such as Portra 400. A look of that name in the Colour list and a film of that name on the
+Film tab are two different things and will not look the same.</p>
+</section>
+<section class="card">
+<h2 id="the-files">The files</h2>
+<p>All are on the SD card. You never need to open one by hand.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>File, in <code>OMKIT/CADCOLOR</code></th>
+<th>What is in it</th>
+<th>Who writes it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STUDIO.BIN</code></td>
+<td>The ten starter looks</td>
+<td>Comes with the card</td>
+</tr>
+<tr>
+<td><code>LOOKS.BIN</code></td>
+<td>A spare copy of the starter looks</td>
+<td>Comes with the card</td>
+</tr>
+<tr>
+<td><code>RECIPES.TXT</code></td>
+<td>Your looks from LookLab, up to 32</td>
+<td>LookLab, when you press <strong>Save for OM-5</strong></td>
+</tr>
+<tr>
+<td><code>STUDY2A.DAT</code>, <code>STUDY2B.DAT</code></td>
+<td>Your colour recipes, your versions of looks and films, and colour favourites</td>
+<td>The camera</td>
+</tr>
+<tr>
+<td><code>MONO2A.DAT</code>, <code>MONO2B.DAT</code></td>
+<td>Your black and white recipes and their favourites</td>
+<td>The camera</td>
+</tr>
+<tr>
+<td><code>CURRENT.DAT</code>, <code>MONOFX.DAT</code></td>
+<td>The recipe each Colour or Monochrome Profile is using now</td>
+<td>The camera</td>
+</tr>
+<tr>
+<td><code>CUSTOM.DAT</code></td>
+<td>The recipe each of C1 to C4 keeps</td>
+<td>The camera</td>
+</tr>
+<tr>
+<td><code>STYLE.DAT</code>, <code>ISO.DAT</code></td>
+<td>Studio's screen colours, and your own ISO while a recipe has borrowed it</td>
+<td>The camera</td>
+</tr>
+</tbody>
+</table></div>
+<p>The film presets are in <code>OMKIT/FILMLOOK</code>.</p>
+<p>The pairs of <code>.DAT</code> files (A and B) take turns: each save goes to the older one, so a failed write does not lose everything.
+Keep both together.</p>
+<p><strong>LookLab cannot open the camera's <code>.DAT</code> files.</strong> A recipe you make on the camera does not appear in LookLab by itself
+(<a href="#from-the-camera-to-looklab">how to get it there</a>).</p>
+</section>
+<section class="card">
+<h2 id="saving-on-the-camera">Saving on the camera</h2>
+<p>There is no Save button. Studio saves when you leave a tool or leave Studio.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>What you do</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Edit a <strong>look</strong> or a <strong>film</strong></td>
+<td>Studio saves <strong>your version</strong> under the same name. It takes the original's place in the list. The file or preset is not changed.</td>
+</tr>
+<tr>
+<td><strong>Restore</strong> (Up, options) on your version</td>
+<td>Your version is deleted and the original is back.</td>
+</tr>
+<tr>
+<td>Edit <strong>your own recipe</strong></td>
+<td>It is saved over itself.</td>
+</tr>
+<tr>
+<td><strong>New recipe from this</strong> (Up, options)</td>
+<td>A separate copy, for example "Portra 400 2". The one you copied stays as it was.</td>
+</tr>
+<tr>
+<td><strong>Undo changes</strong> (in the edit screen's options)</td>
+<td>Back to how the recipe was when you opened it.</td>
+</tr>
+<tr>
+<td>Edit a <strong>Camera</strong> or <strong>Art</strong> mode</td>
+<td>The camera's own setting changes. No recipe is saved.</td>
+</tr>
+</tbody>
+</table></div>
+<p>You can keep up to 100 colour and 100 black and white recipes of your own.</p>
+</section>
+<section class="card">
+<h2 id="making-looks-in-looklab">Making looks in LookLab</h2>
+<p><a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a> runs in your web browser. The list you are working on is kept in that
+browser only, and nothing reaches the camera until you save a file and copy it over.</p>
+<ol>
+<li>Choose <strong>OM-5</strong> and build your list.</li>
+<li>Press <strong>Save for OM-5</strong>. You get <code>RECIPES.TXT</code>.</li>
+<li>Copy it into <code>OMKIT/CADCOLOR</code>. If the browser named it something like <code>RECIPES (1).TXT</code>, rename it.</li>
+<li>After a copy over USB, switch off, wait 10 seconds and switch on.</li>
+</ol>
+<p>To carry on later, press <strong>Open a saved file</strong> and choose your <code>RECIPES.TXT</code>. This <strong>replaces</strong> the list in LookLab, and so does
+<strong>Starter looks</strong>. Save first if you want to keep what is there.</p>
+</section>
+<section class="card">
+<h2 id="what-a-new-recipestxt-does">What a new RECIPES.TXT does</h2>
+<p>The file is the <strong>whole</strong> list of looks, not an addition. If you want to keep the starter looks, leave them in your list.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>On the camera</th>
+<th>After you copy a new <code>RECIPES.TXT</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The starter looks</td>
+<td>Hidden. Delete <code>RECIPES.TXT</code> to get them back.</td>
+</tr>
+<tr>
+<td>Looks from your previous <code>RECIPES.TXT</code></td>
+<td>Gone, unless they are in the new file too.</td>
+</tr>
+<tr>
+<td>Your own recipes</td>
+<td>Kept.</td>
+</tr>
+<tr>
+<td>Favourites on your own recipes</td>
+<td>Kept.</td>
+</tr>
+<tr>
+<td>Favourites on looks</td>
+<td>Cleared.</td>
+</tr>
+<tr>
+<td>The recipe you are shooting with</td>
+<td>Stays as it was until you choose one again.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Your versions of looks need a check.</strong> Studio matches your version to a look by its name <strong>and its place in the list</strong>.</p>
+<ul>
+<li>Same name in the same place: your version still covers the look, <strong>even if you changed that look in LookLab</strong>. Use
+  <strong>Restore</strong> to see the new one (this deletes your version, so use <strong>New recipe from this</strong> first if you want to keep it).</li>
+<li>Renamed, removed or moved: your version stays as a recipe of its own, and the look appears separately if it is still in the file.</li>
+</ul>
+<p>A recipe made on a film needs that film's file in <code>OMKIT/FILMLOOK</code>. Without it, Studio says <strong>Not on card</strong>.</p>
+</section>
+<section class="card">
+<h2 id="from-the-camera-to-looklab">From the camera to LookLab</h2>
+<p>Take a photo with the recipe. In LookLab press <strong>Recipe from a photo</strong> and choose the camera's own JPEG or ORF. The recipe joins
+your list. LookLab's preview does not show every setting, but they are all kept in the file.</p>
+<p>This works for colour recipes, not black and white. Apps and websites often remove the recipe when they make a copy of a photo.</p>
+<p>Once it is in your list you can save it in <code>RECIPES.TXT</code> or press <strong>Copy this look's code</strong> to send it to someone. Your recipe
+on the camera is still there too, so you will see both.</p>
+</section>
+<section class="card">
+<h2 id="backing-up">Backing up</h2>
+<p><strong>Copy the whole <code>OMKIT</code> folder to your computer.</strong> That has your looks, your recipes and your settings. To go back, copy it to
+the card again. Also keep your latest <code>RECIPES.TXT</code>.</p>
+<p>Do this before:</p>
+<ul>
+<li><strong>Updating the card.</strong> Copy the new files <strong>into</strong> the existing <code>OMKIT</code> folder. Do not delete the folder first. On a Mac,
+  choosing <strong>Replace</strong> for a folder in Finder deletes what was in it, including your recipes.</li>
+<li><strong>Going back to an older Caduceus.</strong> Once you have saved a recipe with a film or its own ISO, older versions cannot read the
+  newest library. They may show an earlier one, and saving there can write over the newer file.</li>
+<li><strong>Moving to another SD card.</strong> Recipes are on the card, so copy <code>OMKIT</code> across.</li>
+</ul>
+</section>
+<section class="card">
+<h2 id="cards-from-the-om-3-or-e-p7">Cards from the OM-3 or E-P7</h2>
+<p>Studio can also read their look files (<code>FILMS.BIN</code>, <code>LOOKS.BIN</code>). One source of looks is used at a time, in this order:</p>
+<ol>
+<li><code>RECIPES.TXT</code> in <code>OMKIT/CADCOLOR</code></li>
+<li><code>FILMS.BIN</code> or another camera's <code>LOOKS.BIN</code> in <code>OMKIT/CADCOLOR</code></li>
+<li>the folder <code>OM3MOD</code>, then <code>EP7MOD</code></li>
+<li>the starter looks</li>
+</ol>
+<p>So a <code>RECIPES.TXT</code> hides the others. Your own recipes stay in every case. <a href="../formats/#looks-from-other-cameras">What carries over</a>.</p>
+</section>
+<section class="card">
+<h2 id="on-v030-alpha1">On v0.3.0-alpha1</h2>
+<ul>
+<li>There is no Film tab, no <code>RECIPES.TXT</code> and no recipe in photos.</li>
+<li>In LookLab open <strong>Caduceus v0.3.0-alpha1 or older?</strong> and press <strong>Save STUDIO.BIN</strong> (up to ten looks). It <strong>replaces</strong>
+  <code>OMKIT/CADCOLOR/STUDIO.BIN</code>, so keep a copy of the old one.</li>
+<li>Updating the card writes over <code>STUDIO.BIN</code> too. Keep your own copy and put it back.</li>
+<li>The rest about saving on the camera and keeping your recipes is the same.</li>
+</ul>
+</section>
+<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/LOOKS-AND-RECIPES.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
+</main>
+</body></html>
