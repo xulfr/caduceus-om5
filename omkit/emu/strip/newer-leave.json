@@ -1,6 +1,6 @@
 {"name": "newer-leave", "about": "D272: the same, Leave out", "newer": true,
  "steps": [
-  ["wait:100", {"sub": 10}],
+  ["wait:100", {"sub": 9}],
   ["right", {"choice": 1}],
   ["ok", {"sub": 0}],
   ["wait:3000", {}],

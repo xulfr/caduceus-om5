@@ -47,7 +47,7 @@ OLD, OTHER = 'Caduceus Old: 12345', 'Holiday 2026'
 FILLS = {'fill': FILL, 'old': carried(OLD), 'other': carried(OTHER)}
 ALLOC = 'read:0xa263fbd4:2'
 # Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, "See it on a photo", OK, a half-press
-PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 '
+PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 main_dial:+1 wait:1000 '
          'up wait:300 main_dial:+4 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
 UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write method (core's), the object
 
@@ -87,14 +87,14 @@ NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters
 # (0x602c8139, past its look-up of the shot's block, with core's hook in it) on an empty block, and the camera's EXIF
 # builder (0x6033085c) on what it gave. OM-Emu's own `s2` photo runs neither
-APPLY = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 ok wait:3000')
+APPLY = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 main_dial:+1 wait:1000 ok wait:3000')
 BLOCK, HEAD = 36864, 24576
 READER = {'fn': '0x602c8139', 'entry': '0x602c8149', 'space': 'runtime', 'scratch': BLOCK, 'frame': [0xf0, 20],
           'regs': {'d3': 'scratch'}, 'read': [['scratch', BLOCK]], 'limit': 6000000}
 BUILDER = {'fn': '0x6033085c', 'entry': '0x6033085c', 'space': 'runtime', 'scratch': BLOCK + 2 * HEAD, 'frame': [0xf0, 48],
            'regs': {'a0': 'scratch', 'a1': 'scratch+%d' % BLOCK}, 'read': [['scratch+%d' % BLOCK, HEAD]], 'limit': 9000000}
 # what `shot` gives (its recipe is `noted`'s photo's: a change of the note's format has to change this line too: LookLab's code of it)
-NOTE = 'Caduceus Portra 160: lW(I2Cx!)!J5iSe!h]R%Qm@LQQag$[Spf='
+NOTE = 'Caduceus Soft Natural: XgCaBCx!)!J5iSe!h]R%Qm@LQQag$[Spf='
 OLD = 'Caduceus Fuji C200: }>*1&*eJHg'      # as cards before D240 wrote it: Studio reads both
 
 
