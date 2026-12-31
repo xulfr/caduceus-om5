@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A detector's own check (CHK1) as the camera runs it, from its two files alone, with the engine emulator for the engine.
 
-    PYTHONPATH=FENYKL/py python3 tools/nn/self_check.py BIRD.BIN BIRD.DSP
+    PYTHONPATH=FENYKL/py python3 tools/nn/self_check.py BIRD.BIN BIRD.DSP [LAYER...]
 
-About 12 minutes. Exit 0: the engine's program gives the number that the file holds."""
+About 16 minutes. Exit 0: the engine's program gives the number that the file holds. With layers' names (s1 d1 ...): the list ended after
+each of them, as CADFIND does when the check was wrong, against the file's own number for the layer."""
 import struct
 import sys
 import zlib
@@ -24,20 +25,37 @@ def main():
     check, seed, want = struct.unpack_from('<4s2I', file, 196)
     blob = file[256:256 + blob]
     assert (tag, check, zlib.crc32(blob)) == (b'BIRD', b'CHK1', crc)
+    records = struct.iter_unpack('<6I2HII4s', Path(sys.argv[1]).read_bytes()[256 + len(blob):])
+    layers = {rec[-1].rstrip(b'\0').decode(): rec for rec in records}
+    ok = [run(code, blob, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), layers[n]) for n in sys.argv[3:]]
+    if ok:
+        sys.exit(not all(ok))
+    maps = [struct.unpack_from('<I5H', file, 32 + 36 * i) for i in range(heads)]
+    maps = [(place, rows * c, cols, per) for place, cols, rows, _, c, per in maps]
+    sys.exit(not run(code, blob, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), None, maps, want))
+
+
+def run(code, blob, picture, how, const, layer, maps=(), want=0):
+    at, consts_at, consts = const
+    name = 'the network'
+    if layer:
+        cut, *words, place, cols, per, lines, want, name = layer
+        words = [w for w in words if w]
+        blob = blob[:cut] + struct.pack(f'<{len(words)}I', *words) + blob[cut + 4 * len(words):]
+        maps, name = [(place, lines, cols, per)], name.rstrip(b'\0').decode()
     boot = Boot()
     boot.put(emulate.MEMORY, blob, 'blob')
-    boot.put(emulate.MEMORY + picture, package.picture(seed, w, h), 'picture')
+    boot.put(emulate.MEMORY + picture, package.picture(*how), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, dsp[head + words * row:][:consts])], limit=20_000_000)
+        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, consts)], limit=20_000_000)
     out = b''
-    for i in range(heads):
-        place, cols, rows, _, c, per = struct.unpack_from('<I5H', file, 32 + 36 * i)
-        v = np.frombuffer(bytes(boot.read(emulate.MEMORY + place, rows * c * per * 64).data), '<i2')
-        out += v.reshape(rows, c, per * 32)[..., :cols].tobytes()
+    for place, lines, cols, per in maps:
+        v = np.frombuffer(bytes(boot.read(emulate.MEMORY + place, lines * per * 64).data), '<i2')
+        out += v.reshape(lines, per * 32)[:, :cols].tobytes()
     got = package.hashed(out)
     ok = str(job.flow.stop) == 'Stop.HALT' and got == want
-    print(f'{job.flow.stop}, {got:08x}, the file has {want:08x}: {"right" if ok else "WRONG"}')
-    sys.exit(not ok)
+    print(f'{name}: {job.flow.stop}, {got:08x}, the file has {want:08x}: {"right" if ok else "WRONG"}', flush=True)
+    return ok
 
 
 if __name__ == '__main__':

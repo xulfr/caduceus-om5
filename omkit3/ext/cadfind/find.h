@@ -7,7 +7,7 @@
 #define FIND_HEADS 4u
 #define FIND_BOXES 8u                       /* kept of a pass */
 #define FIND_DONE 0x4e4e4f4bu               /* the program's result: it ran to its end */
-#define FIND_EARLY 0x4e4e4557u              /* its first wait did not wait: ended before it did anything */
+#define FIND_EARLY 0x4e4e4557u              /* its list was not there after the first wait: it ended before it did anything */
 #define FIND_HEAD_BYTES 256u
 #define FIND_MEMORY_MAX 0x200000u
 #define FIND_START (-26573)                 /* a new subject's least score, 16.16 before the sigmoid: 40 % (D265) */
@@ -46,7 +46,21 @@ typedef struct {
     find_map map[FIND_HEADS];
     find_eyes eyes;
     find_check check;
+    char layers_magic[4];                   /* "LAY1": that many find_layer after the blob */
+    u32 layers;
 } find_head;
+
+#define FIND_LAYERS 32u
+#define FIND_CUT 4u
+
+/* A layer of the network for a check that came out wrong: the list ended after it, and its map (tools/nn/package.py) */
+typedef struct {
+    u32 at, cut[FIND_CUT];                  /* the place in the list, the words that end it there; 0: no more */
+    u32 map;
+    u16 cols, vectors;
+    u32 lines, hash;
+    char name[4];
+} find_layer;
 
 /* A box in the detector's picture, 1/16 pixels: centre and size. score: 16.16, before the sigmoid */
 typedef struct {
@@ -315,21 +329,49 @@ static inline void find_check_picture(volatile u32 *p, u32 pixels, u32 seed)
     }
 }
 
+#define FIND_HASH 2166136261u
+
+static inline u32 find_hash(u32 sum, const volatile u8 *map, u32 lines, u32 cols, u32 vectors)
+{
+    u32 k;
+
+    for (; lines--; map += vectors * 64u)
+        for (k = 0; k < cols / 2u; k++)
+            sum = ((sum << 5 | sum >> 27) ^ ((const volatile u32 *)map)[k]) * 0x9e3779b1u;
+    return sum;
+}
+
 static inline u32 find_check_hash(const find_head *h, const volatile u8 *mem)
 {
-    u32 sum = 2166136261u, i, line, k;
+    u32 sum = FIND_HASH, i;
 
     for (i = 0; i < h->heads; i++) {
         const find_map *m = &h->map[i];
 
-        for (line = 0; line < (u32)m->rows * m->channels; line++) {
-            const volatile u32 *p = (const volatile u32 *)(mem + m->at + line * m->vectors * 64u);
-
-            for (k = 0; k < m->cols / 2u; k++)
-                sum = ((sum << 5 | sum >> 27) ^ p[k]) * 0x9e3779b1u;
-        }
+        sum = find_hash(sum, mem + m->at, (u32)m->rows * m->channels, m->cols, m->vectors);
     }
     return sum;
+}
+
+/* 1 - a layer's record stays inside the blob and the memory */
+static inline int find_layer_good(const find_head *h, const find_layer *l)
+{
+    return !(l->at & 3) && l->at <= h->blob && h->blob - l->at >= sizeof(l->cut) && l->cut[0] && !(l->map & 63) && l->cols <= 512 &&
+           l->vectors && l->vectors <= 16 && l->cols <= l->vectors * 32u && l->lines <= h->memory / 64u && l->map <= h->memory &&
+           l->lines * l->vectors * 64u <= h->memory - l->map;
+}
+
+/* The list ended after a layer; `back`: the list's own words again. was: FIND_CUT words of the caller's between the two */
+static inline void find_layer_cut(const find_layer *l, volatile u8 *mem, u32 *was, int back)
+{
+    volatile u32 *w = (volatile u32 *)(mem + l->at);
+    u32 i;
+
+    for (i = 0; i < FIND_CUT && l->cut[i]; i++) {
+        if (!back)
+            was[i] = w[i];
+        w[i] = back ? was[i] : l->cut[i];
+    }
 }
 
 /* The subject in the firmware's frame of 640 x 480 over the whole picture, kept inside it: the detector's picture is the

@@ -31,6 +31,7 @@
 #define TASK_PRIORITY 66u                   /* core's own; its stack comes from the kernel's pool */
 #define TASK_STACK 4096u
 #define TICKS 0x3fffffffu
+#define TRAIL 10u
 #define KEY_CHOICE 1
 #define KEY_LAST 2                          /* the last one that was not off: a press of the button brings it back */
 #define KEY_BUTTONS 3
@@ -70,6 +71,8 @@ static u32 net_room;
 
 /* What the task runs: set by the core task while the task rests */
 static find_head head;
+static find_layer layers[FIND_LAYERS];
+static u32 layer_n;
 static u32 *front_par, *net_par, *probe_par;
 static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
 
@@ -80,14 +83,16 @@ static volatile u32 lent;                   /* the network's working memory is a
 static volatile u32 photos;                 /* the dial is at a mode for photos */
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
-enum { CHECK_NONE, CHECK_PROBE, CHECK_ASK, CHECK_RIGHT, CHECK_WRONG };
+enum { CHECK_NONE, CHECK_PROBE, CHECK_ASK, CHECK_LAYERS, CHECK_RIGHT, CHECK_WRONG };
 static volatile u32 check;                  /* the network against its file's own answer, once after it is loaded */
 static volatile struct {
     u32 pictures, passes, seen, eyes, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
     s32 top;
     s16 x, y, w, h;
-    u32 trail[3];                           /* a program that did not end: its result, the entry it was in, the chunk of its list */
+    u32 trail[TRAIL];                       /* a program that did not end as it should: its result's words (tools/nn/routines.py:
+                                             * its result, the entry it was in, the chunk of its list; `early` adds seven) */
+    u32 layer, wrong_layer;                 /* a check that is wrong: the layers looked at, the first that is wrong (1..) */
 } did;
 
 /* The questions to the engine (probe.h). The core task writes each one's name in the log before the task may ask it, so that the
@@ -175,12 +180,12 @@ static void subject_out(int seen)
     frame_draw(n, f);
 }
 
-/* What a program that did not end left where its result goes (tools/nn/routines.py, MARKS): core reads it at the deadline too */
+/* What a program that did not end as it should left where its result goes (tools/nn/routines.py, MARKS): core reads it at the deadline too */
 static void trail_keep(const omk_engine_res *r)
 {
     u32 i;
 
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < TRAIL; i++)
         did.trail[i] = r->words[i];
 }
 
@@ -201,8 +206,7 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
     did.bad++;
     did.outcome = r.outcome;
     did.result = r.outcome == OMK_ENGINE_OK ? r.words[0] : r.result;
-    if (r.outcome == OMK_ENGINE_LATE)
-        trail_keep(&r);
+    trail_keep(&r);
     /* A program that ran and did not end as it should is not run again. The firmware resets the engine at its deadline, but
      * the camera's own jobs then stood still: three tries in a row froze it or made it restart (the log of 31 December, D275) */
     if ((r.outcome != OMK_ENGINE_REJECTED && r.outcome != OMK_ENGINE_REFUSED) || ++bad_row >= BAD_MAX) {
@@ -260,10 +264,37 @@ static void self_check(void)
     did.result = find_check_hash(&head, maps);
     if (did.result == head.check.hash) {
         check = CHECK_RIGHT;
+    } else if (layer_n) {
+        check = CHECK_LAYERS;
     } else {
         check = CHECK_WRONG;
         stop = 1;
     }
+}
+
+/* The check was wrong: the same picture again with the list ended after one layer more each time, until a map is not what it
+ * should be. The next log then names the layer, and with it the routine. The task, a layer a round */
+static void layer_check(void)
+{
+    const find_layer *l = &layers[did.layer];
+    u32 was[FIND_CUT], us;
+    int rc;
+
+    if (did.layer < layer_n) {
+        find_check_picture((volatile u32 *)picture, FRONT_W * FRONT_H_, head.check.seed);
+        find_layer_cut(l, maps, was, 0);
+        rc = engine(&net, net_par, FIND_DONE, (volatile u32 *)&us);
+        find_layer_cut(l, maps, was, 1);
+        if (rc > 0)
+            return;
+        did.layer++;
+        if (rc < 0 || find_hash(FIND_HASH, maps + l->map, l->lines, l->cols, l->vectors) != l->hash)
+            did.wrong_layer = did.layer;
+        else if (did.layer < layer_n)
+            return;
+    }
+    check = CHECK_WRONG;
+    stop = 1;
 }
 
 /* Without a detector: a box going round, a quarter turn of a diamond in 2 s */
@@ -382,6 +413,8 @@ static void task(void)
             probe_run();
         else if (check == CHECK_ASK)
             self_check();
+        else if (check == CHECK_LAYERS)
+            layer_check();
         else
             pass();
         if (subject.on && !test && ((x->ticks() - last_pass) & TICKS) > KEEP_MS * 1000u)
@@ -425,12 +458,19 @@ static const char *net_load(const model_name *m)
         why = "no memory";
     if (!why && api->file_read(f, net_memory, head.blob) != head.blob)
         why = "a file too short";
+    layer_n = 0;
+    if (!why && find_tag(head.layers_magic, "LAY1") && head.layers <= FIND_LAYERS &&
+        api->file_read(f, layers, head.layers * sizeof(layers[0])) == head.layers * sizeof(layers[0]))
+        for (layer_n = head.layers, i = 0; i < head.layers; i++)
+            if (!find_layer_good(&head, &layers[i]))
+                layer_n = 0;
+    did.layer = did.wrong_layer = 0;
     api->file_close(f);
     if (!why && model_crc((const volatile u32 *)net_memory, head.blob / 4) != head.crc)
         why = "a damaged file";
     if (!why) {
         file_name(name, m->file, ".DSP");
-        rc = eng->load(self, name, 8, 4, &net);
+        rc = eng->load(self, name, 8, TRAIL * 4u, &net);
         if (rc) {
             LOG(OMK_LOG_WARN, "%s: %d", name, rc);
             why = "its program does not load";
@@ -595,6 +635,16 @@ static void probe_step_log(void)
     }
 }
 
+static const char *layer_name(u32 i)
+{
+    static char name[5];
+    u32 k;
+
+    for (k = 0; k < 4; k++)
+        name[k] = layers[i].name[k];
+    return name;
+}
+
 static void report(u32 now)
 {
     static u32 last, pictures, passes, seen, eyes, ends, checked;
@@ -602,14 +652,19 @@ static void report(u32 now)
 
     if (stop && !ends) {
         ends = 1;
-        if (did.outcome == OMK_ENGINE_LATE)
-            LOG(OMK_LOG_ERROR, "a program did not end: result %x, entry %x, chunk %u", did.trail[0], did.trail[1], did.trail[2]);
+        if (did.bad)
+            LOG(OMK_LOG_ERROR, "its words: %x; entry %x, chunk %u; %x %x %x %x %x; %x %x", did.trail[0], did.trail[1], did.trail[2],
+                did.trail[3], did.trail[4], did.trail[5], did.trail[6], did.trail[7], did.trail[8], did.trail[9]);
+        if (did.wrong_layer)
+            LOG(OMK_LOG_ERROR, "the first wrong layer: %u of %u, %s", did.wrong_layer, layer_n, layer_name(did.wrong_layer - 1));
+        else if (did.layer)
+            LOG(OMK_LOG_ERROR, "each of %u layers right by itself", did.layer);
         if (check == CHECK_WRONG && probe_go && probe_done < PROBE_STEPS)
             LOG(OMK_LOG_ERROR, "an engine test is wrong: nothing until the next start");
         else if (check == CHECK_WRONG)
             LOG(OMK_LOG_ERROR, "engine check WRONG: %x, not %x: nothing until the next start", did.result, head.check.hash);
         else if (did.outcome == OMK_ENGINE_OK && did.result == FIND_EARLY)
-            LOG(OMK_LOG_ERROR, "the engine did not wait for the list: nothing until the next start");
+            LOG(OMK_LOG_ERROR, "the network's list was not there after the first load: nothing until the next start");
         else
             LOG(OMK_LOG_ERROR, "the engine's outcome %u, result %x: nothing until the next start", did.outcome, did.result);
     }
@@ -825,7 +880,7 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
             return 0;
         }
         eng = (const omk_engine *)p;
-        rc = eng->load(self, "FRONT.DSP", FRONT_PAR_WORDS * 4u, 4, &front);
+        rc = eng->load(self, "FRONT.DSP", FRONT_PAR_WORDS * 4u, TRAIL * 4u, &front);
         if (rc) {
             LOG(OMK_LOG_WARN, "FRONT.DSP: not loaded (%d): nothing runs", rc);
             return 0;

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 from fenykl.dsp import A, B, G, L0, L1, L2, L3, LOAD, NOP, O, OP, R, S0, S1, S3, X0, X1, Boot, Label, assemble, li, to
-from fenykl.dsp import F1
+from fenykl.dsp import F1, U
 
 import routines as r
 
@@ -26,12 +26,12 @@ AT, SEED, RES, BLOCK = G[4], G[5], G[6], B[5]
 SOURCE_BYTES, OUT = 0x400, 0x1000            # of the block: what the CPU writes, and where the engine writes
 LOCAL = 0x800                                # local memory a step loads to
 LANE = 0x100                                 # first lane vector the steps use
-NAMES = ('alive', 'registers', 'load', 'wait', 'lanes', 'address31', 'operations')
-STEPS = {'alive': 0, 'registers': 0, 'load': 0, 'wait': 0, 'lanes': 0x200, 'address31': 0x80, 'operations': 0x200}
+NAMES = ('alive', 'registers', 'load', 'wait', 'lanes', 'address31', 'operations', 'shared', 'chunk')
+STEPS = {'alive': 0, 'registers': 0, 'load': 0, 'wait': 0, 'lanes': 0x200, 'address31': 0x80, 'operations': 0x200, 'shared': 0, 'chunk': 0}
 
 # What the later steps and the detector rest on: a bit a result word, then a bit a vector written (from bit 16). Without these
 # right the CPU goes no further: a wrong address register would have the engine write anywhere
-NEED = {'alive': 0x3, 'registers': 0xb3, 'load': 0x3, 'wait': 0x7, 'lanes': 0xff0001, 'address31': 0x10001, 'operations': 0x1}
+NEED = {'alive': 0x3, 'registers': 0xb3, 'load': 0x3, 'wait': 0x7, 'lanes': 0xff0001, 'address31': 0x10001, 'operations': 0x1, 'shared': 0x1, 'chunk': 0x7}
 
 
 def source(seed):
@@ -136,6 +136,30 @@ def operations():
     return w + hand('out16', 8, 32, OUT, (LANE + 16) * 64) + [r.wait()] + done()
 
 
+def shared():
+    """Registers set beside a lane operation, as the start of the detectors' programs did until D278: what they hold after"""
+    w = [li(b, 7) for b in (B[1], B[2], r.LAST)] + [li(B[3], 0x140), NOP]
+    w += [S3.zero() | li(B[1], 0x100), to(L3[15], S3) | li(B[2], 0x40), S3.save_hi(L3[15]) | to(U[15], S3) | li(r.LAST, r.LIST), NOP]
+    for i, b in enumerate((B[1], B[2], r.LAST, B[3])):
+        w += [X1.mov(b) | to(G[9], X1), NOP, *put(G[9], 1 + i)]
+    return w + done()
+
+
+def chunk():
+    """The start's own load (routines.first_chunk) to its own place; then the same with the address worked out after the first
+    hand, as it was until D278. The first and the last word of each; before each load the place is cleared"""
+    w = set_up() + [li(G[7], r.LIST), li(G[8], 0)]
+    clear = [OP.mov(G[8]) | to(R[1], OP), OP.stw(G[7], 0, rr=R[1]), OP.stw(G[7], 255, rr=R[1])]
+    base = [li(B[3], 0), X1.add(B[3], BLOCK) | to(r.BASE, X1), li(B[3], 0)]
+    new = r.first_chunk()
+    old = new[:3] + [new[4], new[3]] + new[5:]                  # new[3] is the add
+    for i, body in enumerate((new, old)):
+        w += clear + base + body
+        for k, word in enumerate((0, 255)):
+            w += [OP.ldw(G[7], word), NOP, NOP, to(G[9], OP), *put(G[9], 1 + 2 * i + k)]
+    return w + done()
+
+
 class Probe:
     def __init__(self, moves=True):
         from fenykl.dsp.asm import bundle
@@ -175,7 +199,7 @@ def hashed(data):
 
 def ask(name):
     """The result words that a step says something in"""
-    return {'alive': 0x3, 'registers': 0x1ff, 'load': 0x3, 'wait': 0x7}.get(name, 1)
+    return {'alive': 0x3, 'registers': 0x1ff, 'load': 0x3, 'wait': 0x7, 'shared': 0x1f, 'chunk': 0x1f}.get(name, 1)
 
 
 def header(p):
@@ -202,7 +226,7 @@ def main():
     a = a.parse_args()
     p = Probe()
     a.out.mkdir(parents=True, exist_ok=True)
-    (a.out / 'PROBE.DSP').write_bytes(r.image(p, PAR_BYTES, 1000, 'PROBE', 64))
+    (a.out / 'PROBE.DSP').write_bytes(r.image(p, PAR_BYTES, 1000, 'PROBE'))
     text = header(p)
     q = Probe(moves=False)                   # the loop of 'load' ends by itself when nothing comes
     assert run(q, 'load')[1][:3] == [r.DONE, 0, 4000]

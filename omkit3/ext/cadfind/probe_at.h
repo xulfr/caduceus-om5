@@ -1,10 +1,10 @@
 /* Made by tools/nn/probe.py: PROBE.DSP, its steps and what the engine should answer to seed 1 */
 #ifndef PROBE_AT_H
 #define PROBE_AT_H
-#define PROBE_WORDS 515u
+#define PROBE_WORDS 643u
 #define PROBE_SOURCE 1024u
 #define PROBE_OUT 4096u
-#define PROBE_STEPS 7u
+#define PROBE_STEPS 9u
 typedef struct { const char *name; unsigned int at, vectors, ask, need, word[9], hash[8]; } probe_step;
 static const probe_step probe_at[PROBE_STEPS] = {
     {"alive", 28, 0, 0x3, 0x3, {0x4e4e4f4b, 0x1, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0},
@@ -21,5 +21,9 @@ static const probe_step probe_at[PROBE_STEPS] = {
      {0x4f3d9982, 0x4f3d9982}},
     {"operations", 380, 8, 0x1, 0x1, {0x4e4e4f4b, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0},
      {0xcc65bb7f, 0x180906fb, 0x8858d6b5, 0xa2136a7f, 0x43fc94f2, 0x94862535, 0x69691905, 0x7a156265}},
+    {"shared", 515, 0, 0x1f, 0x1, {0x4e4e4f4b, 0x100, 0x40, 0x1400, 0x140, 0x0, 0x0, 0x0, 0x0},
+     {0}},
+    {"chunk", 549, 0, 0x1f, 0x7, {0x4e4e4f4b, 0xe561e112, 0xef20ead1, 0xe561e112, 0xef20ead1, 0x0, 0x0, 0x0, 0x0},
+     {0}},
 };
 #endif

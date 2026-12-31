@@ -193,7 +193,7 @@ static void test_head(void)
 {
     find_head h = head;
 
-    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 && !find_head_bad(&head, 512, 384));
+    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 && !find_head_bad(&head, 512, 384));
     h.magic[1] = 'x';
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[2].at = MEM - 64;
@@ -276,6 +276,28 @@ static void test_check(void)
     *value(2, 7, 15, 11) ^= 1;
     *value(2, 7, 16, 11) ^= 1;                        /* past the columns: the engine leaves what it likes there */
     CHECK(find_check_hash(&head, net.b) == was);
+}
+
+static void test_layers(void)
+{
+    find_layer l = {0x40, {11, 12, 0, 0}, head.map[2].at, head.map[2].cols, head.map[2].vectors, 0, 0, "far"};
+    find_head one = head;
+    u32 was[FIND_CUT];
+
+    l.lines = (u32)head.map[2].rows * head.map[2].channels;
+    one.map[0] = head.map[2];
+    one.heads = 1;
+    CHECK(sizeof(find_head) <= FIND_HEAD_BYTES && sizeof(find_layer) == 40 && find_layer_good(&head, &l));
+    CHECK(find_hash(FIND_HASH, net.b + l.map, l.lines, l.cols, l.vectors) == find_check_hash(&one, net.b));
+    net.w[16] = 0, net.w[17] = 5, net.w[18] = 6;        /* a word of the list that is 0 comes back too */
+    find_layer_cut(&l, net.b, was, 0);
+    CHECK(net.w[16] == 11 && net.w[17] == 12 && net.w[18] == 6);
+    find_layer_cut(&l, net.b, was, 1);
+    CHECK(net.w[16] == 0 && net.w[17] == 5 && net.w[18] == 6);
+    l.at = head.blob - 12;
+    CHECK(!find_layer_good(&head, &l));
+    l.at = 0x40, l.map = head.memory - 64;
+    CHECK(!find_layer_good(&head, &l));
 }
 
 static void lcd(u32 sw, u32 sh, u32 dw, u32 dh)         /* as the firmware's setter works the steps out */
@@ -373,6 +395,7 @@ int main(void)
     test_head();
     test_eyes();
     test_check();
+    test_layers();
     test_cells();
     test_boxes();
     test_follow();

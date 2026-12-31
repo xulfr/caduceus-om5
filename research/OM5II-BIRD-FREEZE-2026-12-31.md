@@ -27,7 +27,13 @@ The stop and `TRIAL.TXT` did what they should; choosing Birds again met the same
 **What was found then.** A comparison of every register field with the 34 known programs (41,614 words): only ours read an address through register 31
 of A, B or G (D276). It is not known whether the hardware has them: fenykl's emulator does, and the firmware writes some of them. The next card asks (D277).
 
-**Side effect seen. Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
+**Third camera run (card `78bb1ab8`, the owner, 31 December 18:57 to 18:59): no freeze, no restart, no deadline, and no detection.** In both starts with Birds chosen all
+seven questions of `PROBE.DSP` were right, 11 to 19 us each. So register 31 is not the cause (B31, G31 and A31 read back right), and transfers, the wait, lane loads and stores and
+the rare lane operations work in Live View. Then the network ended with `EARLY` about 0.3 s after it was asked: its list was not in local memory after the first wait. No picture was looked at.
+Two differences from the transfer that worked: three registers set in the same words as lane operations (`li` to B beside S3 head 0x1e, or beside head 6, is in none of the 34 known programs), and the address worked out
+between the first two values handed (the firmware does that too). The place in local memory differs as well (0x1400, not 0x800), and the source is the start of the network's memory. D278 removes the first two and asks about each.
+
+**Side effect seen.** Two starts that ended while the effects' programs were being read made core turn "effects in RAW" off.
 A new core or a changed file tries it again.
 
 **Not looked into.** CADFIND's periodic call took 0.3 to 1.9 s at start, probably its icon pictures.
