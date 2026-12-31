@@ -48,6 +48,8 @@ class Detector(nn.Module):
             nn.init.zeros_(conv.bias)
             conv.bias.data[[net.SCORE, net.EYE]] = -5.0
             conv.bias.data[[net.BW, net.BH]] = 2.0
+            if len(conv.bias) > net.SIDE:
+                conv.bias.data[net.SKULL], conv.bias.data[net.SIDE] = -5.0, 2.0
 
     def forward(self, x):
         out = {'image': x / 256}
@@ -94,7 +96,7 @@ def overlap(a, b, complete=False):
     return iou - far / 4 / (cw ** 2 + ch ** 2 + 1e-6) - alpha * v
 
 
-def loss(heads, boxes, ignore, top=10):
+def loss(heads, boxes, ignore, top=10, weight=2.5, small=0):
     """boxes: (n, most, 4) pictures' birds, zeros past the last; ignore: (n, most) 1 where a box is neither a bird nor its
     absence. Each bird trains the `top` cells that score and fit it best (task-aligned assignment, TOOD)"""
     scores, got, centres, sizes = decode(heads)
@@ -115,15 +117,19 @@ def loss(heads, boxes, ignore, top=10):
         target = share.sum(-1)
         skip = ((inside & (ignore & (boxes[..., 2] > boxes[..., 0]))[:, None]).any(-1)) & ~chosen
     total = target.sum().clamp(1)
+    more = torch.ones_like(target)
+    if small:                                # each cell by the size of its bird
+        size = ((boxes[..., 2] - boxes[..., 0]) * (boxes[..., 3] - boxes[..., 1])).clamp(1) ** 0.5
+        more = torch.where(chosen, ((96 / size) ** small).clamp(1, 3).gather(1, which), 1.0)
     bce = F.binary_cross_entropy_with_logits(scores, target, reduction='none')
     focus = torch.where(chosen, 1.0, 0.75 * scores.detach().sigmoid() ** 2 + 0.05)     # easy background counts little
-    bce = (bce * focus * ~skip).sum() / total
+    bce = (bce * focus * more * ~skip).sum() / total
     if chosen.any():
         want = boxes.gather(1, which[..., None].expand(-1, -1, 4))[chosen]
-        fit = ((1 - overlap(got[chosen], want, complete=True)) * target[chosen]).sum() / total
+        fit = ((1 - overlap(got[chosen], want, complete=True)) * (target * more)[chosen]).sum() / total
     else:
         fit = got.sum() * 0
-    return bce + 2.5 * fit, bce.detach(), fit.detach()
+    return bce + weight * fit, bce.detach(), fit.detach()
 
 
 def eye_cells(heads):
@@ -157,6 +163,46 @@ def eye_loss(heads, eyes, unknown):
     return (yes + no).sum() / total + off.sum() / total
 
 
+def skull_cells(heads):
+    """The same of the birds' heads: scores, places, sides in picture pixels, the cells' middles"""
+    h, s = heads[net.EYES].float(), net.HEADS[net.EYES]
+    _, _, c = eye_cells(heads)
+    h = h.flatten(2).transpose(1, 2)
+    return h[..., net.SKULL], c + h[..., [net.SX, net.SY]] * s, h[..., net.SIDE].clamp(-12, 12) ** 2 * s, c
+
+
+def skull_loss(heads, skulls, unknown):
+    """skulls: (n, most, 3) x, y, side, 0 past the last. As eye_loss, with a wider surrounding: heads are larger"""
+    s = net.HEADS[net.EYES]
+    scores, places, sides, c = skull_cells(heads)
+    real = skulls[..., 2] > 0
+    away = (c[None, :, None] - skulls[:, None, :, :2]) / s
+    wide = (skulls[..., 2] * 0.12 / s).clamp(0.7, 3.0)[:, None]
+    near = torch.exp(-(away ** 2).sum(-1) / (2 * wide ** 2)) * real[:, None]
+    holds = ((away.abs() <= 0.5).all(-1) & real[:, None]).any(-1)
+    soft, which = near.max(-1)
+    out = ((c[None, :, None] > unknown[:, None, :, :2]) & (c[None, :, None] < unknown[:, None, :, 2:])).all(-1).any(-1) & ~holds
+    p, total = scores.sigmoid(), real.sum().clamp(1)
+    yes = (1 - p) ** 2 * F.softplus(-scores) * holds
+    no = (1 - soft) ** 4 * p ** 2 * F.softplus(scores) * (~holds & ~out)
+    want = skulls.gather(1, which[..., None].expand(-1, -1, 3))
+    close = (soft > 0.3) * soft
+    off = F.smooth_l1_loss(places / s, want[..., :2] / s, reduction='none', beta=0.2).sum(-1)
+    side = F.smooth_l1_loss((sides + 1e-3).sqrt(), want[..., 2].clamp(1) ** 0.5, reduction='none', beta=0.2)
+    return (yes + no).sum() / total + ((off + side * 0.5) * close).sum() / close.sum().clamp(1)
+
+
+def load(net_, state):
+    """A trained network's weights, also one made before the finest head gave the birds' heads"""
+    have = net_.state_dict()
+    for k, v in state.items():
+        if v.ndim:
+            have[k][:len(v)] = v
+        else:
+            have[k] = v
+    net_.load_state_dict(have)
+
+
 def nms(scores, boxes, least=0.05, same=0.5, most=100):
     """One picture: the boxes kept, best first"""
     from torchvision.ops import nms as keep
@@ -166,6 +212,40 @@ def nms(scores, boxes, least=0.05, same=0.5, most=100):
     return scores[k], boxes[k]
 
 
+def framed(scores, boxes, eyes, places, least=-0.3):
+    """find_boxes of omkit3/ext/cadfind/find.h: [(score, box)], the cells that agree on a box averaged by their
+    probability squared, and a fifth of what an eye inside has over -3.5, at most 0.9. Scores before the sigmoid"""
+    ok = scores >= -2.5
+    s, b = scores[ok], boxes[ok]
+    s, order = s.sort(descending=True)
+    s, b = s[:256], b[order[:256]]
+    seen = eyes >= -3.5
+    eyes, order = eyes[seen].sort(descending=True)
+    eyes, places = eyes[:64], places[seen][order[:64]]
+    free, out = torch.ones(len(s), dtype=torch.bool), []
+    for _ in range(16):
+        if len(out) == 8 or not free.any():
+            break
+        k = int(free.int().argmax())
+        if s[k] < least - 0.9:
+            break
+        fit = overlap(b[k][None], b)
+        same = (fit >= 0.5) & free
+        free &= fit < 0.45
+        free[k] = False
+        w = (s[same].sigmoid() ** 2)[:, None]
+        box = (b[same] * w).sum(0) / w.sum() if len(w) else b[k]
+        if any(float(overlap(box[None], x[None])) >= 0.45 for _, x in out):
+            continue
+        value = float(s[k])
+        inside = ((places >= box[:2]) & (places <= box[2:])).all(-1)
+        if inside.any():
+            value += min((float(eyes[inside][0]) + 3.5) / 5, 0.9)
+        if value >= least:
+            out.append((value, box))
+    return out
+
+
 class Measure:
     """Average precision at IoU 0.5, by size too, and how often a picture without a bird gets one"""
 
@@ -173,6 +253,7 @@ class Measure:
 
     def __init__(self):
         self.hits, self.birds, self.empty, self.eyes = [], {k: 0 for k in self.SIZES}, [], []
+        self.skulls, self.first, self.none = [], [], []
 
     def add(self, scores, boxes, truth, ignore):
         """truth, ignore: (n, 4) boxes of birds and of areas not judged"""
@@ -195,6 +276,38 @@ class Measure:
                     self.hits.append((s, 0, side(b.tolist())))
             else:
                 self.hits.append((s, 0, side(b.tolist())))
+
+    def camera(self, scores, boxes, eye_scores, places, truth, ignore):
+        """The best box as CADFIND makes it (D300). All cells, scores before the sigmoid"""
+        best, at = max(framed(scores, boxes, eye_scores, places), key=lambda x: x[0], default=(-99.0, None))
+        if not len(truth):
+            if not len(ignore):
+                self.none.append(best)
+            return
+        size = float(((truth[:, 2] - truth[:, 0]) * (truth[:, 3] - truth[:, 1])).max() ** 0.5)
+        fit = float(overlap(at[None], truth).max()) if at is not None else 0.0
+        loose = False
+        if at is not None and fit < 0.5:     # a frame round much more than a bird
+            hold = ((truth[:, 0] + truth[:, 2]) / 2 > at[0]) & ((truth[:, 0] + truth[:, 2]) / 2 < at[2])
+            area = (truth[:, 2] - truth[:, 0]) * (truth[:, 3] - truth[:, 1])
+            loose = bool((hold & ((at[2] - at[0]) * (at[3] - at[1]) > 2.5 * area)).any())
+        self.first.append((best, fit, size, loose))
+
+    def add_skulls(self, scores, boxes, skull_scores, places, sides, middles, truth, skulls):
+        """As add_eyes: the head's middle within a quarter of its side, and a side at most half again as large or small"""
+        for b, known in zip(truth, skulls):
+            fit = overlap(b[None], boxes) if len(boxes) else torch.zeros(0)
+            p, good = 0.0, False
+            if len(fit) and float(fit.max()) >= 0.5:
+                f = boxes[int(fit.argmax())]
+                inside = ((places > f[:2] - 4) & (places < f[2:] + 4)).all(-1)
+                if inside.any():
+                    k = int(torch.where(inside, skull_scores, -1.0).argmax())
+                    p = float(skull_scores[k])
+                    if len(known):
+                        side = float(known[0, 2])
+                        good = float((known[0, :2] - places[k]).norm()) < max(4, side / 4) and side / 1.6 < float(sides[k]) < side * 1.6
+            self.skulls.append((len(known) > 0, p, good))
 
     def add_eyes(self, scores, boxes, eye_scores, places, middles, truth, eyes):
         """One picture's birds, each with its known eyes (k, 2), none if no eye shows: where the best eye cell in the box
@@ -237,4 +350,20 @@ class Measure:
                 out[name] = sum(part) / max(len(part), 1)
             hidden = [p for yes, p, _, _ in self.eyes if not yes]
             out['eye claimed, none shows'] = sum(p > 0.3 for p in hidden) / max(len(hidden), 1)
+        if self.none and self.first:         # at the score that 13 % of the pictures without birds pass, as CADFIND's start
+            least = sorted(self.none, reverse=True)[int(0.13 * len(self.none))]
+            over = [x for x in self.first if x[0] > least]
+            out['found'] = sum(f >= 0.5 for _, f, _, _ in over) / len(self.first)
+            tiny = [x for x in self.first if x[2] < 48]
+            out['found under 48'] = sum(s > least and f >= 0.5 for s, f, _, _ in tiny) / max(len(tiny), 1)
+            out['tight'] = sum(f >= 0.75 for _, f, _, _ in over) / max(len(over), 1)
+            out['loose'] = sum(x[3] for x in over) / max(len(over), 1)
+            out['least'] = least
+            out['least at 5 %'] = sorted(self.none, reverse=True)[int(0.05 * len(self.none))]
+            out['found at 5 %'] = sum(s > out['least at 5 %'] and f >= 0.5 for s, f, _, _ in self.first) / len(self.first)
+        if self.skulls:
+            shown = [p > 0.3 and good for yes, p, good in self.skulls if yes]
+            hidden = [p > 0.3 for yes, p, _ in self.skulls if not yes]
+            out['head'] = sum(shown) / max(len(shown), 1)
+            out['head claimed, none shows'] = sum(hidden) / max(len(hidden), 1)
         return out

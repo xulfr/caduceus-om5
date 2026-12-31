@@ -14,29 +14,115 @@ import torch
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
+import camera
 import model as m
 from model import net
 
 MOST = 32                                    # boxes a picture
 LEAST = 6                                    # a bird under this many pixels (after scaling) is not judged
 EYE_LEAST = 24                               # nor the eye of a bird under this size: it is not a pixel wide
+HEAD_LEAST = 16
+
+
+def bars(im, b, e, d, size, where, flip=False, fine=1.0):
+    """The picture with its birds, as Live View or a part of it shows them. size: (width, height) of the part in Live View's
+    pixels; where: scale, and the picture's point at the part's corner. b: birds, e: eyes, d: heads (see Pictures.read)"""
+    (width, height), (scale, x, y) = size, where
+    a = np.float32([[scale, 0, -x * scale], [0, scale, -y * scale]])
+    k = scale * fine                         # fine: over 1, thin lines alias, as Live View's
+    if k < 0.8:
+        small = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        a[0, 0] /= small.shape[1] / im.shape[1]
+        a[1, 1] /= small.shape[0] / im.shape[0]
+        im = small
+    out = cv2.warpAffine(im, a, (width, height), flags=cv2.INTER_LINEAR)
+    b, e, d = b.copy(), e.copy(), d.copy()
+    b[:, :4] = (b[:, :4] - [x, y, x, y]) * scale
+    e[:, :2] = (e[:, :2] - [x, y]) * scale
+    d[:, :2] = (d[:, :2] - [x, y]) * scale
+    d[:, 2] *= scale
+    if flip:
+        out = out[:, ::-1]
+        b[:, [0, 2]] = width - b[:, [2, 0]]
+        e[:, 0], d[:, 0] = width - e[:, 0], width - d[:, 0]
+    return out, b, e, d
+
+
+def judged(b, e, d, k, width=net.WIDTH, height=net.HEIGHT, x=0, y=0):
+    """Birds, eyes and heads in the network's pixels (times k), cut at the frame, and which of them count"""
+    b, e, d = b.copy(), e.copy(), d.copy()
+    b[:, :4] *= k
+    e[:, :2] *= k
+    d[:, :3] *= k
+    full = b[:, :4]
+    area = (full[:, 2] - full[:, 0]) * (full[:, 3] - full[:, 1])
+    c = full.clip(0, [width, height, width, height])
+    left = (c[:, 2] - c[:, 0]) * (c[:, 3] - c[:, 1]) / np.maximum(area, 1e-6)
+    keep = left > 0.02
+    ign = (b[:, 4] > 0) | (left < 0.3) | (np.minimum(c[:, 2] - c[:, 0], c[:, 3] - c[:, 1]) < LEAST)
+    size = np.sqrt(np.maximum(area, 0))
+    eyes, heads = (b[:, 5] > 0) & (size >= EYE_LEAST) & keep, (b[:, 6] > 0) & (size >= HEAD_LEAST) & keep
+
+    def some(p, known):
+        sizes = dict(zip(b[known, 7], size[known]))
+        p = p[[j in sizes for j in p[:, 3]]]
+        p = p[(p[:, 0] >= 0) & (p[:, 0] < width) & (p[:, 1] >= 0) & (p[:, 1] < height)]
+        return p, sizes
+    e, sizes = some(e, eyes)
+    e[:, 2] = [sizes[j] for j in e[:, 3]]
+    d, _ = some(d, heads)
+    out = np.concatenate([c, ign[:, None], eyes[:, None], heads[:, None], b[:, 7:]], 1)[keep]
+    for p in (out[:, 0], out[:, 2], e[:, 0], d[:, 0]):
+        p += x
+    for p in (out[:, 1], out[:, 3], e[:, 1], d[:, 1]):
+        p += y
+    return out.astype(np.float32), e.astype(np.float32), d.astype(np.float32)
+
+
+def packed(im, b, e, d):
+    b = b[np.argsort(b[:, 4], kind='stable')][:MOST]
+    out = [np.zeros((MOST, 8), np.float32), np.zeros((MOST, 4), np.float32), np.zeros((MOST, 4), np.float32)]
+    out[0][:len(b)] = b
+    for to, p in zip(out[1:], (e, d)):
+        p = p[np.isin(p[:, 3], b[:, 7])][:MOST]
+        to[:len(p)] = p
+    return torch.from_numpy(np.ascontiguousarray(im[:, :, ::-1].transpose(2, 0, 1))), *map(torch.from_numpy, out)
 
 
 class Pictures(Dataset):
-    """Training: a random view of a picture, or of four side by side. Else the whole picture, scaled into the frame"""
+    """Pictures as the camera gives them to the network (camera.py). Training: a random view of a picture, or of four side by
+    side, or a closer look. Else the whole picture, or (`near`) the closer look at each bird small enough for one and at the
+    middle of the pictures without birds; `hard`: with Live View's sharpening, contrast and stripes, the same every time"""
 
-    def __init__(self, data, split, train):
-        self.folder, self.train = Path(data) / split, train
+    def __init__(self, data, split, train, near=False, hard=False, share=0.35):
+        self.folder, self.train, self.near, self.hard, self.share = Path(data) / split, train, near, hard, share
         self.items = sorted(json.loads((Path(data) / f'{split}.json').read_text()).items())
-        path = Path(data) / f'{split}-eyes.json'
-        self.eyes = json.loads(path.read_text()) if path.exists() else {}
+        self.eyes, self.heads = ({}, {})
+        for what in ('eyes', 'heads'):
+            path = Path(data) / f'{split}-{what}.json'
+            setattr(self, what, json.loads(path.read_text()) if path.exists() else {})
         self.close = -1                      # set for the last epochs: single pictures only
+        self.shots = [(i, -1) for i in range(len(self.items))]
+        if near and not train:
+            self.shots = []
+            for i, (name, boxes) in enumerate(self.items):
+                if not boxes:
+                    self.shots.append((i, -1))
+                    continue
+                with Image.open(self.folder / f'{name}.jpg') as f:
+                    w, h = f.size
+                s = min(camera.LIVE[0] / w, camera.LIVE[1] / h)
+                for k, x in enumerate(boxes):
+                    if not x[4] and (x[2] - x[0]) * w * s < camera.LIVE[0] / 4 and (x[3] - x[1]) * h * s < camera.LIVE[1] / 4:
+                        self.shots.append((i, k))
 
     def __len__(self):
-        return len(self.items)
+        return len(self.shots)
 
     def read(self, i, need=1e9):
-        """need: the length of the longer side that is of use. A JPEG at half its size decodes several times faster"""
+        """need: the length of the longer side that is of use. A JPEG at half its size decodes several times faster.
+        Gives the picture; birds x0 y0 x1 y1, not judged, eyes known, head known, number; eyes x, y, 0, number; heads x, y,
+        side, number"""
         name, boxes = self.items[i]
         path, how = str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR
         if need <= 512:
@@ -44,89 +130,91 @@ class Pictures(Dataset):
                 if max(f.size) >= 2 * need:
                     how = cv2.IMREAD_REDUCED_COLOR_2
         im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
-        known = self.eyes.get(name) or [None] * len(boxes)
-        # x0 y0 x1 y1, not judged, eyes known, a number the eyes refer to
-        b = np.array([[*x, e is not None, k] for k, (x, e) in enumerate(zip(boxes, known))], np.float32).reshape(-1, 7)
-        e = np.array([[*p, 0, k] for k, ps in enumerate(known) for p in ps or ()], np.float32).reshape(-1, 4)
-        b[:, [0, 2]] *= im.shape[1]
-        b[:, [1, 3]] *= im.shape[0]
-        e[:, :2] *= [im.shape[1], im.shape[0]]
-        return im, b, e
-
-    @staticmethod
-    def view(im, b, e, width, height, scale, x, y, flip=False):
-        """The picture times `scale` with its point (x, y) at the frame's corner"""
-        a = np.float32([[scale, 0, -x * scale], [0, scale, -y * scale]])
-        if scale < 0.6:                      # without this, thin lines alias
-            k = max(0.5, scale)
-            small = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-            a[0, 0] /= small.shape[1] / im.shape[1]
-            a[1, 1] /= small.shape[0] / im.shape[0]
-            im = small
-        out = cv2.warpAffine(im, a, (width, height), flags=cv2.INTER_LINEAR)
-        full = (b[:, :4] - [x, y, x, y]) * scale
-        area = (full[:, 2] - full[:, 0]) * (full[:, 3] - full[:, 1])
-        c = full.clip(0, [width, height, width, height])
-        left = (c[:, 2] - c[:, 0]) * (c[:, 3] - c[:, 1]) / np.maximum(area, 1e-6)
-        keep = left > 0.02
-        c, ign = c[keep], (b[keep, 4] > 0) | (left[keep] < 0.3)
-        ign |= np.minimum(c[:, 2] - c[:, 0], c[:, 3] - c[:, 1]) < LEAST
-        size = np.sqrt(np.maximum(area[keep], 0))
-        known = (b[keep, 5] > 0) & (size >= EYE_LEAST)
-        e = e.copy()
-        e[:, :2] = (e[:, :2] - [x, y]) * scale
-        sizes = dict(zip(b[keep, 6][known], size[known]))
-        e = e[[k in sizes for k in e[:, 3]]]
-        e[:, 2] = [sizes[k] for k in e[:, 3]]
-        e = e[(e[:, 0] >= 0) & (e[:, 0] < width) & (e[:, 1] >= 0) & (e[:, 1] < height)]
-        if flip:
-            out, c = out[:, ::-1], np.stack([width - c[:, 2], c[:, 1], width - c[:, 0], c[:, 3]], 1)
-            e[:, 0] = width - e[:, 0]
-        return out, np.concatenate([c, ign[:, None], known[:, None], b[keep, 6:]], 1).astype(np.float32), e.astype(np.float32)
-
-    def random_view(self, i, width, height, rng):
-        zoom = math.exp(rng.uniform(math.log(0.5), math.log(2.5)))
-        im, b, e = self.read(i, max(width, height) * zoom)
         h, w = im.shape[:2]
-        fit = min(width / w, height / h)
-        birds = b[b[:, 4] == 0]
-        scale = fit * zoom
-        if len(birds) and rng.random() < 0.8:                 # keep a bird in the frame
+        eyes, heads = (x.get(name) or [None] * len(boxes) for x in (self.eyes, self.heads))
+        b = np.array([[*x, e is not None, d is not None, k] for k, (x, e, d) in enumerate(zip(boxes, eyes, heads))],
+                     np.float64).reshape(-1, 8)
+        e = np.array([[*p, 0, k] for k, ps in enumerate(eyes) for p in ps or ()], np.float64).reshape(-1, 4)
+        d = np.array([[(q[0] + q[2]) / 2 * w, (q[1] + q[3]) / 2 * h, ((q[2] - q[0]) * w * (q[3] - q[1]) * h) ** 0.5, k]
+                      for k, q in enumerate(heads) if q], np.float64).reshape(-1, 4)
+        b[:, [0, 2]] *= w
+        b[:, [1, 3]] *= h
+        e[:, :2] *= [w, h]
+        return im, b, e, d
+
+    def random_view(self, i, size, rng, bird=None):
+        """A part of the picture that fills `size`: a small bird must not be known by black round it. bird: the sizes (least,
+        most) wanted of one, in Live View's pixels; now and then the whole picture with black beside it, as other shapes have"""
+        width, height = size
+        name, boxes = self.items[i]
+        with Image.open(self.folder / f'{name}.jpg') as f:     # reads the size only
+            w, h = f.size
+        cover = max(width / w, height / h)
+        scale, flip = cover * math.exp(rng.uniform(0, math.log(2.5))), rng.random() < 0.5
+        t = None
+        birds = [x for x in boxes if not x[4]]
+        if birds and rng.random() < 0.85:                     # keep a bird in the frame
             t = birds[rng.integers(len(birds))]
-            px, py = rng.uniform(t[0], t[2]), rng.uniform(t[1], t[3])
+            t = t[0] * w, t[1] * h, t[2] * w, t[3] * h
+            if bird:
+                side = math.sqrt(max((t[2] - t[0]) * (t[3] - t[1]), 1))
+                scale = math.exp(rng.uniform(*map(math.log, bird))) / side
+        if not bird and rng.random() < 0.15:
+            scale, t = min(width / w, height / h), None
+            x, y = (w - width / scale) / 2, (h - height / scale) / 2
         else:
-            px, py = rng.uniform(0, w), rng.uniform(0, h)
-        spot = rng.uniform(0.15, 0.85, 2)
-        return self.view(im, b, e, width, height, scale, px - spot[0] * width / scale, py - spot[1] * height / scale,
-                         rng.random() < 0.5)
+            scale = max(min(scale, 1.4), cover)
+            spot = rng.uniform(0.15, 0.85, 2) if rng.random() < 0.6 else rng.uniform(0.35, 0.65, 2)
+            px, py = (rng.uniform(t[0], t[2]), rng.uniform(t[1], t[3])) if t else (rng.uniform(0, w), rng.uniform(0, h))
+            x = min(max(px - spot[0] * width / scale, 0), w - width / scale)
+            y = min(max(py - spot[1] * height / scale, 0), h - height / scale)
+        im, b, e, d = self.read(i, max(w, h) * scale)
+        k = im.shape[1] / w                  # read at half its size
+        return bars(im, b, e, d, size, (scale / k, x * k, y * k), flip, float(rng.uniform(1, 1.8)))
+
+    def training(self, i):
+        rng = np.random.default_rng()
+        near = rng.random() < self.share
+        w, h = camera.NEAR if near else camera.LIVE
+        k = net.WIDTH / w
+        if self.close < 0 and rng.random() < (0.3 if near else 0.55):          # pictures side by side: small birds
+            n = 2 if near or rng.random() < 0.65 else 3
+            xs, ys = [round(w * q / n) for q in range(n + 1)], [round(h * q / n) for q in range(n + 1)]
+            im, parts = np.zeros((h, w, 3), np.uint8), []
+            for q in range(n * n):
+                (x, to), (y, down) = xs[q % n:q % n + 2], ys[q // n:q // n + 2]
+                im[y:down, x:to], *part = self.random_view(i if q == 0 else int(rng.integers(len(self))), (to - x, down - y), rng)
+                part = judged(*part, k, (to - x) * k, (down - y) * k, x * k, y * k)
+                for p in part:
+                    p[:, -1] += 1000 * q
+                parts.append(part)
+            marks = [np.concatenate(p) for p in zip(*parts)]
+        else:
+            im, *marks = self.random_view(i, (w, h), rng, (12, 200) if near else None)
+            marks = judged(*marks, k)
+        return packed(camera.front(colours(camera.look(im, rng), rng)), *marks)
 
     def __getitem__(self, i):
-        w, h = net.WIDTH, net.HEIGHT
-        if not self.train:
-            im, b, e = self.read(i)
-            s = min(w / im.shape[1], h / im.shape[0])
-            im, b, e = self.view(im, b, e, w, h, s, (im.shape[1] - w / s) / 2, (im.shape[0] - h / s) / 2)
-        else:
-            rng = np.random.default_rng()
-            if self.close < 0 and rng.random() < 0.5:
-                im, parts, eyes = np.zeros((h, w, 3), np.uint8), [], []
-                for q in range(4):
-                    x, y = q % 2 * w // 2, q // 2 * h // 2
-                    a, b, e = self.random_view(i if q == 0 else int(rng.integers(len(self))), w // 2, h // 2, rng)
-                    im[y:y + h // 2, x:x + w // 2] = a
-                    parts.append(b + np.float32([x, y, x, y, 0, 0, 1000 * q]))
-                    eyes.append(e + np.float32([x, y, 0, 1000 * q]))
-                b, e = np.concatenate(parts), np.concatenate(eyes)
-            else:
-                im, b, e = self.random_view(i, w, h, rng)
-            im = colours(im, rng)
-        b = b[np.argsort(b[:, 4], kind='stable')][:MOST]
-        boxes, eyes = np.zeros((MOST, 7), np.float32), np.zeros((MOST, 4), np.float32)
-        boxes[:len(b)] = b
-        e = e[np.isin(e[:, 3], b[:, 6])][:MOST]
-        eyes[:len(e)] = e
-        return (torch.from_numpy(np.ascontiguousarray(im[:, :, ::-1].transpose(2, 0, 1))), torch.from_numpy(boxes),
-                torch.from_numpy(eyes))
+        if self.train:
+            return self.training(i)
+        i, k = self.shots[i]
+        im, b, e, d = self.read(i)
+        h, w = im.shape[:2]
+        s = min(camera.LIVE[0] / w, camera.LIVE[1] / h)
+        size = camera.NEAR if self.near else camera.LIVE
+        x, y = ((b[k, 0] + b[k, 2]) / 2, (b[k, 1] + b[k, 3]) / 2) if k >= 0 else (w / 2, h / 2)
+        if not self.near:
+            x, y = w / 2, h / 2
+        x, y = x - size[0] / 2 / s, y - size[1] / 2 / s
+        if self.near:                        # kept inside Live View's picture
+            lead = (camera.LIVE[0] / s - w) / 2, (camera.LIVE[1] / s - h) / 2
+            x = min(max(x, -lead[0]), w + lead[0] - size[0] / s)
+            y = min(max(y, -lead[1]), h + lead[1] - size[1] / s)
+            x = int((x + lead[0]) * s / 32) * 32 / s - lead[0]
+        im, *marks = bars(im, b, e, d, size, (s, x, y))
+        if self.hard:
+            im = camera.look(np.ascontiguousarray(im), np.random.default_rng(i), 1.6)
+        return packed(camera.front(im), *judged(*marks, net.WIDTH / size[0]))
 
 
 def colours(im, rng):
@@ -152,20 +240,27 @@ def colours(im, rng):
 def measure(run, loader, device):
     """`run`: pictures -> heads"""
     r = m.Measure()
-    for im, b, e in loader:
+    for im, b, e, d in loader:
         heads = run(im.to(device, non_blocking=True).float())
         s, box, _, _ = m.decode(heads)
+        raw, box_ = s.cpu(), box.cpu()
         s, box = s.sigmoid(), box.clamp(min=0)
         eye, place, mid = (t.cpu() for t in m.eye_cells(heads))
-        eye = eye.sigmoid()
+        eye_raw, eye = eye, eye.sigmoid()
+        skull = [t.cpu() for t in m.skull_cells(heads)[:3]] if heads[net.EYES].shape[1] > net.SIDE else None
         for k in range(len(im)):
             real = b[k][:, 2] > b[k][:, 0]
             ign = b[k][:, 4] > 0
             found = [t.cpu() for t in m.nms(s[k], box[k])]
             r.add(*found, b[k][real & ~ign, :4], b[k][real & ign, :4])
+            r.camera(raw[k], box_[k], eye_raw[k], place[k], b[k][real & ~ign, :4], b[k][real & ign, :4])
             birds = b[k][real & ~ign & (b[k][:, 5] > 0)]
             r.add_eyes(*found, eye[k], place[k], mid, birds[:, :4],
-                       [e[k][(e[k][:, 2] > 0) & (e[k][:, 3] == j), :2] for j in birds[:, 6]])
+                       [e[k][(e[k][:, 2] > 0) & (e[k][:, 3] == j), :2] for j in birds[:, 7]])
+            if skull:
+                birds = b[k][real & ~ign & (b[k][:, 6] > 0)]
+                r.add_skulls(*found, skull[0][k].sigmoid(), skull[1][k], skull[2][k], mid, birds[:, :4],
+                             [d[k][(d[k][:, 2] > 0) & (d[k][:, 3] == j), :3] for j in birds[:, 7]])
     return r.result()
 
 
@@ -182,6 +277,10 @@ def main():
     a.add_argument('--rate', type=float, default=2e-3)
     a.add_argument('--workers', type=int, default=12)
     a.add_argument('--eye', type=float, default=0.5, help='weight of the eyes beside the boxes')
+    a.add_argument('--head', type=float, default=0.3, help='weight of the heads')
+    a.add_argument('--fit', type=float, default=2.5, help='weight of how well the boxes fit')
+    a.add_argument('--small', type=float, default=0, help='more weight on small birds: (96 / size) to this power, up to 3')
+    a.add_argument('--near', type=float, default=0.35, help='the share of closer looks')
     a.add_argument('--start', type=Path, help="a trained network's best.pt to begin with")
     a = a.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
@@ -191,9 +290,10 @@ def main():
     torch.backends.cudnn.benchmark = True
     torch.set_float32_matmul_precision('high')
     cv2.setNumThreads(0)
-    train, held = Pictures(a.data, 'train', True), Pictures(a.data, 'validation', False)
+    train = Pictures(a.data, 'train', True, share=a.near)
+    held = {k: Pictures(a.data, 'validation', False, near=k == 'near') for k in ('whole', 'near')}
     kw = dict(num_workers=a.workers, pin_memory=device == 'cuda', persistent_workers=False)
-    held = DataLoader(held, a.batch, **kw)
+    held = {k: DataLoader(v, a.batch, **kw) for k, v in held.items()}
     net_ = m.Detector().to(device, memory_format=torch.channels_last)
     decay = [p for p in net_.parameters() if p.ndim > 1]
     rest = [p for p in net_.parameters() if p.ndim <= 1]
@@ -205,7 +305,7 @@ def main():
         raise SystemExit(f'{len(train)} training pictures, fewer than one batch of {a.batch}')
     first, steps, top = 0, per * a.epochs, 0.0
     if a.start:
-        net_.load_state_dict(torch.load(a.start, map_location=device, weights_only=True))
+        m.load(net_, torch.load(a.start, map_location=device, weights_only=True))
         mean.module.load_state_dict(net_.state_dict())
     last = a.run / 'last.pt'
     if last.exists():
@@ -219,33 +319,34 @@ def main():
         train.close = 1 if epoch >= a.epochs * 0.85 else -1
         loader = DataLoader(train, a.batch, shuffle=True, drop_last=True, **kw)
         net_.train()
-        seen, begin = torch.zeros(4, device=device), time.time()
-        for i, (im, b, e) in enumerate(loader):
+        seen, begin = torch.zeros(5, device=device), time.time()
+        for i, (im, b, e, d) in enumerate(loader):
             step = epoch * per + i
             rate = a.rate * min(1, (step + 1) / min(1000, steps // 10 + 1)) * (0.01 + 0.99 * (1 + math.cos(math.pi * step / steps)) / 2)
             for g in best.param_groups:
                 g['lr'] = rate
             im = im.to(device, non_blocking=True).float().to(memory_format=torch.channels_last)
-            b, e = b.to(device, non_blocking=True), e.to(device, non_blocking=True)
+            b, e, d = (x.to(device, non_blocking=True) for x in (b, e, d))
             with torch.autocast(device, torch.bfloat16, enabled=device == 'cuda'):
                 heads = net_(im)
-            parts = m.loss(heads, b[..., :4], b[..., 4] > 0)
+            parts = m.loss(heads, b[..., :4], b[..., 4] > 0, weight=a.fit, small=a.small)
             eye = m.eye_loss(heads, e[..., :3], b[..., :4] * (b[..., 5:6] == 0))
-            total = parts[0] + a.eye * eye
+            skull = m.skull_loss(heads, d[..., :3], b[..., :4] * (b[..., 6:7] == 0))
+            total = parts[0] + a.eye * eye + a.head * skull
             best.zero_grad(set_to_none=True)
             total.backward()
             torch.nn.utils.clip_grad_norm_(net_.parameters(), 10.0)
             best.step()
             mean.update_parameters(net_)
-            seen += torch.stack([total.detach(), *parts[1:], eye.detach()])
+            seen += torch.stack([total.detach(), *parts[1:], eye.detach(), skull.detach()])
             if i % 100 == 99:
                 t = time.time() - begin
                 print(f'\r  epoch {epoch + 1}: {i + 1}/{per}, {(i + 1) * a.batch / t:.0f} pictures/s ', end='', flush=True)
         line = f'\repoch {epoch + 1}/{a.epochs}: loss {" ".join(f"{x:.3f}" for x in (seen / per).tolist())}'
         if epoch % 5 == 4 or epoch + 1 == a.epochs:
-            r = measure(mean.module.eval(), held, device)
-            line += '  held out: ' + show(r)
-            good = r['all'] + r.get('eye', 0)
+            r = {k: measure(mean.module.eval(), v, device) for k, v in held.items()}
+            line += ''.join(f'\n   {k}: {show(v)}' for k, v in r.items())
+            good = sum(v['found'] + v['all'] + 0.5 * (v.get('eye', 0) + v.get('head', 0)) for v in r.values())
             if good >= top:
                 top = good
                 torch.save(mean.module.state_dict(), a.run / 'best.pt')

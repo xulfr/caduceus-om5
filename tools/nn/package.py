@@ -12,6 +12,8 @@ the blob at their start and a picture of R G B 0 bytes at `picture`, and gives t
   208  'LAY1', u32 n: after the blob a record a layer, for a camera that gets the check wrong (D278). 40 bytes: u32 place in the
        list, u32 x 4 words that end the job there (0: none), u32 the layer's map, u16 columns, vectors a row, u32 rows x
        channels, u32 hash, char[4] name
+  216  'HED1', u32 which head has the map of the birds' heads, i32 x 4: 2^24 / scale of its channels 8 to 11: score, place from
+       the cell's middle in cells, and the root of the side in cells. Zeros: a detector without
 A head's value (channel c, row y, column x) is the i16 at place + ((y * channels + c) * vectors * 32 + x) * 2."""
 import struct
 import sys
@@ -77,7 +79,7 @@ def layers(plan, weights):
     return out
 
 
-def blob(plan, scale, weights, eyes=False):
+def blob(plan, scale, weights, eyes=False, skulls=False):
     heads = b''
     for h, cell in net.HEADS.items():
         c, rows, cols = plan.shape[h]
@@ -90,15 +92,17 @@ def blob(plan, scale, weights, eyes=False):
     if eyes:
         out += struct.pack('<4sI3i', b'EYE1', list(net.HEADS).index(net.EYES), *(round((1 << 24) / s) for s in scale[net.EYES][5:8]))
     out = out.ljust(196, b'\0') + check(weights) + struct.pack('<4sI', b'LAY1', len(plan.layers))
+    if skulls:
+        out += struct.pack('<4sI4i', b'HED1', list(net.HEADS).index(net.EYES), *(round((1 << 24) / s) for s in scale[net.EYES][8:12]))
     return out.ljust(256, b'\0') + plan.blob + layers(plan, weights)
 
 
-def write(folder, weights, scale, eyes=False):
+def write(folder, weights, scale, eyes=False, skulls=False):
     plan = Plan(net.BIRD, weights)
     folder = Path(folder)
     text = timing.report(plan)
     (folder / f'{NAME}.DSP').write_bytes(image(plan))
-    (folder / f'{NAME}.BIN').write_bytes(blob(plan, scale, weights, eyes))
+    (folder / f'{NAME}.BIN').write_bytes(blob(plan, scale, weights, eyes, skulls))
     (folder / f'{NAME}.TXT').write_text(text + '\n')
     return text
 

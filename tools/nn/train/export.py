@@ -207,7 +207,7 @@ def main():
     if a.fenykl and same:
         sys.path.insert(0, str(a.fenykl / 'py'))
         import package
-        print(package.write(a.run, weights, scale, (Path(a.data) / 'train-eyes.json').exists()))
+        print(package.write(a.run, weights, scale, *((Path(a.data) / f'train-{x}.json').exists() for x in ('eyes', 'heads'))))
     sys.exit(not same)
 
 

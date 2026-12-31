@@ -31,6 +31,12 @@ ASK = {
             "[{\"point_2d\": [x, y]}], or [] if no eye of the bird can be seen (seen from behind, hidden, cut off).",
 }
 
+HEADS = {
+    'molmo': "Point to the bird's head.",
+    'qwen': "Locate the head of the bird in the middle of this picture, with its beak and crest but without the neck. Answer with "
+            "JSON only: [{\"bbox_2d\": [x1, y1, x2, y2]}], or [] if the head cannot be seen (hidden or cut off).",
+}
+
 
 def birds(data, split):
     """(picture, number of the box, box in 0..1) of the birds that are judged, the MOST largest of a picture"""
@@ -57,10 +63,11 @@ def cut(data, split, name, box):
 
 
 class Teacher:
-    def __init__(self, name):
+    def __init__(self, name, heads=False):
         os.environ.setdefault('USE_HUB_KERNELS', '0')      # or transformers fetches and runs compiled code from the hub
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
+        self.heads = heads
         self.torch, self.kind = torch, 'molmo' if 'molmo' in name.lower() else 'qwen'
         # Windows lends a full card main memory, and all runs ten times slower: better to run out and halve the batch
         torch.cuda.set_per_process_memory_fraction(0.8)
@@ -83,7 +90,7 @@ class Teacher:
         """For each picture its points [x, y] in its own pixels, or None if the answer cannot be read; and the texts"""
         from PIL import Image
         ims = [Image.fromarray(np.ascontiguousarray(p)) for p in pictures]
-        chats = [[{'role': 'user', 'content': [{'type': 'image', 'image': i}, {'type': 'text', 'text': ASK[self.kind]}]}]
+        chats = [[{'role': 'user', 'content': [{'type': 'image', 'image': i}, {'type': 'text', 'text': (HEADS if self.heads else ASK)[self.kind]}]}]
                  for i in ims]
         kw = {'return_metadata': True} if self.kind == 'molmo' else {}
         x = self.proc.apply_chat_template(chats, add_generation_prompt=True, tokenize=True, return_dict=True,
@@ -97,6 +104,10 @@ class Teacher:
         if self.kind == 'molmo':
             got = self.proc.post_process_grounding(ids, out.grounding, x, target_sizes=[[(i.height, i.width)] for i in ims])
             return [[p for e in g if e['type'] == 'points' for p in e['points'].tolist()] for g in got], texts
+        if self.heads:                       # boxes x0 y0 x1 y1
+            got = [re.findall(r'\[\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\]', t) for t in texts]
+            return [[[float(v) / 1000 * (i.height if k % 2 else i.width) for k, v in enumerate(b)] for b in g]
+                    if g or re.search(r'\[\s*\]', t) else None for g, t, i in zip(got, texts, ims)], texts
         points = []
         for t, i in zip(texts, ims):
             pairs = re.findall(r'\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]', t)
@@ -106,13 +117,16 @@ class Teacher:
 
 
 def point(a):
-    folder = a.data / 'eyes'
+    folder = a.data / ('heads' if a.what == 'heads' else 'eyes')
     folder.mkdir(exist_ok=True)
-    ask = Teacher(a.model)
+    ask = Teacher(a.model, a.what == 'heads')
     for split in a.splits:
         path = folder / f'{a.model.split("/")[-1]}-{split}.jsonl'
         done = {tuple(json.loads(x)[:2]) for x in path.read_text().splitlines()} if path.exists() else set()
         todo = [b for b in birds(a.data, split) if (b[0], b[1]) not in done]
+        if a.doubt:                          # an eye both models saw is proof enough of a head: ask about the others
+            known = json.loads((a.data / f'{split}-eyes.json').read_text())
+            todo = [b for b in todo if not known[b[0]][b[1]]]
         if a.most:
             todo = [todo[i] for i in np.random.default_rng(1).permutation(len(todo))[:a.most]]
         queue, begin, count = Queue(8 * a.batch), time.time(), 0
@@ -139,7 +153,7 @@ def point(a):
                     break
                 points, texts = ask([x[1][0] for x in batch])
                 for (b, (_, (x0, y0, k, w, h))), ps in zip(batch, points):
-                    ps = None if ps is None else [[round((x0 + u / k) / w, 5), round((y0 + v / k) / h, 5)] for u, v in ps]
+                    ps = None if ps is None else [[round((y0 + v / k) / h if i % 2 else (x0 + v / k) / w, 5) for i, v in enumerate(p)] for p in ps]
                     f.write(json.dumps([*b[:2], ps]) + '\n')
                 f.flush()
                 count, batch = count + len(batch), []
@@ -192,6 +206,35 @@ def join(a):
         print(split, count)
 
 
+def head(eyes, boxes, points):
+    """The head's box [x0, y0, x1, y1] by the first model, if an eye both see lies in it, or, without one, the head's place by
+    the second; [] if both saw none; None: not known"""
+    near = lambda b, p: all(b[i] - 0.1 * (b[i + 2] - b[i]) <= p[i] <= b[i + 2] + 0.1 * (b[i + 2] - b[i]) for i in (0, 1))     # noqa: E731
+    if boxes is None or (not eyes and points is None):
+        return None
+    if not boxes:
+        return [] if not eyes and not points else None
+    good = [b for b in boxes if b[2] > b[0] and b[3] > b[1] and all(near(b, p) for p in eyes or points[:1])] if eyes or points else []
+    return good[0] if len(good) == 1 else None
+
+
+def join_heads(a):
+    for split in a.splits:
+        said = []
+        for name in reversed(a.models):      # boxes by Qwen, points by Molmo
+            path = a.data / 'heads' / f'{name}-{split}.jsonl'
+            said.append({(n, k): p for n, k, p in map(json.loads, path.read_text().splitlines())})
+        eyes = json.loads((a.data / f'{split}-eyes.json').read_text())
+        out, count = {}, dict(heads=0, none=0, unknown=0)
+        boxes = json.loads((a.data / f'{split}.json').read_text())
+        for name, k, _ in birds(a.data, split):
+            h = head(eyes[name][k], *(s.get((name, k)) for s in said))
+            out.setdefault(name, {})[k] = h
+            count['unknown' if h is None else 'heads' if h else 'none'] += 1
+        (a.data / f'{split}-heads.json').write_text(json.dumps({n: [e.get(k) for k in range(len(boxes[n]))] for n, e in out.items()}))
+        print(split, count)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('do', choices=['point', 'join'])
@@ -199,11 +242,13 @@ def main():
     a.add_argument('--model', default='allenai/Molmo3-4B')
     a.add_argument('--models', nargs=2, default=['Molmo3-4B', 'Qwen3-VL-4B-Instruct'])
     a.add_argument('--splits', nargs='+', default=['test', 'validation', 'train'])
+    a.add_argument('--what', choices=['eyes', 'heads'], default='eyes')
+    a.add_argument('--doubt', action='store_true', help='only the birds without an eye both models agree on')
     a.add_argument('--batch', type=int, default=32)
     a.add_argument('--workers', type=int, default=4)
     a.add_argument('--most', type=int, help='only so many birds, picked at random')
     a = a.parse_args()
-    (point if a.do == 'point' else join)(a)
+    (point if a.do == 'point' else join_heads if a.what == 'heads' else join)(a)
 
 
 if __name__ == '__main__':
