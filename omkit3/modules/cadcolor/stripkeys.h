@@ -59,6 +59,7 @@ static void sk_crop(int to)
     api->log(self,rc?OMK_LOG_WARN:OMK_LOG_INFO,"studio: crop %d (%d)",to,rc);
     sk_crop_now();
 }
+static void sk_add_over(void){if(sk_lib()&&lib.tab!=LT_ADD)SK.adding=0;}    /* what was added is shown among the recipes */
 /* Before a frame: what the drawing cannot see for itself */
 static void strip_prepare(void)
 {
@@ -68,7 +69,7 @@ static void strip_prepare(void)
     if(SK.sub==SB_BRING&&!bring_n)SK.sub=SB_NONE;       /* answered, and on the card */
     if(lib&&SK.sub!=SB_BRING&&kind!=SK_STOCK){
         SK.more=0;SK.stk=0;
-        if(sk_item()<0||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE&&SK.sub!=SB_PHOTO&&SK.sub!=SB_BRING))SK.sub=SB_NONE;
+        if((sk_item()<0&&SK.sub!=SB_OPTIONS)||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE&&SK.sub!=SB_PHOTO&&SK.sub!=SB_BRING))SK.sub=SB_NONE;
     }else if(lib&&(SK.sub==SB_OPTIONS||SK.sub==SB_CARD))SK.sub=SB_NONE;
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
@@ -86,6 +87,11 @@ static void strip_prepare(void)
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&own)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
         can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)(nlooks>0)<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
+    }
+    sk_add_over();
+    if(lib&&kind!=SK_STOCK){
+        if(sk_item()<0)can=1u<<SI_SETTINGS;      /* New recipe */
+        if(archive_writable&&!SK.adding)can|=1u<<SI_ADD;
     }
     SK.can=can;
     if(se.open&&se.message)sk_say(se.message);
@@ -105,6 +111,7 @@ static void bring_answer(int add)
 static void strip_open(void)
 {
     ph_choose(0,0);                         /* a visit starts on Live View */
+    SK.adding=0;
     SK.sub=SB_NONE;SK.fold=0;SK.home=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     if(bring_n&&SK.on){SK.sub=SB_BRING;SK.rail=0;}      /* first of all */
@@ -237,8 +244,19 @@ static void sk_edit(void)
 }
 /* The keys are the lists': the recipes under the front dial, the lists under the rear one */
 static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub||SK.sub==SB_CARD);}
+/* Add, from the options: a list of its own, left by MENU or the rear dial for the one it was opened from */
+static void sk_add(int open)
+{
+    int to=open?LT_ADD:SK.adding-1;
+    if(open){tab_item[lib.tab]=sk_item();SK.adding=1+lib.tab;}
+    SK.sub=SB_NONE;SK.opts=0;
+    lib_tab_put(to);
+    if(open)tab_item[LT_ADD]=-100;else SK.adding=0;
+    library_focus(lib_tab_want());
+}
 static void sk_tab(int steps)               /* the next list, stopping at the ends */
 {
+    if(SK.adding){sk_add(0);return;}
     int dir=steps<0?-1:1,item=sk_item(),was=lib.tab,at;
     for(;steps&&(at=lib_tab_place(lib.tab)+dir)>=0&&at<lib_tab_count();steps-=dir)item=lib_tab_turn(item,dir,0);
     if(lib.tab!=was)library_focus(item);
@@ -462,16 +480,15 @@ static void sk_updown(int dir)
         if(*r+dir>=n)sk_to_rail();else if(*r+dir>=0)*r+=dir;
         return;
     }
-    if(SK.sub==SB_OPTIONS){                 /* two a line; the last is alone on its own */
+    if(SK.sub==SB_OPTIONS){                 /* two a line */
         at=SK.opt+2*dir;
-        if(at==SO_COUNT)at--;
         if(at>=0&&at<SO_COUNT)SK.opt=at;
         return;
     }
     if(!sk_place()&&(!SK.sub||SK.sub==SB_CARD)){
         if(dir>0)sk_edit();
-        else if(sk_item()>=0){SK.sub=SB_OPTIONS;SK.opt=0;}
-        else sk_say(sk_kind()==SK_STOCK?"No options for a camera mode":"OK starts a new recipe");
+        else if(sk_kind()==SK_STOCK)sk_say("No options for a camera mode");
+        else{SK.sub=SB_OPTIONS;SK.opt=sk_item()>=0?0:SO_COUNT-1;}      /* New recipe: only Add recipes */
         return;
     }
     if(SK.sub){if(dir>0&&(!sk_lib()||SK.sub==SB_CROP))sk_to_rail();return;}
@@ -512,7 +529,7 @@ static void sk_trash(void)
     }
     if(sk_lib()){
         if(sk_item()<0||SK.rail)return;
-        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say("Not one of your recipes yet");
+        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say(lib.tab==LT_FILM?"Films stay as they are":"Not one of your recipes yet");
         else if(!archive_writable)sk_say("Recipes read only");
         else{SK.opts=SK.sub==SB_OPTIONS;SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
         return;
@@ -638,6 +655,7 @@ static void sk_do(int g)                    /* More's item, or the options' */
         break;
     case SI_NEW:
         sk_new_from();break;
+    case SI_ADD:sk_add(1);break;
     case SI_RENAME:
         if(m){sk_name_from(mono.name,mono_at(&mono_lib,mono.cursor)->name);mono.renaming=1;mono.letter=0;}
         else{view.cursor=at;sk_name_from(draft_name,shelf_names[at]);style.renaming=1;style.letter=0;style.name_back=style.page;}
@@ -771,6 +789,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
         style.renaming=0;mono.renaming=0;
         return 0;
     }
+    if(!sk_place()&&SK.adding){sk_add(0);return 0;}
     if(!sk_place()){sk_leave(d);return 1;}
     if(!SK.rail)sk_to_rail();
     else sk_back();

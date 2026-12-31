@@ -5,26 +5,39 @@ const unsigned char *lib_stock_mode, *lib_stock_hidden;
 int lib_no_art;
 int lib_split;
 
-/* Without the strip Camera holds the ART filters too */
-static const signed char tab_order[LIB_TABS_ALL] = {LT_COLOUR, LT_MONO, LT_CAMERA, LT_ART, LT_ADD};
+int lib_film_at = -1;
+const unsigned char *lib_bw;
 
-static int art_tab(void)
+/* The dial's lists from left to right: their number. Without the strip Camera holds the ART filters too, and Add is one of them */
+static int dial_lists(signed char t[LIB_TABS_ALL])
 {
-    return lib_split && !lib_no_art;
+    int n = 0;
+
+    t[n++] = LT_COLOUR;
+    if (lib_film_at >= 0)
+        t[n++] = LT_FILM;
+    t[n++] = LT_MONO;
+    t[n++] = LT_CAMERA;
+    if (lib_split && !lib_no_art)
+        t[n++] = LT_ART;
+    if (!lib_split)
+        t[n++] = LT_ADD;
+    return n;
 }
 
 int lib_tab_count(void)
 {
-    return LIB_TABS_ALL - !art_tab();
+    signed char t[LIB_TABS_ALL];
+
+    return dial_lists(t);
 }
 
 int lib_tab_at(int place)
 {
-    if (place < 0)
-        place = 0;
-    if (!art_tab() && place > LT_CAMERA)
-        place++;
-    return tab_order[place >= LIB_TABS_ALL ? LIB_TABS_ALL - 1 : place];
+    signed char t[LIB_TABS_ALL];
+    int n = dial_lists(t);
+
+    return t[place < 0 ? 0 : place >= n ? n - 1 : place];
 }
 
 int lib_tab_place(int t)
@@ -62,9 +75,11 @@ int lib_tab_of(int item, int adds, int colours)
         return LT_MONO;
     if (item < 0)
         return LT_COLOUR;
-    if (item < adds || (item >= colours && item < colours + MONO_PRESETS))
+    if (item < adds)
+        return lib_film_at >= 0 && item >= lib_film_at ? LT_FILM : LT_ADD;
+    if (item >= colours && item < colours + MONO_PRESETS)
         return LT_ADD;
-    return item < colours ? LT_COLOUR : LT_MONO;
+    return item < colours && !(lib_bw && lib_bw[item]) ? LT_COLOUR : LT_MONO;
 }
 
 int lib_line_place(int index, int adds, int n)
@@ -77,25 +92,29 @@ int lib_line_at(int place, int adds, int n)
     return lib_line_place(place, n - adds, n);
 }
 
-/* One kind's recipes, favourites first */
-static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first)
+/* One kind's recipes, those with this mark as a favourite. film: of the colour ones, those on a black and white film (1) or the others */
+static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first, int fav, int film)
 {
-    for (int fav = 1; fav >= 0; fav--)
-        for (int i = k->looks; i < k->n; i++)
-            if ((k->fav[i] != 0) == fav)
-                lib_put(l, first + i);
+    for (int i = k->looks; i < k->n; i++)
+        if ((k->fav[i] != 0) == fav && (film < 0 || (lib_bw && lib_bw[i]) == film))
+            lib_put(l, first + i);
 }
 
 void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const struct lib_kind *mono, int stocks)
 {
     l->n = 0;
     l->tab = tab < 0 || tab >= LIB_TABS_ALL || (tab == LT_ART && !lib_split) ? LT_COLOUR : tab;
+    if (l->tab == LT_FILM) {
+        for (int i = lib_film_at; i >= 0 && i < colour->looks; i++)
+            lib_put(l, i);
+        return;
+    }
     if (l->tab == LT_ADD) {                 /* the starters of both kinds, then the rest */
         for (int i = 0; i < BANK_STARTERS && i < colour->looks; i++)
             lib_put(l, i);
         for (int i = 0; i < mono->looks; i++)
             lib_put(l, colour->n + i);
-        for (int i = BANK_STARTERS; i < colour->looks; i++)
+        for (int i = BANK_STARTERS; i < (lib_film_at >= 0 ? lib_film_at : colour->looks); i++)
             lib_put(l, i);
         return;
     }
@@ -111,10 +130,14 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
     }
     if (l->tab == LT_COLOUR) {
         lib_put(l, LR_NEW);
-        lib_kind_rows(l, colour, 0);
+        for (int fav = 1; fav >= 0; fav--)      /* favourites first */
+            lib_kind_rows(l, colour, 0, fav, 0);
     } else {
         lib_put(l, LR_NEW_MONO);
-        lib_kind_rows(l, mono, colour->n);
+        for (int fav = 1; fav >= 0; fav--) {
+            lib_kind_rows(l, mono, colour->n, fav, -1);
+            lib_kind_rows(l, colour, 0, fav, 1);
+        }
     }
     if (!lib_split)
         lib_put(l, LR_SETTINGS);              /* Studio's own settings (R4-6): the last frame */

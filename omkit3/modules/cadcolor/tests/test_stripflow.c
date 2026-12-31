@@ -67,7 +67,15 @@ static int tap(int kind,int idx,int sector){    /* the middle of what a finger c
     touch(sx/n,sy/n,OMK_TOUCH_PRESS);return touch(sx/n,sy/n,OMK_TOUCH_TAP);
 }
 static int val(int p){struct recipe v;ws_value(&wsd,&v);return ws_get(&v,p);}
-static void tab(int t){if(lib.tab!=t)rear(t-lib.tab);EQ(lib.tab,t);}
+static void tab(int t){                     /* Add: by the options, of a recipe or New recipe */
+    if(lib.tab==t)return;
+    if(lib.tab==LT_ADD)rear(1);
+    if(t==LT_ADD){
+        if(sk_kind()==SK_STOCK)rear(-9);
+        K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS && (SK.can>>SI_ADD&1));rear(9);EQ(SK.opt,SO_COUNT-1);K(OMK_KEY_OK);
+    }else rear(lib_tab_place(t)-lib_tab_place(lib.tab));
+    EQ(lib.tab,t);
+}
 static void to_lists(void){for(int i=0;i<4 && !(sk_lib() && !sk_place() && !SK.sub && !SK.fold);i++)K(OMK_KEY_MENU);CHECK(visit && sk_lib());}
 static void look(int i){                    /* in the lists, on colour list index i */
     tab(LT_COLOUR);
@@ -85,14 +93,15 @@ static void looks_flow(void){
     open_visit();CHECK(SK.on && sk_lib() && !SK.rail && !SK.fold);
     look(C(0));snapshot("looks");
     front(-20);CHECK(style.lib_item==lib.row[0] && style.lib_item==LR_NEW);snapshot("new");   /* the ends stop */
-    K(OMK_KEY_UP);CHECK(!SK.sub && style.message);K(OMK_KEY_INFO);CHECK(!SK.sub);     /* nothing to choose from yet */
+    K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS && SK.can==(1u<<SI_ADD|1u<<SI_SETTINGS) && SK.opt==SO_COUNT-1);snapshot("new_options");     /* Add recipes alone */
+    rear(-9);K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && !queued);K(OMK_KEY_MENU);CHECK(!SK.sub);K(OMK_KEY_INFO);CHECK(!SK.sub);
     front(40);CHECK(style.lib_item==lib.row[lib.n-1] && style.lib_item>=0);
     look(C(1));K(OMK_KEY_LEFT);CHECK(style.lib_item==C(0));K(OMK_KEY_RIGHT);CHECK(style.lib_item==C(1));
     touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);snapshot("looks_fold");
     front(-1);CHECK(SK.fold && style.lib_item==C(0));
     K(OMK_KEY_MENU);CHECK(!SK.fold && visit);          /* MENU: one step, the strip back */
     K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);K(OMK_KEY_MENU);CHECK(!SK.sub && visit);     /* every recipe is the owner's (D271) */
-    /* the rear dial: the five lists, each on the one it was left on, stopping at the ends */
+    /* the rear dial: the lists, each on the one it was left on, stopping at the ends */
     look(C(1));rear(-1);CHECK(lib.tab==LT_COLOUR && style.lib_item==C(1));
     rear(1);CHECK(mono_visit && lib.tab==LT_MONO && mono_item>=0);snapshot("looks_m");
     rear(1);CHECK(sk_kind()==SK_STOCK && lib.tab==LT_CAMERA);
@@ -100,7 +109,7 @@ static void looks_flow(void){
     K(OMK_KEY_UP);CHECK(!SK.sub && style.message);K(OMK_KEY_INFO);CHECK(!SK.sub);
     rear(1);CHECK(sk_kind()==SK_STOCK && lib.tab==LT_ART);
     for(int r=0;r<lib.n;r++)CHECK(LR_IS_MODE(lib.row[r]) && lib_mode_art(stock_mode[LR_MODE_INDEX(lib.row[r])]));
-    rear(3);CHECK(lib.tab==LT_ADD && !mono_visit);rear(1);CHECK(lib.tab==LT_ADD);
+    rear(3);CHECK(lib.tab==LT_ART);              /* Add is no list of the dial's (D290) */
     rear(-4);CHECK(sk_kind()==SK_COLOUR && lib.tab==LT_COLOUR && style.lib_item==C(1) && !SK.rail);
     /* INFO: the card, paged by the front dial, the next list's with the rear one */
     K(OMK_KEY_INFO);CHECK(SK.sub==SB_CARD);snapshot("card");
@@ -126,9 +135,9 @@ static void options_flow(void){
     open_visit();look(C(1));
     K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS && !SK.opt);snapshot("options");
     front(1);CHECK(SK.opt==1 && style.lib_item==C(1));rear(1);CHECK(SK.opt==2);front(9);CHECK(SK.opt==SO_COUNT-1);
-    K(OMK_KEY_LEFT);EQ(SK.opt,SO_COUNT-2);K(OMK_KEY_UP);CHECK(SK.opt==1);K(OMK_KEY_UP);CHECK(SK.opt==1 && SK.sub==SB_OPTIONS);
-    K(OMK_KEY_DOWN);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);     /* the last is alone on its line */
-    K(OMK_KEY_UP);CHECK(SK.opt==2);snapshot("options_off");
+    K(OMK_KEY_LEFT);EQ(SK.opt,SO_COUNT-2);K(OMK_KEY_RIGHT);K(OMK_KEY_UP);K(OMK_KEY_UP);CHECK(SK.opt==1);K(OMK_KEY_UP);CHECK(SK.opt==1 && SK.sub==SB_OPTIONS);
+    K(OMK_KEY_DOWN);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);
+    K(OMK_KEY_UP);K(OMK_KEY_LEFT);CHECK(SK.opt==2);snapshot("options_off");
     K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME && visit);K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS && !archive_job);
     K(OMK_KEY_UP);K(OMK_KEY_RIGHT);K(OMK_KEY_OK);rest();CHECK(stars_of(&library)==1u<<C(1) && SK.sub==SB_OPTIONS && style.lib_item==C(1));snapshot("options_fav");
     K(OMK_KEY_OK);rest();CHECK(!stars_of(&library));
@@ -390,6 +399,8 @@ static void add_flow(void){
     open_visit();to_lists();wipe();
     library.count=3;mono_lib.count=2;mono_sync();sync_copies();CHECK(recipes_write(api,NULL,&library,&mono_lib));
     look(C(0));tab(LT_ADD);
+    K(OMK_KEY_MENU);CHECK(visit && lib.tab==LT_COLOUR && style.lib_item==C(0) && !SK.sub);     /* MENU, or the rear dial: back where it was opened */
+    tab(LT_MONO);{int m=mono_item;tab(LT_ADD);rear(1);CHECK(lib.tab==LT_MONO && mono_item==m);}look(C(0));tab(LT_ADD);
     for(int r=0;r<lib.n;r++)CHECK(lib.row[r]>=0 && (lib.row[r]<imported || (lib.row[r]>=nlooks && lib.row[r]<nlooks+MONO_PRESETS)));
     add_to(3);snapshot("add");
     K(OMK_KEY_DELETE);CHECK(!SK.sub && style.message);
@@ -581,7 +592,7 @@ static void unticked_flow(void){
 /* A finger does what the keys do */
 static void touch_strip_flow(void){
     open_visit();
-    for(int t=lib_tab_count()-1;t>=0;t--){tap(HIT_VIEW,t,-1);EQ(lib.tab,t);}
+    for(int t=lib_tab_count()-1;t>=0;t--){tap(HIT_VIEW,t,-1);EQ(lib_tab_place(lib.tab),t);}
     look(C(0));tap(HIT_SECTOR,lib_find(&lib,C(1)),-1);CHECK(style.lib_item==C(1));
     touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.fold);
     tap(HIT_SECTOR,lib_find(&lib,C(1)),-1);CHECK(SK.sub==SB_CARD);tap(HIT_SECTOR,lib_find(&lib,C(1))+1,-1);CHECK(SK.sub==SB_CARD && style.lib_item!=C(1));   /* the one shown: its card */

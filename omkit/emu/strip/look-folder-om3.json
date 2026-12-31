@@ -1,6 +1,9 @@
-{"name": "look-folder-om3", "about": "D140, D271: the OM-3's FILMS.BIN left in OM3MOD: its 20 looks under Add, after the starters; one edited, so a recipe (saved in our folder), and used", "looks": "om3",
+{"name": "look-folder-om3", "about": "D140, D271: the OM-3's FILMS.BIN left in OM3MOD: its 20 looks under Add recipes, after the starters; one edited, so a recipe (saved in our folder), and used", "looks": "om3",
  "steps": [
-  ["turn:sub-2", {"kind": 0, "item": 1000}],
+  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["up", {"sub": 6}],
+  ["turn:main+5", {"grid": 5}],
+  ["ok", {"sub": 0, "kind": 0, "item": 1000}],
   ["turn:main+15", {"kind": 1, "item": 1105}],
   ["main+1", {"kind": 0, "item": 1010}],
   ["turn:main+19", {"item": 1029}],

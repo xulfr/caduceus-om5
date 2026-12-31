@@ -3,8 +3,11 @@
 ## Unreleased
 
 - One recipe file. Every recipe, colour and black and white, is in `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/)
-  both open and save; Studio keeps a safety copy beside it. The ten starters are ordinary recipes you can change or delete. Films, starters and the looks of an OM-3 or E-P7 card
-  are under **Add**. The recipe libraries of earlier versions (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `STUDIO.BIN`) are not read. [How it works](docs/RECIPES.md). Not camera-tested.
+  both open and save; Studio keeps a safety copy beside it. The ten starters are ordinary recipes you can change or delete. A deleted starter, or a look
+  of an OM-3 or E-P7 card, comes from **Add recipes** in the options. The recipe libraries of earlier versions (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `STUDIO.BIN`) are not read. [How it works](docs/RECIPES.md). Not camera-tested.
+- **Film** is a list of its own beside Colour and Mono: OMKit's film presets, black and white ones too, to shoot with as they are. They never change; an edited one is saved
+  as your own recipe, in Colour or, for a black and white film, in Mono. They can be used on a RAW in Play as well. Five starters that were called like a film have names of
+  their own: Soft Warm, Soft Natural, Golden Hour, Bold Colour and Cool Pastel. Not camera-tested.
 - Share a recipe from a photo: new photos carry the whole recipe, and LookLab opens it from the JPEG or ORF ("Recipe from a photo"),
   from pasted text ("Paste a code") and copies any recipe as such a line. Black and white recipes are not noted in photos. Not camera-tested.
 - LookLab asks for your camera, OM-5, OM-3 or E-P7, and picks the file.
@@ -22,11 +25,11 @@
   last one. Not camera-tested.
 - No pink halo round a blown white light at negative Clarity. Not camera-tested.
 - One card in several cameras: Studio lists the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
-  (`OM3MOD`, `EP7MOD`) under Add. Those folders are never written to. Not camera-tested.
+  (`OM3MOD`, `EP7MOD`) under Add recipes. Those folders are never written to. Not camera-tested.
 - An OM-3 film file with black and white films from its v0.42 (a Color Filter past Green, or its level) keeps the curves and
   colour mix of the other films; before, they were all dropped and the black and white ones came in colour.
 - Recipes on a photo already taken: in Play, on a RAW, OK, RAW Data Edit, Current, the front dial goes through your recipes, the rear dial
-  through Colour and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
+  through Colour, Film and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
 - Studio can show a saved photo in place of Live View: Options or More, then Photo. Recipes, their edits and the camera's basic picture
   modes are shown on the newest JPEG of the card or on any other; the photo itself is never changed. White balance temperature, grain,
   glow, halation, clarity and sharpness are not shown on it. Not camera-tested.

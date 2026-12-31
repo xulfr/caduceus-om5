@@ -126,7 +126,7 @@ static void first(void)
 {
     none();again(1);
     CHECK(back.count==BANK_STARTERS && mback.count==MONO_PRESETS && !files[TXT].there && !files[BAK].there);
-    CHECK(!strncmp(back.copies[0].look.name,"Portra 400",10));
+    CHECK(!strncmp(back.copies[0].look.name,"Soft Warm",9));
     for(u32 i=0;i<back.count;i++)CHECK(copy_valid(&back.copies[i]) && !back.fav[i]);
     CHECK(recipes_next()==1 && !recipes_newer(&api,NULL,&back,&mback,0));
     lib=back;mlib=mback;
@@ -232,8 +232,8 @@ static void foreign(void)
     /* photos' recipes in a text file, no first or last line */
     none();snprintf(t,sizeof(t),"\xef\xbb\xbf%s\n\n   \n%s\n%s",colour_line(0),colour_line(1),colour_line(0));text(TXT,t);
     again(1);
-    CHECK(back.count==3 && !mback.count && !strcmp(back.copies[2].look.name,"Portra 40 2")==0);
-    CHECK(!strcmp(back.copies[2].look.name,"Portra 400 2") && recipes_next()==1);
+    CHECK(back.count==3 && !mback.count && !strcmp(back.copies[2].look.name,"Soft War 2")==0);
+    CHECK(!strcmp(back.copies[2].look.name,"Soft Warm 2") && recipes_next()==1);
     /* a line of it damaged: nothing else on the card to go by - read only, what there is */
     t[45]^=1;text(TXT,t);again(0);CHECK(back.count==2);
     /* ... with a safety copy that is whole: that */

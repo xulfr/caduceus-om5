@@ -1,4 +1,4 @@
-{"name": "unticked-modes", "about": "picture modes unticked in the camera's menu (their settings stored) are in no list; every ART filter unticked: no Art list (Add recipes is next); ticked again: back",
+{"name": "unticked-modes", "about": "picture modes unticked in the camera's menu (their settings stored) are in no list; every ART filter unticked: no Art list (Camera is the last); ticked again: back",
  "steps": [
   ["menu", {"visit": 0}],
   ["wait:2000", {"visit": 0, "state": "0x108"}],
@@ -56,8 +56,7 @@
   ["ok", {"state": "0x403"}],
   ["ok", {"state": "0x418", "visit": 4}],
   ["wait:900", {"kind": 2, "item": -18}],
-  ["sub-1", {"kind": 0, "item": 1000}],
-  ["sub+1", {"kind": 2, "item": -18}],
+  ["sub-1", {"kind": 2, "item": -18}],
   ["sub+1", {"kind": 1}],
   ["sub-1", {"kind": 2, "item": -18}],
   ["menu", {"visit": 0}],

@@ -37,8 +37,9 @@ the bird and eye detector. It replaces every earlier card and list. **Not camera
 12. **Recipe on a RAW.** Play, a RAW, OK, RAW Data Edit, Current. The front dial changes the recipe and the preview. Yes makes a JPEG that looks like it. How many seconds does a preview take?
 13. **Recipe from a photo.** Open `looklab-next-alpha.html` on your computer, Recipe from a photo, one of your new JPEGs: its recipe is there, with the right settings.
 14. **Lamps in the dark**, one white and one warm. Star Light 5: thin rays in each lamp's colour. Then Clarity -5 alone: the light round the white lamp is not pink.
-15. **Add.** Studio, rear dial to Add, a film such as Portra 400, OK, a photo: as in Live View, and the film is now in your Colour list. Delete a starter: it goes, and Add brings it back.
-    If you have the OM-3's `FILMS.BIN`, put it in a folder `OM3MOD` at the top of the card: its recipes are under Add too.
+15. **Film.** Studio, rear dial to Film: 32 films. Choose Portra 400, OK, a photo: as in Live View. Off and on: still Portra 400. Then edit Portra 400: your version is in Colour as Portra 400 2, and the film is as before. The same with Tri-X 400: yours is in Mono.
+    Delete a starter in Colour: it goes. Up, Add recipes brings it back.
+    If you have the OM-3's `FILMS.BIN`, put it in a folder `OM3MOD` at the top of the card: its recipes are under Add recipes too.
 16. **LookLab and the camera.** Open `RECIPES.TXT` from the card in `looklab-next-alpha.html`: all your recipes are there, mono too. Change one, add one, Save, card back in the camera: Studio shows both.
 17. **The question.** Copy `RECIPES.TXT` to your computer, make a new recipe on the camera, then copy the older file back. Studio asks "Add 1 newer recipe?". Add them: it is in the list again.
 18. **Rec button.** Button Settings, Rec button, Subject Detection: a press turns it off and on again.

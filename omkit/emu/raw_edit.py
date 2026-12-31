@@ -54,9 +54,9 @@ UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)
 LOOK = 'look'                               # S, the allocator's layout and a picture of the screen
 CASES = {
-    # Colour and Mono, the edit's two lists, by the dials (OM-Emu's rear -1 is a step on, as in Studio); the look's name in the heading (*.png); MENU: all back
-    'dials': ([OK, LOOK, FRONT % 1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, FRONT % 1, LOOK, MENU, LOOK],
-              [(2, 0, 2), (11, 1, 2), (12, 1, 1), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 405],
+    # Colour, Film and Mono, the edit's lists (D290), by the dials (OM-Emu's rear -1 is a step on, as in Studio); the look's name in the heading (*.png); MENU: all back
+    'dials': ([OK, LOOK, FRONT % 1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, FRONT % 1, LOOK, MENU, LOOK],
+              [(2, 0, 2), (11, 1, 2), (11, 1, 2), (12, 1, 1), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 403, 405],
               ['starts with no profile', 'colour tables on', "the camera's own colour tables"]),
     # Yes: the save; Exit: all back
     'save': ([OK, FRONT % 1, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
@@ -81,7 +81,7 @@ CASES = {
 
 # the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
 # wait for the camera's gamma, which OM-Emu's edit never tells
-NOTED = {'dials': {1, 3, 4}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
+NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
 
 
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters

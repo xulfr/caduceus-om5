@@ -10,8 +10,8 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 | In the recipe list | |
 |---|---|
 | Front dial, Left / Right | choose a recipe |
-| Rear dial | Colour, Mono, Camera, Art, Add. Add has the starters, film presets and recipes from an OM-3 or E-P7 card to put in your list. Camera and Art hold the picture modes ticked in the camera's own menu |
-| Up | options |
+| Rear dial | Colour, Film, Mono, Camera, Art. Film has the film presets, which never change; Colour and Mono have your own recipes. Camera and Art hold the picture modes ticked in the camera's own menu |
+| Up | options: a new recipe from this one, favourite, rename, delete, see it on a photo, and Add recipes (the starters, and looks from an OM-3 or E-P7 card) |
 | Down | edit |
 | INFO | recipe card |
 | OK | use it and shoot |
@@ -38,7 +38,7 @@ All your recipes are in one file, `OMKIT/CADCOLOR/RECIPES.TXT`, which [LookLab](
 `[CADCOLOR] remember = off` in `OMKIT/OMKIT.INI` keeps recipes out of new photos.
 
 **An OM-3 or E-P7 card.** If the card also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, Studio lists the recipes there
-under **Add**. It never writes to those folders. Changes made on the other camera itself are not in its file
+under **Add recipes** in the options. It never writes to those folders. Changes made on the other camera itself are not in its file
 ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
 ## Known issues

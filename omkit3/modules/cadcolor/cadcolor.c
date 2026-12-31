@@ -155,9 +155,9 @@ static int no_dest;                         /* opened over a mode that is no Col
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
-/* The colour items: what Add lists (D271), then from `imported` on the photographer's recipes (library.copies). Of the
- * first, 0..bank_n-1 are whole recipes (the starters, another camera's looks), then the film presets of OMKIT\FILMLOOK
- * (film.h, D111). None of them is ever changed or in use: chosen or edited, each becomes a recipe of its own */
+/* The colour items: 0..bank_n-1 what Add lists (D271; the starters, another camera's looks), which become recipes of their own when
+ * chosen or edited; then the film presets of OMKIT\FILMLOOK (film.h, D111), which are shot with as they are and become a recipe when
+ * edited (D290); from `imported` on the photographer's recipes (library.copies). Only those are ever changed */
 static int bank_n;
 static struct film films[FILM_MAX];
 static int films_n;                         /* the files listed */
@@ -900,7 +900,7 @@ static void state_put(const struct cm_state *s)
         return;
     held[k].index = s->index;
     held_name(held[k].name, s->name);
-    if (held[k].index && (held[k].index <= imported || held[k].index > (u32)nlooks ||
+    if (held[k].index && (held[k].index <= bank_n || held[k].index > (u32)nlooks ||
                           !same_name(held[k].name, looks[held[k].index - 1].name))) {
         held[k].index = 0;                  /* the library changed since: found again by its name, else gone */
         for (int i = imported; i < nlooks && s->index; i++)
@@ -908,6 +908,9 @@ static void state_put(const struct cm_state *s)
                 held[k].index = (u8)(i + 1);
                 break;
             }
+        for (int i = bank_n; i < imported && s->index && !held[k].index; i++)    /* a film, listed at another place */
+            if (same_name(held[k].name, looks[i].name))
+                held[k].index = (u8)(i + 1);
     }
     stepped[k] = held[k].index;             /* Studio's "in use" follows it */
     own[k].on = s->on;
@@ -1337,7 +1340,7 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100,-100};   /* the frame each tab was left on (coming back to
+static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100,-100,-100};   /* the frame each tab was left on (coming back to
                                                    it); -100: its first look (R5-16: not New, the strip's first frame) */
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
@@ -1377,8 +1380,12 @@ static void art_scan(void)
     for(u32 m=0;m<=63;m++)if(lib_mode_art(m) && cad->pm_listed(OMK_PROF_STOCK(m)))return;
     lib_no_art=1;
 }
-/* The first of a kind's recipes; none: the first starter */
-static int colour_first(void){return nlooks>imported?imported:0;}
+/* The first of the Colour list; none: the first film, starter */
+static int colour_first(void)
+{
+    for(int i=imported;i<nlooks;i++)if(!lib_bw[i])return i;
+    return film_looks?bank_n:nlooks>imported?imported:0;
+}
 /* The recipe that is item i of Add already, its name aside: its index, -1 none */
 static int copy_room(void);
 static void ws_open_entry(int i);
@@ -1413,16 +1420,29 @@ static void lib_tab_build(int item)
     if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
     lib_tab_put(t);
 }
+/* On the strip Add is up only when it was asked for (SK.adding): a list that has nothing left is on its New recipe instead */
+static int add_strayed(void){return style.strip.on && lib.tab==LT_ADD && !style.strip.adding;}
 static void lib_sync(void)
 {
     if(style.lib_item>=0)style.lib_item=view.cursor;
     lib_tab_build(style.lib_item);
     if(lib_find(&lib,style.lib_item)<0){style.lib_item=view.cursor;lib_tab_build(style.lib_item);}
+    if(add_strayed()){style.lib_item=LR_NEW;lib_tab_build(LR_NEW);}
+}
+/* The item the list just built opens on */
+static int lib_tab_want(void)
+{
+    int want=tab_item[lib.tab];
+    if(lib_find(&lib,want)<0){
+        want=lib.row[lib_step(&lib,0,0)];
+        for(int r=0;r<lib.n;r++)if(lib.row[r]>=0 || LR_IS_MODE(lib.row[r])){want=lib.row[r];break;}
+    }
+    return want;
 }
 /* R5-16: the next tab (Up/Down, the front dial), back on the frame it was left on, else its first */
 static int lib_tab_turn(int item,int dir,int half)
 {
-    int t=lib.tab,want,from=lib.tab;
+    int t=lib.tab,from=lib.tab;
     (void)half;
     tab_item[lib.tab]=item;
     for(int i=0;i<LIB_TABS_ALL;i++){        /* an empty tab is passed */
@@ -1432,12 +1452,7 @@ static int lib_tab_turn(int item,int dir,int half)
         if(lib.n)break;
     }
     if(t==from||!lib.n){lib_tab_put(from);return item;}
-    want=tab_item[lib.tab];
-    if(lib_find(&lib,want)<0){
-        want=lib.row[lib_step(&lib,0,0)];
-        for(int r=0;r<lib.n;r++)if(lib.row[r]>=0 || LR_IS_MODE(lib.row[r])){want=lib.row[r];break;}
-    }
-    return want;
+    return lib_tab_want();
 }
 /* The dot and header follow the camera while the cursor moves between recipe kinds. */
 /* R5-16: the filmstrip's questions about an item */
@@ -1803,7 +1818,7 @@ static void cp_adopt(void)
         api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;
     }
-    if(i<imported && (like=recipe_like(i))>=0)i=like;       /* added before */
+    if(i<bank_n && (like=recipe_like(i))>=0)i=like;         /* added before */
     if(!no_dest && view.slot==k && view.applied==i)return;   /* the look it held: nothing changes */
     resolve(i,&r);
     l=looks[i];
@@ -1821,7 +1836,7 @@ static void cp_adopt(void)
         held_name(applied_name,l.name);applied_name[LOOK_NAME]=0;
         stepped[k]=0;
         studio_apply_job=APPLY_VALUES|((u32)k<<8);
-    }else if(i<imported && copy_room()){
+    }else if(i<bank_n && copy_room()){
         /* D271: from Add, a recipe as OK makes one: in force by its values, and saved as the draft of the last visit is */
         ws_open_entry(i);
         wsd.dirty=1;ws_commit_due=2;
@@ -1911,6 +1926,10 @@ static void mono_lib_sync(void)
     if (lib_find(&lib, mono_item >= 0 ? nlooks + mono_item : mono_item) < 0) {
         mono_item = mono.cursor;
         lib_tab_build(nlooks + mono_item);
+    }
+    if (add_strayed()) {
+        mono_item = LR_NEW_MONO;
+        lib_tab_build(mono_item);
     }
 }
 static int mono_draw(void)
@@ -2609,6 +2628,7 @@ static int mono_keys(omk_ev_pm_key *d)
     return 1;
 }
 
+static u8 colour_bw[LOOK_MAX+FILM_MAX+STUDIO_COPIES];      /* a recipe on a black and white film (lib_bw) */
 static void sync_copies(void)
 {
     for (u32 i=0;i<library.count;i++) {    /* all of them: a rename or delete changes earlier copies */
@@ -2616,9 +2636,11 @@ static void sync_copies(void)
         for(int j=0;j<RX_COUNT;j++)copy_x[i][j]=library.copies[i].x[j];
         copy_curve[i]=library.copies[i].curve;
         looks[imported+i]=library.copies[i].look;
+        colour_bw[imported+i]=(u8)film_is_mono(film_id_get(copy_x[i]+RX_FILM));
         for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
     }
     nlooks=imported+(int)library.count;
+    lib_bw=colour_bw;
 }
 static int bring_n,bring_add;               /* recipes of the safety copy that a file from a computer lacks (recfile.h) */
 static void persist_library(void *arg)
@@ -2630,8 +2652,10 @@ static void persist_library(void *arg)
     if(bring && bring_add)recipes_newer(api,self,&pending_library,&mono_pending,1);
     archive_job=recipes_write(api,self,&pending_library,bring || mono_job==2 || mono_job==3?&mono_pending:&mono_lib)?2:-1;
 }
+static void library_focus(int item);
 static void collect_job_as(int state)
 {
+    int gone_bw=archive_op==OP_DELETE?colour_bw[op_index]:0;
     if(state==2){
         library=pending_library;
         if(archive_op==OP_DELETE)
@@ -2658,6 +2682,14 @@ static void collect_job_as(int state)
         if(view.open){
             view.count=nlooks;
             view.applied=view.slot>=0&&stepped[view.slot]?(int)stepped[view.slot]-1:-1;
+            if(archive_op==OP_DELETE){      /* on the next one of its list, else the one before */
+                int at=op_index;
+                while(at<nlooks && colour_bw[at]!=gone_bw)at++;
+                for(at=at<nlooks?at:nlooks-1;at>=imported && colour_bw[at]!=gone_bw;)at--;
+                if(at>=imported)view.cursor=at;
+                else if(gone_bw){view.cursor=colour_first();if(!mono_visit)library_focus(mono_lib.count?nlooks+MONO_PRESETS:LR_NEW_MONO);}
+                else view.cursor=colour_first();
+            }
             if(view.cursor>=nlooks)view.cursor=nlooks-1;
         }
         if(archive_op==OP_COPY && copy_applied>=0 && !stepped[copy_applied] && !held[copy_applied].index){
@@ -2852,7 +2884,7 @@ static void name_after(char out[LOOK_NAME+1],const char *from,const char (*names
 static int colour_named(const char *name,void *ctx)
 {
     (void)ctx;
-    for(int j=imported;j<nlooks;j++)if(same_name(name,shelf_names[j]))return 1;
+    for(int j=bank_n;j<nlooks;j++)if(same_name(name,shelf_names[j]))return 1;    /* a film's too: an edit has a name of its own (D290) */
     return 0;
 }
 /* The name of the draft's new recipe: the one it was given, that of what it was added from, else an automatic one */
@@ -2983,7 +3015,7 @@ static void ws_open_entry(int i)
 enum { WC_APPLY, WC_SAVE, WC_SAVE_NEW };
 static int ws_commit_kind(void)
 {
-    if((!wsd.dirty && wsd.src>=imported) || !archive_writable)return WC_APPLY;
+    if((!wsd.dirty && wsd.src>=bank_n) || !archive_writable)return WC_APPLY;
     return wsd.src>=imported && wsd.src<nlooks?WC_SAVE:WC_SAVE_NEW;
 }
 /* A new recipe's automatic name comes from its base (spec 6.2) */
@@ -3206,7 +3238,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
     struct recipe v;
     int kind,rc,index=-1;
     const char *name;
-    if(!wsd.dirty && wsd.src>=0 && wsd.src<imported && archive_writable){   /* from Add, looked at only: the recipe it is already */
+    if(!wsd.dirty && wsd.src>=0 && wsd.src<bank_n && archive_writable){   /* from Add, looked at only: the recipe it is already */
         int at=recipe_like(wsd.src);
         if(at>=0)wsd.src=at;
     }
@@ -4613,7 +4645,7 @@ static int shelf_keys(omk_ev_pm_key *d)
 static int look_ok(omk_ev_pm_key *d)
 {
     d->leave = 0;
-    if (view.cursor < imported && archive_writable) {       /* from Add (D271): a recipe from here on */
+    if (view.cursor < bank_n && archive_writable) {       /* from Add (D271): a recipe from here on */
         int at = recipe_like(view.cursor);
 
         if (at < 0) {
@@ -4682,7 +4714,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         if(ack && d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}   /* acknowledging Save never applies */
     }
     if(completed && cad->visit_now(self)==visit){
-        shelf_draw();
+        if(mono_visit)mono_draw();else shelf_draw();      /* a black and white film's recipe is deleted from the Mono list */
         /* A second OK intended to acknowledge Save must never apply the copy. */
         if(ack && d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}
     }
@@ -4894,13 +4926,14 @@ static int strip_ui(void)
     return !(ui[0] == 'c' && ui[1] == 'l');
 }
 
-/* The films on the card, under Add. Only the folder is read here: a film's file when its colours are needed */
+/* The films on the card: the Film list. Only the folder is read here: a film's file when its colours are needed */
 static void load_films(void)
 {
     static char names[FILM_MAX][OMK_NAME_MAX];
     const void *t = 0;
     u32 size = 0;
 
+    lib_film_at = -1;
     if (!api->svc_find || !api->cfg_bool(self, "films", 1))
         return;
     if (api->svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &t, &size) || size < sizeof(omk_folder)) {
@@ -4911,6 +4944,7 @@ static void load_films(void)
     films_n = film_list((const char (*)[FILM_FILE_NAME])names, folder->list(self, FILM_FOLDER, "*.ISP", names, FILM_MAX),
                         films);
     film_looks = strip_ui() ? films_n : 0;  /* the old panels have no list for them */
+    lib_film_at = film_looks ? bank_n : -1;
     for (int i = 0; i < film_looks; i++) {
         look_t *l = &looks[bank_n + i];
 

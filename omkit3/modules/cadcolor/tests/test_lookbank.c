@@ -190,7 +190,7 @@ static void starters_test(void)
         for (int j = 0; j < i; j++)
             CHECK(strcmp(s[i].look.name, s[j].look.name));
     }
-    CHECK(!strcmp(s[0].look.name, "Portra 400") && s[0].x[RX_WB] == RXW_DAYLIGHT);
+    CHECK(!strcmp(s[0].look.name, "Soft Warm") && s[0].x[RX_WB] == RXW_DAYLIGHT);
 }
 
 static void films_test(void)
