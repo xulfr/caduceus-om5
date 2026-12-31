@@ -1,0 +1,46 @@
+# Moving around Studio: three designs (31 December 2026)
+
+Asked for by the owner: a tool bar that grows and names the tool while one scrolls, then collapses; More quicker to reach; the
+tools to be seen on the recipe list too. Designs only: nothing here is built or on a card. The tool pages stay as they are.
+
+Shared by all three:
+- The recipe list shows the nine tools under it, those the recipe uses lit, and hides 62 px more of the picture for it.
+- Down from the list goes to the tools, on HSL. **Changes D98**: today Down opens HSL itself, so HSL is two presses, not one.
+- With a tool open the bar is one line: MENU "Tools", a mark a tool (white: here, gold: used), the views as they are.
+- Recipes and More are no places on the bar. MENU goes back to the recipes.
+
+1. **A bar that grows**: today's order, either dial along it, Up opens. Down from any tool: More's page.
+2. **A growing bar in three groups**: Light (White balance, Tone curve, ISO), Colour (Base, HSL, Channel mix, Colour grade), Finish
+   (Detail, Effects). Rear dial the group, front dial or Left and Right the tool, running on into the next group: the recipe
+   lists' own rule. **Changes** the rear dial on the bar (today: the tool) and the tools' order. Down as in 1. Recommended.
+3. **Everything on one screen**: tools and actions in one grid, arrows or a dial. **Changes** OK, which opens there instead of shooting,
+   and hides the most of the picture while choosing.
+
+Key presses and dial clicks from a recipe in the list (`tools/design/nav_count.py`; today's numbers are checked against Studio's key code by `nav_designs.c`,
+the designs' come from a model of their keys). New, Favourite, Rename, Delete and Photo are also in the list's Options, which is shorter and stays.
+
+```
+                  today    1    2    3
+Base                  6    5    3    5
+White balance         5    4    3    4
+Tone curve            4    3    4    3
+HSL                   1    2    2    2
+Channel mix           4    3    3    3
+Colour grade          5    4    4    4
+Detail                6    5    3    5
+Effects               7    6    4    4
+ISO                   8    7    4    3
+New from this        10    3    3    4
+Copy a tool in       11    4    4    5
+Undo changes         12    5    5    5
+Recipe card          13    6    6    4
+Favourite            12    5    5    5
+Rename               11    4    4    5
+Delete               12    5    5    6
+Settings             13    6    6    6
+Photo                14    7    7    5
+average, tools      5.1  4.3  3.3  3.7
+average, More      12.0  5.0  5.0  5.0
+```
+
+Pictures: `tools/design/nav_designs.c` draws the frames with Studio's own code, `nav_sheet.cjs` the sheets. Not worked out yet: the black and white tools' groups, the camera modes' bar, touch.

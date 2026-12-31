@@ -1,0 +1,231 @@
+/* The designs for moving around Studio (docs/STUDIO-NAVIGATION.md), drawn with Studio's own code: frames for tools/shelf's player.
+ * Pictures only: nothing here is on a card. Also presses today's keys and checks nav_count.py's numbers for today.
+ *   gcc -std=c99 -O1 -w -I SDK/include -I omkit3/ext/caddrv -I omkit3/ext/cadfind -I omkit3/modules/cadcolor THIS -o nav && STUDIO_FRAME_DIR=DIR ./nav */
+#define STRIP_MAIN strip_tests_main
+#include "../../omkit3/modules/cadcolor/tests/test_stripflow.c"
+static u8 nb[200000],nb2[200000];
+static struct recipe nv;
+static unsigned nused;
+/* a tool's sign s px from its middle to its edge: su_icon's shapes, at any size */
+static void nsign(struct display_list *d,int t,int x,int y,int s,unsigned c)
+{
+#define Z(k) ((k)*s/16)
+    unsigned q=(unsigned)(10*s/16);if(q<7)q=7;
+    switch(t){
+    case WT_COLOUR:for(int i=0;i<4;i++){static const signed char a[4]={-5,-15,-8,-2},b[4]={8,3,15,11};
+        su_box(d,x+Z(-16+i*9),y+Z(a[i]),Z(5),Z(b[i])-Z(a[i]),Z(2),c,255);}break;
+    case WT_MIX:st_circle(d,x-Z(6),y,Z(11),c<<8|255u,q);st_circle(d,x+Z(6),y,Z(11),c<<8|255u,q);break;
+    case WT_SPLIT:st_circle(d,x,y,Z(15),c<<8|255u,q);st_dot(d,x+Z(6),y-Z(5),Z(4),c);break;
+    case WT_FX:su_edge(d,x-Z(16),y-Z(12),Z(32),Z(25),Z(4),c,q);st_circle(d,x,y,Z(7),c<<8|255u,q);break;
+    case WT_ISO:su_mid(d,x,y+Z(6),Z(17),Z(50),c,"ISO");break;
+    case WT_DETAIL:for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,x+(i-1)*Z(11),y+(j-1)*Z(11),(i+j)%2?Z(3):Z(2),c);break;
+    case WT_TONE:{int p[]={x-Z(15),y+Z(12),x-Z(9),y+Z(11),x-Z(3),y+Z(4),x+Z(3),y-Z(4),x+Z(9),y-Z(11),x+Z(15),y-Z(12)};st_polyline(d,p,6,q+q/4,c);break;}
+    case WT_WB:st_circle(d,x,y,Z(7),c<<8|255u,q);
+        for(int i=0;i<8;i++)st_line(d,x+Z(12)*mcos(i*45)/1000,y+Z(12)*isin(i*45)/1000,x+Z(16)*mcos(i*45)/1000,y+Z(16)*isin(i*45)/1000,q,c);
+        break;
+    default:su_edge(d,x-Z(14),y-Z(6),Z(19),Z(19),Z(4),c,q);su_edge(d,x-Z(5),y-Z(12),Z(19),Z(19),Z(4),c,q);
+    }
+}
+static const char *const nn[WT_COUNT]={[WT_BASE]="Base",[WT_WB]="White balance",[WT_TONE]="Tone curve",[WT_COLOUR]="HSL",[WT_MIX]="Channel mix",[WT_SPLIT]="Colour grade",
+                                       [WT_DETAIL]="Detail",[WT_FX]="Effects",[WT_ISO]="ISO"};
+static const signed char order[9]={WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,WT_ISO};
+static const char *nsays(int t)              /* what the tool has set, as su_railed says it */
+{
+    static char b[4][40],t2[16];static int w;char *o=b[w=(w+1)&3];int n=0,k=0;o[0]=0;
+    if(t==WT_BASE)return style.ws_base;
+    if(t==WT_COLOUR){for(int i=0;i<12;i++)k+=nv.look.sat[i]||nv.v[EV_HUE+i]||nv.v[EV_LIGHT+i];if(!k)return "Not changed";ln_num(o,40,&n,k,0);ln_put(o,40,&n," colours");return o;}
+    const char *q=ws_summary(t,&nv,t2);
+    ln_put(o,40,&n,q[0]=='O'&&q[1]=='f'?(t==WT_WB?"The camera's":"Not changed"):t==WT_ISO&&!nv.x[RX_ISO]?"The camera's":q);
+    return o;
+}
+/* A key's cap and its word on one line at y; the right end */
+static int nkey(struct display_list *d,int x,int y,const char *cap,int tri,const char *does,unsigned c)
+{
+    int w=cap?display_advance(10,cap)+12:24;
+    su_box(d,x,y-14,w,18,5,T_LINE,255);
+    if(cap)su_mid(d,x+w/2,y-1,10,w,T_CREAM,cap);else st_tri(d,x+w/2,y-5,5,tri,T_CREAM);
+    su_txt(d,x+w+7,y,14,300,c,does);
+    return x+w+7+display_advance(14,does)+20;
+}
+static void nscrim(struct display_list *d,int top)
+{
+    for(int i=0;i<14;i++)su_box(d,0,top-42+i*3,SU_W,3,0,T_BG,(unsigned)(0xdc*(i+1)*(i+1)/225));
+    su_box(d,0,top,SU_W,480-top,0,T_BG,0xdc);
+}
+/* The bar with a tool open: MENU's word, where the tool is, the views (as they are) */
+static void ncollapsed(struct display_list *d,int groups)
+{
+    static const signed char g2[9]={WT_WB,WT_TONE,WT_ISO,WT_BASE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX};
+    int t=style.ws_tool,x;
+    static const char *const v[WT_COUNT][3]={[WT_BASE]={"Recipes","Camera"},[WT_WB]={"Sliders","Grid"},[WT_TONE]={"Curve","Sliders"},[WT_COLOUR]={"One","All","Wheel"},[WT_SPLIT]={"Wheels","Blend"}};
+    su_box(d,28,440,664,1,0,T_LINE,255);
+    x=nkey(d,28,465,"MENU",0,"Tools",T_CREAM)+4;
+    for(int i=0;i<9;i++){
+        int q=groups==1?g2[i]:order[i],on=q==t;
+        if(groups==1&&(i==3||i==7))x+=10;
+        su_box(d,x,on?456:457,on?22:12,on?7:5,2,on?T_CREAM:nused>>q&1?T_GOLD:T_DIM,255);x+=on?27:17;
+    }
+    int n=strip_views(0,t);x=692;
+    if(n<2)return;
+    for(int i=n-1;i>=0;i--){int w=display_advance(15,v[t][i]);su_txt(d,x-w,465,15,w+2,i==su.view?T_CREAM:T_MUTED,v[t][i]);if(i==su.view)su_box(d,x-w,472,w,2,0,T_CREAM,255);x-=w+16;}
+    int kw=display_advance(10,"INFO")+12;su_box(d,x-kw+4,451,kw,18,5,T_LINE,255);su_mid(d,x-kw/2+4,464,10,kw,T_CREAM,"INFO");
+}
+static void npage(struct display_list *d)
+{
+    switch(style.ws_tool){case WT_TONE:su_tone(d,&style,&nv);break;case WT_SPLIT:su_grade(d,&style,&nv);break;case WT_DETAIL:su_detail(d,&style,&nv);break;default:su_hsl(d,&style,&nv);}
+}
+/* 1: the nine in a row, the one picked grown and named */
+static void nbar1(struct display_list *d,int at)
+{
+    nscrim(d,350);
+    int x=nkey(d,28,372,0,0,"Open",T_MUTED);x=nkey(d,x,372,0,2,"New, copy, rename, settings",T_MUTED);
+    nkey(d,692-display_advance(10,"MENU")-12-7-display_advance(14,"Recipes"),372,"MENU",0,"Recipes",T_MUTED);
+    int cx[9],w=92,p=28;for(int i=0;i<9;i++){int k=i==at?96:71;cx[i]=p+k/2;p+=k;}
+    for(int i=0;i<9;i++){
+        int t=order[i],on=i==at,far=i<at?at-i:i-at;
+        if(on){su_box(d,cx[i]-44,384,88,62,12,T_RAISED,255);su_edge(d,cx[i]-44,384,88,62,12,T_CREAM,12);}
+        nsign(d,t,cx[i],415,on?25:far==1?19:16,on?T_CREAM:T_MUTED);
+        if(nused>>t&1)st_dot(d,cx[i]+(on?36:24),on?393:392,3,T_GOLD);
+    }
+    const char *n=nn[order[at]],*h=nsays(order[at]);
+    int a=display_advance(22,n),b=display_advance(15,h),l=cx[at]-(a+14+b)/2;
+    if(l<28)l=28;if(l+a+14+b>692)l=692-a-14-b;
+    su_txt(d,l,470,22,a+4,T_CREAM,n);su_txt(d,l+a+14,470,15,b+4,T_MUTED,h);
+}
+/* 2: three groups, as the lists have theirs (the rear dial), and a group's tools as tiles with their names (the front dial) */
+static void nbar2(struct display_list *d,int g,int at)
+{
+    static const char *const gn[3]={"Light","Colour","Finish"};
+    static const signed char gt[3][4]={{WT_WB,WT_TONE,WT_ISO,-1},{WT_BASE,WT_COLOUR,WT_MIX,WT_SPLIT},{WT_DETAIL,WT_FX,-1,-1}};
+    nscrim(d,316);
+    int x=28,n=0;while(n<4&&gt[g][n]>=0)n++;
+    g_dial_sign(d,x,339,0,T_CREAM);x+=32;
+    for(int i=0;i<3;i++){int w=display_advance(18,gn[i]);su_txt(d,x,338,18,w+2,i==g?T_CREAM:T_MUTED,gn[i]);if(i==g)su_box(d,x,345,w,3,1,T_CREAM,255);
+        for(int k=0,u=0;k<4&&gt[i][k]>=0;k++)if(!u&&nused>>gt[i][k]&1){st_dot(d,x+w+7,328,3,T_GOLD);u=1;}
+        x+=w+28;}
+    int w=(664-3*10)/4;
+    for(int i=0;i<n;i++){
+        int t=gt[g][i],on=i==at,bx=28+i*(w+10);
+        su_box(d,bx,354,w,88,ST_R,on?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,bx,354,w,88,ST_R,T_CREAM,10);
+        nsign(d,t,bx+w/2,t==WT_ISO?390:377,t==WT_ISO?24:17,on?T_CREAM:T_MUTED);
+        if(t!=WT_ISO)su_mid(d,bx+w/2,417,17,w-8,on?T_CREAM:T_MUTED,nn[t]);
+        su_mid(d,bx+w/2,434,12,w-10,nused>>t&1?T_GOLD:T_MUTED,nsays(t));
+    }
+    x=nkey(d,28,465,0,0,"Open",T_MUTED);x=nkey(d,x,465,0,2,"New, copy, rename, settings",T_MUTED);
+    nkey(d,692-display_advance(10,"MENU")-12-7-display_advance(14,"Recipes"),465,"MENU",0,"Recipes",T_MUTED);
+}
+/* Under 1 and 2: More's own page, one press of Down from any tool */
+static void nmore(struct display_list *d)
+{
+    su_more(d,&style,&nv);
+    su_box(d,28,440,664,1,0,T_LINE,255);
+    int x=nkey(d,28,465,0,0,"Tools",T_MUTED);nkey(d,x,465,"MENU",0,"Back",T_MUTED);
+}
+/* The lists (Tom, 31 December: the tools there too, to see what there is): su_looks 58 px higher, the nine tools under it,
+ * those the recipe uses lit. Down goes onto them */
+static void nlist(struct display_list *d,int groups)
+{
+    static const short px[5]={0,90,262,470,642},pw[5]={78,160,196,160,78};
+    static const signed char g2[9]={WT_WB,WT_TONE,WT_ISO,WT_BASE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX};
+    static const char *const sh[WT_COUNT]={[WT_BASE]="Base",[WT_WB]="WB",[WT_TONE]="Tone",[WT_COLOUR]="HSL",[WT_MIX]="Mix",[WT_SPLIT]="Grade",[WT_DETAIL]="Detail",[WT_FX]="Effects",[WT_ISO]="ISO"};
+    const struct studio_style *s=&style;const struct lib_list *l=s->lib;
+    int it=s->lib_item,at=lib_find(l,it),o=-62;
+    nscrim(d,270+o);su_tabs(d,s,293+o);su_count(d,s,293+o,0,T_MUTED);
+    for(int i=-2;i<=2;i++){
+        int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=(on?318:326)+o,bh=on?80:64;
+        if(r<0||r>=l->n)continue;
+        su_box(d,bx,by,bw,bh,ST_R,on?T_RAISED:T_SURFACE,on?255:i==-2||i==2?0xb0:0xd0);
+        if(on)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
+        if(i>=-1&&i<=1)su_look(d,s,l->row[r],bx,by,bw,bh,on);
+        if(on)su_mid(d,360,421+o,20,206,T_CREAM,su_title(s,it));
+        else if(i==-1||i==1)su_mid(d,bx+80,420+o,14,170,T_MUTED,su_title(s,l->row[r]));
+    }
+    su_box(d,28,372,664,58,ST_R,T_SURFACE,0xd0);
+    for(int i=0;i<9;i++){
+        int t=groups?g2[i]:order[i],x=66+i*73+(groups?i<3?-4:i<7?0:4:0),on=nused>>t&1;
+        nsign(d,t,x,t==WT_ISO?402:392,t==WT_ISO?17:15,on?T_CREAM:T_MUTED);
+        if(t!=WT_ISO)su_mid(d,x,423,13,70,on?T_CREAM:T_MUTED,sh[t]);
+        if(on)st_dot(d,x+22,379,3,T_GOLD);
+        if(groups&&(i==2||i==6))su_box(d,x+38,380,1,42,0,T_LINE,255);
+    }
+    static const struct su_key k[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Tools",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Shoot",-1}};
+    su_foot(d,k,4);
+}
+/* 3: everything on one screen */
+static void nwall(struct display_list *d,int r,int c)
+{
+    static const char *const an[9]={"New from this","Copy a tool in","Undo changes","Recipe card","Favourite","Rename","Delete","Settings","Photo"};
+    nscrim(d,196);
+    su_txt(d,28,218,15,200,T_MUTED,"Tools");
+    for(int i=0;i<9;i++){
+        int t=order[i],x=28+i%5*134,y=228+i/5*76,on=r==i/5&&c==i%5;
+        su_box(d,x,y,128,70,ST_R,on?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,x,y,128,70,ST_R,T_CREAM,10);
+        nsign(d,t,x+64,t==WT_ISO?y+37:y+27,t==WT_ISO?24:17,on?T_CREAM:T_MUTED);if(t!=WT_ISO)su_mid(d,x+64,y+61,15,122,on?T_CREAM:T_MUTED,nn[t]);
+        if(nused>>t&1)st_dot(d,x+117,y+11,3,T_GOLD);
+    }
+    for(int i=0;i<9;i++)su_chip(d,28+i%5*134,384+i/5*32,128,28,an[i],r==2+i/5&&c==i%5,1,0,0);
+    nkey(d,28,467,"MENU",0,"Recipes",T_MUTED);
+    nkey(d,692-display_advance(10,"OK")-12-7-display_advance(14,"Open"),467,"OK",0,"Open",T_CREAM);
+}
+static void shot(const char *name,int what,int a,int b)
+{
+    struct display_list d;
+    if(!sk_lib()){ws_value(&wsd,&nv);nused=su_used(&style,&nv);}
+    display_begin_full(&d,nb2,sizeof(nb2));strip_frame(&d,&style);su.hot=1;     /* sets what the pages read */
+    display_begin_full(&d,nb,sizeof(nb));st_nhits=0;
+    if(what==0){npage(&d);ncollapsed(&d,a);}
+    if(what==1)nbar1(&d,a);
+    if(what==2)nbar2(&d,a,b);
+    if(what==3)nmore(&d);
+    if(what==4)nwall(&d,a,b);
+    if(what==6)nlist(&d,a);
+    if(what==5)strip_frame(&d,&style);
+    u32 n=display_finish(&d);CHECK(n);
+    CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
+    char p[40];snprintf(p,sizeof(p),"%s.bin",name);capture(p,nb,64+rd32(nb+12));
+}
+static int np;
+static void P(u32 k){K(k);np++;}
+static void today(void){                    /* the keys as they are, against nav_count.py */
+    static const int tn[9]={6,5,4,1,4,5,6,7,8},an[9]={10,11,12,13,12,11,12,13,14};
+    for(int i=0;i<9;i++){
+        to_lists();look(C(1));np=0;P(OMK_KEY_DOWN);
+        if(i!=3){P(OMK_KEY_MENU);for(int k=3;k!=i;k+=i>k?1:-1)P(i>k?OMK_KEY_RIGHT:OMK_KEY_LEFT);P(OMK_KEY_UP);}
+        CHECK(!SK.rail && sk_place()==i+1);EQ(np,tn[i]);
+    }
+    for(int i=0;i<9;i++){
+        to_lists();look(C(1));SK.grid=0;np=0;P(OMK_KEY_DOWN);P(OMK_KEY_MENU);for(int k=0;k<6;k++)P(OMK_KEY_RIGHT);P(OMK_KEY_UP);
+        CHECK(sk_more()&&!SK.rail);
+        int by=i>=4;if(by)P(OMK_KEY_DOWN);
+        for(int k=by?5:0;k!=i;k+=i>k?1:-1)P(i>k?OMK_KEY_RIGHT:OMK_KEY_LEFT);
+        CHECK(SK.grid==i);np++;EQ(np,an[i]);    /* and OK */
+    }
+}
+int main(void){
+    omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
+        .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+        .cfg_bool=config,.prof_get=profile,
+        .isp_override=override,.defer=defer_job,.next=next_call,
+        .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
+        .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
+    static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
+        .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
+        .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
+    static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
+    (void)studio_main;
+    ui_ini="strip";
+    api=&fake;cad=&cadfake;names_on=1;
+    card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
+    block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
+    open_visit();today();
+    to_lists();look(C(1));shot("now_list",5,0,0);K(OMK_KEY_DOWN);SK.grid=1;
+    shot("c1",0,0,0);shot("c2",0,1,0);
+    K(OMK_KEY_MENU);shot("now_bar",5,0,0);shot("g1a",1,3,0);shot("g1b",1,5,0);shot("g1c",1,8,0);
+    shot("g2a",2,1,1);shot("g2b",2,1,3);shot("g2c",2,0,0);shot("g2d",2,2,0);
+    shot("w3a",4,0,3);shot("w3b",4,1,0);shot("w3d",4,1,3);shot("w3c",4,2,1);
+    K(OMK_KEY_RIGHT);K(OMK_KEY_RIGHT);K(OMK_KEY_UP);shot("o1",0,0,0);shot("o2",0,1,0);shot("o3",0,2,0);
+    place(sk_places()-1);K(OMK_KEY_UP);SK.grid=1;strip_prepare();sk_draw();shot("more",3,0,0);
+    to_lists();shot("l1",6,0,0);shot("l2",6,1,0);
+    puts(failed?"FAILED":"ok");return failed;
+}
