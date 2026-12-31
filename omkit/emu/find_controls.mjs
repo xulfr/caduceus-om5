@@ -25,6 +25,9 @@ async function run(name, steps, want, settings) {
   fs.mkdirSync(dir, { recursive: true });
   fs.cpSync(from, card, { recursive: true });
   for (const n of ['ANIMAL', 'BIRD']) fs.writeFileSync(path.join(card, `OMKIT/CADFIND/${n}.BIN`), 'none\n');
+  const light = path.join(card, 'OMKIT/CADFIND/LIGHT.BIN'), bin = fs.readFileSync(light);
+  bin.fill(0, 196, 208);                    // no self check: it would ask the image engine
+  fs.writeFileSync(light, bin);
   const ini = path.join(card, 'OMKIT/OMKIT.INI');
   fs.writeFileSync(ini, fs.readFileSync(ini, 'latin1').replace('subject = none', 'subject = BIRD'), 'latin1');
   execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148', '--force'], { cwd: emu });

@@ -79,12 +79,12 @@ static int e_run(omk_mod *m, const omk_engine_prog *g, const void *par_, u32 wai
     r->start_us = 100, r->done_us = 100 + 1000 * (u32)runs;
     return 0;
 }
-static const omk_engine engine = {1, sizeof(omk_engine), e_load, e_memory, e_free, e_run};
+static const omk_engine engine = {OMK_ENGINE_VERSION, sizeof(omk_engine), e_load, e_memory, e_free, e_run, 0, 0};
 static int t_find(omk_mod *m, const char *n, u32 v, const void **t, u32 *s)
 {
     (void)m, (void)s;
     *t = &engine;
-    return strcmp(n, "core.engine") || v != 1;
+    return strcmp(n, "core.engine") || v != OMK_ENGINE_VERSION;
 }
 
 static void make(void)

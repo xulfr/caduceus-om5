@@ -1,0 +1,26 @@
+From cc79416ea28efa34202bfae42a05c0dcf1769877 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 02:17:54 +0000
+Subject: [PATCH] feat(core): room for 128 declared sites
+
+Three extensions on one card declare 68; the 65th was refused, and with it the whole extension.
+---
+ src/core/include/omk_hook.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/core/include/omk_hook.h b/src/core/include/omk_hook.h
+index f414336..00aa755 100644
+--- a/src/core/include/omk_hook.h
++++ b/src/core/include/omk_hook.h
+@@ -29,7 +29,7 @@
+ #define HOOK_SITES 96
+ #define HOOK_NOTES 128                      /* core's own sites, for the census and the overlap check */
+ #define HOOK_STOCK_MAX 8                    /* a jump site's stock bytes at most: all the instructions it displaces */
+-#define HOOK_DECLS 64
++#define HOOK_DECLS 128
+ enum { HOOK_DECL_JUMP = 1, HOOK_DECL_WORD = 2, HOOK_DECL_REGION = 3 };  /* the claims resource's kinds (omk_mod.h) */
+ 
+ int hook_begin(const char *owner);          /* a new claim: its number (>= 0); -1 no room, -3 bad */
+-- 
+2.43.0
+

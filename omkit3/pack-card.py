@@ -149,6 +149,12 @@ if args.find:
             'controls = on\npanel = on\n'
             '; the first N pictures the detector gets, as SEENn.BMP in OMKIT\\CADFIND (0 to 9)\nsave = 2\n'
             '\n[CADBIRD]\n; C-AF goes to the subject that CADFIND has found; without one it does as always\nfollow = on\ntest_box = off\n')
+# core refuses an extension whole when the sites that all of them declare do not fit its list (patch 0082)
+room = int(re.search(r'(?m)^#define HOOK_DECLS (\d+)', (args.out / 'OMKit/src/core/include/omk_hook.h').read_text())[1])
+sites = sum(len(re.findall(r'(?m)^(?:jump|word|region)\b', (HERE / 'ext' / Path(n).stem.lower() / 'res/claims.txt').read_text()))
+            for n in files if n.endswith('.OMX'))
+if sites > room:
+    ap.error(f'the extensions declare {sites} sites, core has room for {room}')
 files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
 if args.studio == 'on':
     # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)

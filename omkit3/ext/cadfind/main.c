@@ -61,7 +61,8 @@ static int show, test;
 /* Core task alone */
 static omk_engine_prog front, net;
 static u32 loaded, told;                    /* the detector in memory (1..), 0 none; the choice a refusal was logged for */
-static void *net_memory;
+static void *net_memory;                    /* taken once, for the largest detector of the card: effects and photos fill the rest */
+static u32 net_room;
 
 /* What the task runs: set by the core task while the task rests */
 static find_head head;
@@ -354,7 +355,7 @@ static const char *net_load(const model_name *m)
             ((u8 *)&head)[i] = top[i];
         why = find_head_bad(&head, FRONT_W, FRONT_H_);
     }
-    if (!why && !(net_memory = eng->memory(self, head.memory)))
+    if (!why && (!net_memory || head.memory > net_room))
         why = "no memory";
     if (!why && api->file_read(f, net_memory, head.blob) != head.blob)
         why = "a file too short";
@@ -380,7 +381,7 @@ static const char *net_load(const model_name *m)
     return 0;
 }
 
-/* 0 - what the last detector had is given back; -7 not yet */
+/* 0 - the last detector's program is given back; -7 not yet */
 static int net_drop(void)
 {
     check = CHECK_NONE;
@@ -390,9 +391,6 @@ static int net_drop(void)
     if (net.block && eng->free(self, net.block))
         return -7;
     net.block = 0;
-    if (net_memory && eng->free(self, net_memory))
-        return -7;
-    net_memory = 0;
     loaded = 0;
     return 0;
 }
@@ -417,8 +415,8 @@ static void change(void)
                 find_has_eyes(&head) ? " and their eyes" : "", head.memory >> 10, (u32)head.heads, net.est_us);
         }
     }
-    if (!picture && !model_n && saves && (picture = (u8 *)eng->memory(self, FRONT_W * FRONT_H_ * 4u)) != 0) {
-        net_memory = picture;
+    if (!picture && !model_n && saves && net_memory) {      /* without a detector: the pictures alone */
+        picture = net_memory;
         front_par[3] = (u32)(uptr)picture;
     }
     go = maps || test || picture;
@@ -498,6 +496,29 @@ static void keep(void)
     }
 }
 
+/* The memory of the largest detector of the card. 0 - its heads are read and it is there */
+static int net_reserve(void)
+{
+    char name[13];
+    find_head h;
+    omk_file *f;
+    u32 i;
+
+    net_room = model_n ? 0 : FRONT_W * FRONT_H_ * 4u;
+    for (i = 0; i < model_n; i++) {
+        file_name(name, models[i].file, ".BIN");
+        f = api->file_open(self, name, "r");
+        if (!f)
+            continue;
+        if (api->file_read(f, &h, sizeof(h)) == sizeof(h) && !find_head_bad(&h, FRONT_W, FRONT_H_) && h.memory > net_room)
+            net_room = h.memory;
+        api->file_close(f);
+    }
+    if (net_room && !(net_memory = eng->large(self, net_room)))
+        return -1;
+    return 0;
+}
+
 static void tick(void *ctx)
 {
     static u32 last_save;
@@ -516,6 +537,10 @@ static void tick(void *ctx)
         save_ask = save_ready = 0;
     } else if (saves && !save_ask && now - last_save > SAVE_MS) {
         save_ask = 1;
+    }
+    if (net_memory && !stop && !eng->good(self, net_memory)) {
+        stop = 1;
+        LOG(OMK_LOG_ERROR, "somebody else writes in the detector's memory");
     }
     report(now);
 }
@@ -631,6 +656,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         net_par = (u32 *)eng->memory(self, 64);
         if (!list || !front_par || !net_par)
             return 2;
+        if (net_reserve())
+            LOG(OMK_LOG_WARN, "no memory for a detector: %u bytes", net_room);
         front_par[0] = (u32)(uptr)list;
         front_par[1] = 0;
     } else if (!test) {

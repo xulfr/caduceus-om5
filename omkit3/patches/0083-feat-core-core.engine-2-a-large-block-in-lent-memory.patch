@@ -1,0 +1,200 @@
+From 0615796f6d770ac30659b42f86d6d13825c43136 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 02:24:52 +0000
+Subject: [PATCH] feat(core): core.engine 2: a large block in lent memory; a
+ program's block is the size of the program
+
+The effects' programs, 1 MB in blocks of 64 KB, left no room for a module's own network. Their images need
+two thirds of that.
+---
+ docs/sdk.md                  |  3 ++-
+ src/core/dsp.c               | 11 ++++++++---
+ src/core/engine.c            | 15 ++++++++++++++-
+ src/core/include/omk_dsp.h   |  4 +++-
+ src/sdk/include/omk_engine.h |  7 ++++++-
+ tests/host/test_mod.c        | 18 ++++++++++++++++--
+ 6 files changed, 49 insertions(+), 9 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index ec0e3af..5f2902e 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -481,7 +481,7 @@ or removed.
+ 
+ ### 4.14g. A module's own program on the image engine (`core.engine`)
+ 
+-`core` offers the service `core.engine` (`omk_engine.h`, version 1): a program image ([dsp.md](formats/dsp.md)) of the module's own
++`core` offers the service `core.engine` (`omk_engine.h`, version 2): a program image ([dsp.md](formats/dsp.md)) of the module's own
+ folder, up to the engine's own limit of 8192 words, blocks for its parameters and data, and one request at a time as job 13 of
+ the firmware. The firmware's deadline of 100 ms holds for it as for core's effects. A wrong program can stop the engine's slot
+ until that deadline: check it on a computer first.
+@@ -490,6 +490,7 @@ until that deadline: check it on a computer first.
+ |---|---|---|
+ | `load(m, name, par_bytes, res_bytes, p)` | init or core task | the image read, checked and kept |
+ | `memory(m, size)`, `free(m, block)` | init or core task | a block the engine may read and write; `free` answers -7 while a request has no answer |
++| `large(m, size)`, `good(m, block)` | init or core task | one large block of data kept for good, in lent memory first; `good` 0: it must not be used any more |
+ | `run(m, p, par, wait_ms, r)` | a task of CPU 0 that may wait | one request and its outcome, the times and the result's words |
+ 
+ ### 4.14h. Crop modes (`core.crop`)
+diff --git a/src/core/dsp.c b/src/core/dsp.c
+index cc12967..9159177 100644
+--- a/src/core/dsp.c
++++ b/src/core/dsp.c
+@@ -130,8 +130,13 @@ void *dsp_block(u32 size)
+     return engine_block(size);
+ }
+ 
+-/* The block a program's image needs by its head h (got bytes of it read): DSP_IMG_LOAD_MAX, or the size the head gives
+- * when that is larger, up to `most` (DSP_IMG_PROBE_MAX: the lens's programs on the mosaic are longer than 64 KB) */
++void *dsp_block_large(u32 size)
++{
++    return engine_block_in(size, 1);
++}
++
++/* The block a program's image needs by its head h (got bytes of it read): the size the head gives, up to `most`
++ * (DSP_IMG_PROBE_MAX: the lens's programs on the mosaic are longer than 64 KB); DSP_IMG_LOAD_MAX for a head that is none */
+ static u32 image_max(const dsp_img_head *h, u32 got, u32 most)
+ {
+     u32 need;
+@@ -139,7 +144,7 @@ static u32 image_max(const dsp_img_head *h, u32 got, u32 most)
+     if (got != sizeof(*h) || h->magic != DSP_IMG_MAGIC || h->row != DSP_IMG_ROW || h->words > DSP_IMG_WORDS_MAX)
+         return DSP_IMG_LOAD_MAX;            /* the parse below says what is wrong with it */
+     need = DSP_IMG_HEAD + h->words * DSP_IMG_ROW + ((h->const_bytes + DSP_IMG_ROW - 1u) & ~(DSP_IMG_ROW - 1u));
+-    return need > DSP_IMG_LOAD_MAX && need <= most ? need : DSP_IMG_LOAD_MAX;
++    return need <= most ? need : DSP_IMG_LOAD_MAX;
+ }
+ 
+ /* An image read into a block of max bytes, or (most > 0) of the size its head gives, up to most (image_max: the head is
+diff --git a/src/core/engine.c b/src/core/engine.c
+index 81dcb54..b14d3ab 100644
+--- a/src/core/engine.c
++++ b/src/core/engine.c
+@@ -55,6 +55,19 @@ static void *engine_memory(omk_mod *m, u32 size)
+     return m ? dsp_block(size) : 0;
+ }
+ 
++static void *engine_large(omk_mod *m, u32 size)
++{
++    if (!m)
++        return 0;
++    core_spare();
++    return dsp_block_large(size);
++}
++
++static int engine_good(omk_mod *m, const void *block)
++{
++    return m && block && mem_spare_block(block) >= 0;
++}
++
+ /* An answer still to come may be any request's: nothing the engine may read or write goes while there is one */
+ static int engine_free(omk_mod *m, void *block)
+ {
+@@ -101,7 +114,7 @@ static int engine_run(omk_mod *m, const omk_engine_prog *p, const void *par, u32
+ }
+ 
+ static const omk_engine engine_svc = {OMK_ENGINE_VERSION, sizeof(omk_engine), engine_load, engine_memory, engine_free,
+-                                      engine_run};
++                                      engine_run, engine_large, engine_good};
+ 
+ /* module.c, with the platform's offers: before any extension loads */
+ void engine_offer(void)
+diff --git a/src/core/include/omk_dsp.h b/src/core/include/omk_dsp.h
+index 5a1a954..873101b 100644
+--- a/src/core/include/omk_dsp.h
++++ b/src/core/include/omk_dsp.h
+@@ -72,7 +72,7 @@ const char *dsp_image_error(int e);
+  * (64-aligned, uncached) and check it: 0 and *im, *block (to mem_free when no request of it is pending), or <0 (the
+  * reason in the log). Core task only */
+ int dsp_image_load(const char *path, dsp_image *im, void **block);
+-/* The same for an image up to `most` bytes, in a block of its size (at least DSP_IMG_LOAD_MAX) */
++/* The same for an image up to `most` bytes, in a block of its size */
+ int dsp_image_load_most(const char *path, u32 most, dsp_image *im, void **block);
+ void dsp_start(void);                       /* core task, at start: the driver's mailbox, event and safe program */
+ int dsp_ready(void);                        /* 1 - started */
+@@ -80,6 +80,8 @@ void dsp_power(u32 state);                  /* core task, at a sleep or the powe
+ /* A block for the engine's parameters or data: 64-aligned at both ends, uncached, of the service's owner
+  * "dsp"; 0 - no memory. Core task only */
+ void *dsp_block(u32 size);
++/* The same for a large block of data kept for good: spare memory first (MEM_SPARE: its owner watches mem_spare_block) */
++void *dsp_block_large(u32 size);
+ 
+ /* A program kept for good (the phase `raw`'s, core/fxphase.c): the image
+  * OMKIT\DSP\<name> (one longer than DSP_IMG_LOAD_MAX up to DSP_IMG_PROBE_MAX in a block of its size: its head is read
+diff --git a/src/sdk/include/omk_engine.h b/src/sdk/include/omk_engine.h
+index e3dc73e..cf60591 100644
+--- a/src/sdk/include/omk_engine.h
++++ b/src/sdk/include/omk_engine.h
+@@ -9,6 +9,9 @@
+  *   parameters or result; -10 no memory. module_init and the core task. Takes the card's time: 0.1 s and more.
+  * memory(m, size): a block for the engine's parameters and data, at 64 bytes, past the CPU's cache; 0 - no memory.
+  *   module_init and the core task.
++ * large(m, size): the same for one large block of data that is kept for good, in memory lent by the platform if there is
++ *   some, so that the arena keeps its room. Whoever has one asks good() now and then (core task).
++ * good(m, block): 1; 0 - somebody else was found writing in the lent memory: the block is not used any more, nor freed.
+  * free(m, block): a block of memory, or a program's (p->block). -7: a request has no answer yet, the engine may still
+  *   use it - nothing freed, ask again.
+  * run(m, p, par, wait_ms, r): one request; par is a block of memory with the parameters. It waits for the answer, at most
+@@ -20,7 +23,7 @@
+ #include "omk_api.h"
+ 
+ #define OMK_ENGINE_SVC "core.engine"
+-#define OMK_ENGINE_VERSION 1
++#define OMK_ENGINE_VERSION 2
+ #define OMK_ENGINE_PROG_MAX 0x80100u        /* 8192 words, the engine's own limit, with the head and constants */
+ 
+ enum { OMK_ENGINE_OK, OMK_ENGINE_REJECTED, OMK_ENGINE_LATE, OMK_ENGINE_REFUSED, OMK_ENGINE_GIVEN_UP };
+@@ -42,6 +45,8 @@ typedef struct {
+     void *(*memory)(omk_mod *m, u32 size);
+     int (*free)(omk_mod *m, void *block);
+     int (*run)(omk_mod *m, const omk_engine_prog *p, const void *par, u32 wait_ms, omk_engine_res *r);
++    void *(*large)(omk_mod *m, u32 size);
++    int (*good)(omk_mod *m, const void *block);
+ } omk_engine;
+ 
+ #endif
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 4a641a9..459fce0 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -28,6 +28,10 @@
+ 
+ static int failed;
+ 
++void core_spare(void)                       /* main.c's: the host has no lent memory */
++{
++}
++
+ #define CHECK(c)                                                                \
+     do {                                                                        \
+         if (!(c)) {                                                             \
+@@ -653,7 +657,12 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(e->load(m, "NET.DSP", 12, 16, &pr) == -8 && e->load(m, "NET.DSP", 8, 20, &pr) == -8);
+         CHECK(e->load(m, "net.dsp", 8, 16, &pr) == 0 && pr.rows && !(pr.rows & 63) && pr.par_local == 0x1600);
+         par = e->memory(m, 64);
+-        CHECK(par != 0);
++        CHECK(par != 0 && e->good(m, par) == 1 && e->good(m, 0) == 0);
++        {
++            void *big = e->large(m, 300000);
++
++            CHECK(big && !((uptr)big & 63) && e->good(m, big) == 1 && e->free(m, big) == 0);
++        }
+         host_dsp_run_rc = 0;
+         host_dsp_outcome = OMK_ENGINE_LATE;
+         CHECK(e->run(m, &pr, 0, 150, &r) == -1);
+@@ -696,7 +705,12 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(e->load(m, "NET.DSP", 12, 16, &pr) == -8 && e->load(m, "NET.DSP", 8, 20, &pr) == -8);
+         CHECK(e->load(m, "net.dsp", 8, 16, &pr) == 0 && pr.rows && !(pr.rows & 63) && pr.par_local == 0x1600);
+         par = e->memory(m, 64);
+-        CHECK(par != 0);
++        CHECK(par != 0 && e->good(m, par) == 1 && e->good(m, 0) == 0);
++        {
++            void *big = e->large(m, 300000);
++
++            CHECK(big && !((uptr)big & 63) && e->good(m, big) == 1 && e->free(m, big) == 0);
++        }
+         host_dsp_run_rc = 0;
+         host_dsp_outcome = OMK_ENGINE_LATE;
+         CHECK(e->run(m, &pr, 0, 150, &r) == -1);
+-- 
+2.43.0
+
