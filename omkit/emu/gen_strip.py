@@ -1354,7 +1354,7 @@ def longer():
     c('ok', state='0x418', visit=2)
     c('wait:900', kind=0)
     c('tool:9', place=9)
-    c('down', grid=4)
+    c('down', grid=5)                                # five a line since the photo view came
     c('down', rail=1)
     c('ok', visit=0)
     c('wait:3000', state='0x108')
