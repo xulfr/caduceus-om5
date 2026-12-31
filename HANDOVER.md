@@ -39,8 +39,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. **The one card** (`caduceus3-0083-9c5a2235-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
-   The two before it, `0083-210bfdbb` and `0083-ec0cca24`, froze or restarted once Birds was chosen (the owner, 31 December). `0083-78bb1ab8` did not: its engine tests were right, the network ended at its first step and nothing was detected. The cause is still open: D274 to D278, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
+1. **The one card** (`caduceus3-0084-224648ff-next-alpha.zip`, debug, effects, trained bird and eye model of 31 December, one recipe file) is for the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
+   The two before it, `0083-210bfdbb` and `0083-ec0cca24`, froze or restarted once Birds was chosen (the owner, 31 December). `0083-78bb1ab8` did not: its engine tests were right, the network ended at its first step and nothing was detected. `0083-9c5a2235` has only the bird change of this card. The cause is still open: D274 to D278, [research](research/OM5II-BIRD-FREEZE-2026-12-31.md).
    The crops are in the camera's own Image Aspect since core patch 0084 (D280-D282), no longer in Studio: `omkit/emu/aspect.mjs` walks them.
    `claude/next-alpha` is merged to `main` only on the
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
