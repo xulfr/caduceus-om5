@@ -35,7 +35,8 @@ def main():
     a.add_argument('--workers', type=int, default=8)
     a = a.parse_args()
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    nets = {r.name: network(r / 'best.pt', device) for r in a.runs}
+    nets = {r.name: network(r / 'best.pt', device) for r in a.runs if (r / 'best.pt').exists()}
+    assert nets, 'no best.pt in any of them'
     for near in (False, True):
         for hard in (False, True):
             held = DataLoader(t.Pictures(a.data, a.split, False, near=near, hard=hard), 64, num_workers=a.workers)

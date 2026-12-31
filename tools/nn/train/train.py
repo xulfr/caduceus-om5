@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import torch
 from PIL import Image
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 import camera
 import model as m
@@ -281,6 +281,7 @@ def main():
     a.add_argument('--fit', type=float, default=2.5, help='weight of how well the boxes fit')
     a.add_argument('--small', type=float, default=0, help='more weight on small birds: (96 / size) to this power, up to 3')
     a.add_argument('--near', type=float, default=0.35, help='the share of closer looks')
+    a.add_argument('--weights', type=Path, help='how often each picture comes (weigh.py)')
     a.add_argument('--start', type=Path, help="a trained network's best.pt to begin with")
     a = a.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
@@ -317,7 +318,11 @@ def main():
         print(f'going on after epoch {first}')
     for epoch in range(first, a.epochs):
         train.close = 1 if epoch >= a.epochs * 0.85 else -1
-        loader = DataLoader(train, a.batch, shuffle=True, drop_last=True, **kw)
+        order = dict(shuffle=True)
+        if a.weights:
+            w = json.loads(a.weights.read_text())
+            order = dict(sampler=WeightedRandomSampler([w.get(n, 1.0) for n, _ in train.items], len(train)))
+        loader = DataLoader(train, a.batch, drop_last=True, **order, **kw)
         net_.train()
         seen, begin = torch.zeros(5, device=device), time.time()
         for i, (im, b, e, d) in enumerate(loader):
