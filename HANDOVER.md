@@ -39,7 +39,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. The one card waits for the trained bird and eye model (branch `claude/bird-eye-detector`, trained on the owner's PC), then for the owner's test. `claude/next-alpha` is merged to `main` only on the
+1. **The one card** (`caduceus3-0083-f6fbe11a-next-alpha.zip`, SHA-256 `7de7cef9…c3e9`, debug, effects, trained bird and eye model of 31 December) is with the owner, **not camera-tested**: [CAMERA-TRIAL.md](omkit3/CAMERA-TRIAL.md).
+   `claude/next-alpha` is merged to `main` only on the
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
    Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `BIRD.BIN`, `BIRD.DSP`.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
@@ -61,6 +62,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
+- The card itself, with the trained model (its engine check taken out, which OM-Emu cannot run): `studio_raw.mjs` plain, `colour` and `off`, `omkit-camera-card`. The model's own check passed in fenykl's engine emulator.
 - Emulator-tested to: `e401ee5` (the one card with the stand-in detector LIGHT, OM-Emu `main` `7b8ada8`): the 18 strip cases `pick.py` gave since `1214f3b` (all 47 for the combination on the build before
   patches 0082 and 0083), `find_controls.mjs`, `studio_raw.mjs` plain, `colour` and `off`, `raw_edit.py`, `usb_looks.py`, `focus_stack.py`, `omkit-camera-card`, `omkit-cadkeyt-keys`, `studio-scp-natural`, `-dest`, `-timeout`, and
   OM Kit's `ext`, `good`, `mod`, `modagain`, `modfail`, `prof`, `profback`, `profedit`, `profsafe` with `OMK_STRICT=0` (its strict memory check needs OM Kit's pinned OM-Emu). Not run: `omkit-camera-stillsfx`
