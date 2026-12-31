@@ -1,5 +1,6 @@
 /* CADFIND host test: the boxes against the network's decoding worked out in floating point, the choice of the subject from
  * pass to pass, the display's registers, the list's sizes. Prints "ok" */
+#define fabs(v) __builtin_fabs(v)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,6 @@ static volatile u32 *model(u32 a)
 #include "../model.h"
 #include "../probe.h"
 
-#define fabs(v) ((v) < 0 ? -(v) : (v))
 static int failed;
 #define CHECK(c) do { if (!(c)) { printf("line %d: %s\n", __LINE__, #c); failed++; } } while (0)
 
@@ -129,30 +129,38 @@ static void test_cells(void)
     }
 }
 
+static find_pool pool;
 static void test_boxes(void)
 {
     find_box b[FIND_BOXES];
+    double p = 0.880797, q = 0.731059, want;
     s32 top;
     u32 n, i;
 
     quiet();
-    CHECK(find_boxes(&head, net.b, FIND_KEEP, b, &top) == 0 && top < FIND_KEEP);
+    CHECK(find_boxes(&head, net.b, FIND_KEEP, &pool, b, &top) == 0 && !pool.cells);
     put(1, 10, 5, 2.0, 0.25, -0.25, 2, 1.5);          /* 64 x 36 round (172, 84) */
-    put(1, 11, 5, 1.0, -0.75, -0.25, 2, 1.5);         /* the same one, seen by its neighbour */
-    put(0, 21, 10, 2.5, 0, 0, 2.8, 2.1);              /* and by the finer map, better */
+    put(1, 11, 5, 1.0, -0.25, -0.25, 2, 1.5);         /* the same one, seen by its neighbour 8 further right */
     put(2, 12, 8, 0.5, 0, 0, 1, 1);                   /* another one, 32 x 32 round (400, 272) */
-    put(0, 3, 3, -0.6, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
-    n = find_boxes(&head, net.b, FIND_KEEP, b, &top);
-    CHECK(n == 3 && abs(top - 0x28000) < 200);
-    CHECK(abs(b[0].x - 172 * 16) < 4 && abs(b[0].y - 84 * 16) < 4 && abs(b[0].w - 1003) < 16);
+    put(0, 3, 3, -0.2, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
+    n = find_boxes(&head, net.b, FIND_KEEP, &pool, b, &top);
+    want = 172 + 8 * q * q / (p * p + q * q);
+    CHECK(n == 3 && abs(top - 0x20000) < 200 && pool.cells == 4);
+    CHECK(fabs(b[0].x / 16.0 - want) < 0.4 && abs(b[0].y - 84 * 16) < 4 && abs(b[0].w - 1024) < 16);
     CHECK(abs(b[1].x - 400 * 16) < 4 && abs(b[1].y - 272 * 16) < 4 && b[1].score < b[0].score && b[2].score < b[1].score);
     quiet();
     for (i = 0; i < 40; i++)                /* more than are kept: the best, in order */
         put(0, 1 + (i % 10) * 6, 2 + i / 10 * 10, 0.1 + ((i * 7) % 40) * 0.05, 0, 0, 1.5, 1.5);
-    n = find_boxes(&head, net.b, FIND_KEEP, b, &top);
+    n = find_boxes(&head, net.b, FIND_KEEP, &pool, b, &top);
     CHECK(n == FIND_BOXES);
     for (i = 0; i < n; i++)
         CHECK(fabs(b[i].score / 65536.0 - (0.1 + (39 - i) * 0.05)) < 0.01);
+    for (i = 0; i < 48 * 64; i++)           /* more cells than there is room for: the best stay */
+        put(0, i % 64, i / 64, -2 + (i * 7 % 3072) * 0.001, 0, 0, 1, 1);
+    find_collect(&head, net.b, &pool);
+    CHECK(pool.cells == FIND_CELLS);
+    for (i = 0; i < pool.cells; i++)
+        CHECK(pool.cell[i].score / 65536.0 > -2 + (3072 - (int)FIND_CELLS) * 0.001 - 0.01);
 }
 
 static find_box box(double s, s32 x, s32 y, s32 w, s32 h)
@@ -163,30 +171,102 @@ static find_box box(double s, s32 x, s32 y, s32 w, s32 h)
     return b;
 }
 
+#define MID 256 * 16, 192 * 16
 static void test_follow(void)
 {
     find_subject s;
-    find_box b[2];
-    find_frame f;
+    find_box b[3];
     u32 i;
 
     memset(&s, 0, sizeof(s));
-    b[0] = box(-0.5, 100, 100, 60, 40);
-    CHECK(!find_follow(&s, b, 1) && !s.on);           /* not good enough for a new one */
+    b[0] = box(0.1, 250, 190, 60, 40);
+    for (i = 0; i < 4; i++)
+        CHECK(!find_follow(&s, b, 1, MID, 0, 1) && !s.on);      /* not good enough for a new one */
     b[0] = box(0.7, 100, 100, 60, 40);
-    CHECK(find_follow(&s, b, 1) && s.on && s.box.x == 1600);
-    b[0] = box(3, 300, 200, 60, 40), b[1] = box(-0.5, 110, 104, 64, 40);
-    CHECK(find_follow(&s, b, 2) && s.box.x == 110 * 16 && s.box.w == 62 * 16);     /* it stays with its own, though weaker */
-    b[1] = box(0.2, 200, 104, 60, 40);
+    CHECK(find_value(&b[0], MID) < 0);
+    b[0] = box(0.7, 230, 180, 60, 40);
+    CHECK(!find_follow(&s, b, 1, MID, 0, 1) && !s.on);           /* one pass is not enough */
+    b[1] = box(0.9, 310, 240, 60, 40);
+    CHECK(!find_follow(&s, b + 1, 1, MID, 0, 1) && !s.on);       /* nor one here and one there */
+    CHECK(!find_follow(&s, b, 1, MID, 0, 1) && find_follow(&s, b, 1, MID, 0, 1) && s.on && s.box.x == 230 * 16);
+
+    memset(&s, 0, sizeof(s));                                   /* two: the better one at the side, the other in the middle */
+    b[0] = box(1.2, 60, 60, 80, 60), b[1] = box(0.6, 250, 200, 80, 60);
+    CHECK(!find_follow(&s, b, 2, MID, 0, 1) && find_follow(&s, b, 2, MID, 0, 1) && s.box.x == 250 * 16);
+    CHECK(s.others == 1 && s.other[0].x == 60 * 16);
+    find_follow(&s, b, 0, MID, 0, 0);
+    CHECK(s.others == 1);                                       /* a closer look says nothing of the others */
+    memset(&s, 0, sizeof(s));                                   /* and with the AF target over the first */
+    CHECK(!find_follow(&s, b, 2, 60 * 16, 60 * 16, 0, 1) && find_follow(&s, b, 2, 60 * 16, 60 * 16, 0, 1) && s.box.x == 60 * 16);
+
+    for (i = 0; i < 10; i++)                                    /* held: it stays, however much better the other is */
+        CHECK(find_follow(&s, b, 2, MID, 1, 1) && s.box.x == 60 * 16);
+    for (i = 1; i < FIND_SWITCH; i++)                           /* not held: the target moved to the other */
+        CHECK(find_follow(&s, b, 2, MID, 0, 1) && s.box.x == 60 * 16);
+    CHECK(find_follow(&s, b, 2, MID, 0, 1) && s.box.x == 250 * 16);
+
+    memset(&s, 0, sizeof(s));                                   /* an eagle, and a box round everything that came first */
+    b[0] = box(0.4, 256, 192, 480, 360), b[1] = box(1.5, 280, 200, 90, 60);
+    CHECK(!find_follow(&s, b, 1, MID, 0, 1) && find_follow(&s, b, 1, MID, 0, 1) && s.box.w == 480 * 16);
+    for (i = 1; i < FIND_SWITCH; i++)
+        CHECK(find_follow(&s, b, 2, MID, 1, 1) && s.box.w == 480 * 16 && !s.others);
+    CHECK(find_follow(&s, b, 2, MID, 1, 1) && s.box.w == 90 * 16 && !s.others);     /* the same animal: held or not */
+
     for (i = 1; i < FIND_LOST_PASSES; i++)
-        CHECK(!find_follow(&s, b, 2) && s.on && s.box.x == 110 * 16 && s.lost == i);
-    CHECK(find_follow(&s, b, 2) && s.box.x == 300 * 16 && !s.lost);     /* lost: the best one there is */
-    CHECK(!find_follow(&s, b, 0) && s.lost == 1);
-    f = find_to_frame(&s.box);
+        CHECK(!find_follow(&s, b, 0, MID, 0, 1) && s.on && s.lost == i);
+    CHECK(!find_follow(&s, b, 0, MID, 0, 1) && !s.on);
+    find_follow(&s, b + 1, 1, MID, 0, 1), find_follow(&s, b + 1, 1, MID, 0, 1);
+    CHECK(s.on);
+    for (i = 1; i < FIND_HELD_PASSES; i++)                      /* behind a branch while the camera focuses on it */
+        CHECK(!find_follow(&s, b, 0, MID, 1, 1) && s.on);
+    b[0] = box(0.5, 200, 200, 80, 60);                          /* and out again further on */
+    CHECK(find_follow(&s, b, 1, MID, 1, 1) && s.on && s.box.x == 200 * 16 && !s.lost);
+}
+
+static void test_zoom(void)
+{
+    find_zoom z = {128 * 16, 96 * 16, 0, 0, 512 * 16, 384 * 16};
+    find_box b[3];
+    s32 x, y;
+
+    b[0] = box(1, 256, 192, 100, 80), b[1] = box(2, 20, 100, 38, 40), b[2] = box(2, 300, 360, 60, 44);
+    CHECK(find_zoomed(&z, b, 3) == 1 && b[0].x == 256 * 16 && b[0].y == 192 * 16 && b[0].w == 50 * 16 && b[0].score == 65536 - FIND_ZOOM_LESS);
+    z.at_x = z.at_y = 0;                                        /* the picture's own edges cut nothing */
+    b[0] = box(2, 20, 20, 38, 38), b[1] = box(1, 500, 100, 24, 40);
+    CHECK(find_zoomed(&z, b, 2) == 1 && b[0].x == 160);
+    z.at_x = 100 * 16, z.lead_x = 40 * 16;
+    x = 60 * 16, y = 10 * 16;
+    find_out(&z, &x, &y);
+    CHECK(x == 150 * 16 && y == 5 * 16);
+}
+
+static void test_reach(void)
+{
+    find_box b = box(1, 40, 200, 80, 60);                       /* reach 62..578, 60..420 */
+    s32 x = 20 * 16, y = 190 * 16, lo = 62 * 16, hi = 578 * 16, up = 60 * 16, dn = 420 * 16;
+
+    CHECK(find_reach(&b, lo, hi, up, dn, &x, &y) && x == lo && y == 190 * 16);
+    b.x = 20 * 16;                                              /* 46 at the most: out of reach */
+    CHECK(!find_reach(&b, lo, hi, up, dn, &x, &y) || x == lo);
+    x = 20 * 16;
+    CHECK(!find_reach(&b, lo, hi, up, dn, &x, &y));
+    x = 300 * 16;
+    CHECK(find_reach(&b, lo, hi, up, dn, &x, &y) && x == 300 * 16);
+}
+
+static void test_frames(void)
+{
+    find_box b = box(1, 300, 200, 60, 40);
+    find_frame f = find_to_frame(&b);
+
     CHECK(f.x >= 374 && f.x <= 375 && f.y >= 249 && f.y <= 250 && f.w >= 74 && f.w <= 76 && f.h >= 49 && f.h <= 51);
-    b[0] = box(1, 508, 2, 40, 30);
-    f = find_to_frame(b);
+    f = find_around(&f, 7);
+    CHECK(f.w >= 88 && f.w <= 90 && f.h >= 63 && f.h <= 65);
+    b = box(1, 508, 2, 40, 30);
+    f = find_to_frame(&b);
     CHECK(f.x + f.w / 2 <= 636 && f.y - f.h / 2 >= 3 && f.w >= 16 && f.h >= 16);
+    f = find_around(&f, 7);
+    CHECK(f.x + f.w / 2 <= 639 && f.y - f.h / 2 >= 0);
 }
 
 static void test_head(void)
@@ -218,6 +298,17 @@ static void eye(u32 x, u32 y, double score, double dx, double dy)
         *value(0, 5 + k, x, y) = (s16)(v[k] * (1 << 24) / head.eyes.unit[k] + (v[k] < 0 ? -0.5 : 0.5));
 }
 
+static int eye_in(const find_box *b, s32 *x, s32 *y)
+{
+    const find_spot *e;
+
+    find_collect(&head, net.b, &pool);
+    e = find_best_eye(&pool, b, FIND_EYE_LEAST);
+    if (e)
+        *x = e->x, *y = e->y;
+    return e != 0;
+}
+
 static void test_eyes(void)
 {
     find_head h;
@@ -227,7 +318,7 @@ static void test_eyes(void)
     u32 i, k;
 
     memset(&net, 0, sizeof(net));
-    CHECK(!find_eye(&head, net.b, &b, &x, &y));       /* a detector without eyes */
+    CHECK(!eye_in(&b, &x, &y));       /* a detector without eyes */
     memcpy(head.eyes.magic, "EYE1", 4);
     head.eyes.map = 0;
     for (k = 0; k < 3; k++)
@@ -236,20 +327,20 @@ static void test_eyes(void)
     for (k = 0; k < head.map[0].rows; k++)
         for (i = 0; i < head.map[0].cols; i++)
             eye(i, k, -5, 0, 0);
-    CHECK(!find_eye(&head, net.b, &b, &x, &y));
+    CHECK(!eye_in(&b, &x, &y));
     eye(40, 20, 6, 0, 0);                             /* another bird's, better */
     eye(22, 18, -0.9, 0, 0);                          /* 29 %: not enough */
-    CHECK(!find_eye(&head, net.b, &b, &x, &y));
+    CHECK(!eye_in(&b, &x, &y));
     eye(23, 18, -0.8, 0.25, -0.5);
-    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3 && fabs(y - sixteen(18 * 8)) < 3);
+    CHECK(eye_in(&b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3 && fabs(y - sixteen(18 * 8)) < 3);
     eye(20, 17, 3, -2, 0);                            /* the best cell, its place left of the box */
-    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3);
+    CHECK(eye_in(&b, &x, &y) && fabs(x - sixteen(23.75 * 8)) < 3);
     eye(28, 21, 1, 0.5, 0.25);
-    CHECK(find_eye(&head, net.b, &b, &x, &y) && fabs(x - sixteen(29 * 8)) < 3 && fabs(y - sixteen(21.75 * 8)) < 3);
+    CHECK(eye_in(&b, &x, &y) && fabs(x - sixteen(29 * 8)) < 3 && fabs(y - sixteen(21.75 * 8)) < 3);
     f = find_eye_frame(&b, x, y);
     CHECK(abs(f.x - 290) <= 1 && abs(f.y - 217) <= 1 && f.w >= 16 && f.w <= 18 && f.h >= 16);
     eye(63, 47, 2, 0, 0);
-    CHECK(find_eye(&head, net.b, &edge, &x, &y) && fabs(x - sixteen(63.5 * 8)) < 3);
+    CHECK(eye_in(&edge, &x, &y) && fabs(x - sixteen(63.5 * 8)) < 3);
     h = head, h.eyes.map = 3;
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[0].channels = 7;
@@ -388,7 +479,6 @@ static void test_trial(void)
     CHECK(!trial_is(line, "passed", &crc) && crc == 1);
 }
 
-/* No site, no region: this extension only reads the firmware and calls it */
 int main(void)
 {
     make_head();
@@ -399,6 +489,9 @@ int main(void)
     test_cells();
     test_boxes();
     test_follow();
+    test_zoom();
+    test_reach();
+    test_frames();
     test_view();
     test_models();
     test_trial();

@@ -276,6 +276,20 @@
    "note": "research/OM5II-FOCUS-STACKING-LENSES-2026-12-30.md"
   },
   {
+   "address": "0x6072355c",
+   "kind": "pre",
+   "text": "no part chosen (255): stock ends here; CADBIRD sends it to the body's case (D302)",
+   "added": "2026-12-31",
+   "note": "research/OM5II-BIRD-FRAMES-FOCUS-2026-12-31.md"
+  },
+  {
+   "address": "0x6072394a",
+   "kind": "label",
+   "name": "caf_place_in_reach",
+   "added": "2026-12-31",
+   "note": "research/OM5II-BIRD-FRAMES-FOCUS-2026-12-31.md"
+  },
+  {
    "address": "0x607d6372",
    "kind": "label",
    "name": "af_window_by_shape",
@@ -302,6 +316,20 @@
    "name": "cbc_touch_event_log",
    "added": "2026-12-10",
    "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x60cc2088",
+   "kind": "label",
+   "name": "disp_af_frames_records",
+   "added": "2026-12-31",
+   "note": "research/OM5II-BIRD-FRAMES-FOCUS-2026-12-31.md"
+  },
+  {
+   "address": "0x60cca672",
+   "kind": "label",
+   "name": "disp_af_frames_draw",
+   "added": "2026-12-31",
+   "note": "research/OM5II-BIRD-FRAMES-FOCUS-2026-12-31.md"
   },
   {
    "address": "0x60ccd4b4",

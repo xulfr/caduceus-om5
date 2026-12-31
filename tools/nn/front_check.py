@@ -32,9 +32,11 @@ int build(front_geom *g, void *mem, u32 rows) { return front_fit(g) || front_bui
 int bytes(void) { return FRONT_BYTES; }
 '''
 BLOCK, SOURCE, TARGET = 0xA0000000, 0xA1000000, 0xA2000000
-# name, picture width and height, the shown part (x, y, w, h)
+# name, picture width and height, the shown part (x, y, w, h), and for the closer look the way from the picture's address to the
+# source's: columns (in 32), rows
 CASES = [('1280 x 960', 1280, 960, None), ('1920 x 1080', 1920, 1080, None), ('1920 x 1080, middle 4:3', 1920, 1080, (240, 0, 1440, 1080)),
-         ('640 x 480', 640, 480, None), ('1024 x 1024, a part off the grid', 1024, 1024, (34, 10, 900, 1000))]
+         ('640 x 480', 640, 480, None), ('1024 x 1024, a part off the grid', 1024, 1024, (34, 10, 900, 1000)),
+         ('640 x 480, a closer look', 640, 480, (0, 0, 320, 240), (160, 57))]
 
 
 class Geom(ctypes.Structure):
@@ -69,7 +71,7 @@ def want(g, source):
     return front.model(rows_a, rows_b, pixels, source)
 
 
-def case(name, width, height, part, seed, rows):
+def case(name, width, height, part, move, seed, rows):
     begin = time.time()
     with tempfile.TemporaryDirectory() as t:
         lib = library(t)
@@ -87,11 +89,11 @@ def case(name, width, height, part, seed, rows):
     boot.put(SOURCE, source.tobytes(), 'source')
     boot.put(TARGET, bytes([0xee]) * (384 * 2048), 'target')
     with emulate.any_size(True):
-        job = boot.run(p.assemble(), request=[(r.PARAM, struct.pack('<4I', BLOCK, 0, SOURCE, TARGET)), (r.LIST, p.constants())], limit=20_000_000)
+        job = boot.run(p.assemble(), request=[(r.PARAM, struct.pack('<4I', BLOCK, 0, SOURCE + move[1] * g.stride + move[0] * 2, TARGET)), (r.LIST, p.constants())], limit=20_000_000)
     got = boot.read(TARGET, 384 * 2048)
     v = np.frombuffer(bytes(got.data), np.uint8).reshape(384, 512, 4)
     known = np.frombuffer(bytes(got.known), np.uint8).reshape(384, 512, 4)
-    w = want(g, source)
+    w = want(g, source[move[1]:, move[0] * 2:])
     n = rows
     wrong = int((v[:n, :, :3] != w[:n]).sum() + (v[:n, :, 3] != 0).sum())
     unknown = int((known[:n] == 0).sum())
@@ -108,7 +110,7 @@ def main():
     at = (FIND / 'front_at.h').read_text() == front.header(front.program())
     print('front_at.h', 'fits the program' if at else 'is of ANOTHER program: front.py --header')
     ok = at
-    cases = [(*c, i) for i, c in enumerate(CASES) if o.only in (None, i)]
+    cases = [(*c[:4], c[4] if len(c) > 4 else (0, 0), i) for i, c in enumerate(CASES) if o.only in (None, i)]
     with ProcessPoolExecutor(4) as pool:
         for f in [pool.submit(case, *c, o.rows) for c in cases]:
             good, text = f.result()

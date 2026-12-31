@@ -11,7 +11,7 @@ the bird and eye detector. It replaces every earlier card and list. **Not camera
 3. P mode, RAW+JPEG, Image Aspect 4:3. After a copy over USB: lever off, wait 10 seconds, on, twice.
 
 **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the number of the test. "Off and on" means lever off, wait 10 seconds, on.
-The first seven matter most, the rest can wait for another day. **Bird detection has not worked on any card yet**: test 7 says what to do if it fails again.
+The first seven matter most, the rest can wait for another day. **New on this card: test 7 alone** (the bird). What you have already tested on `0084-20008dbd` need not be done again.
 
 ## The first seven
 
@@ -24,9 +24,16 @@ The first seven matter most, the rest can wait for another day. **Bird detection
 6. **Film.** Studio, rear dial to Film: 32 films. Choose Portra 400, OK, a photo: as in Live View. Off and on: still Portra 400. Then edit Portra 400: your version is in Colour as Portra 400 2, and the film is as before. The same with Tri-X 400: yours is in Mono.
    Delete a starter in Colour: it goes. Up, Add recipes brings it back.
    If you have the OM-3's `FILMS.BIN`, put it in a folder `OM3MOD` at the top of the card: its recipes are under Add recipes too.
-7. **Bird.** Off and on. OK for the control panel: where Face & Eye Detection was is now Subject Detection. Turn it to **Birds** once, and leave the camera alone in the shooting screen for a minute: it tests its image engine first.
-   Then point it at a bird, a large photo or a video of one on a screen will do. Is there a frame round the bird, and a small one on its eye? Do they follow, and is Live View as smooth as before? Then C-AF with all focus targets and half-press: is the eye sharp in the photo?
-   If no frame comes, or at a freeze or a restart: **do not choose Birds again**, send the log. The next start has it Off by itself, and the other tests can go on.
+7. **Bird.** Off and on. OK for the control panel, Subject Detection, **Birds**. The shooting screen, a real bird if you can: a monitor's fine stripes hide birds from the detector.
+   a. **Frames.** The bird it goes for has a white frame, a second one round it and a small one on its eye. Other birds have grey frames. None of these is green.
+   b. **Which bird.** Two birds: the one nearest the middle is white. Then one small focus target over the other bird: that one turns white.
+   c. **Size.** A bird in the middle that is not very big: does the frame go to the bird, not round the whole picture? How long does it take?
+   d. **C-AF, half-press held.** The bird moves, or a branch passes in front for less than a second: does the focus stay on it? While you hold, another bird must not take over. Take a few photos: is the eye sharp?
+   e. **Edges.** A bird at the very edge: the focus goes to its nearest part. If it is out of reach, its frame is grey.
+   f. **C-AF+TR**, half-press held: does the focus go to the bird and stay with it?
+   g. Subject Detection **Off**: the frames go and stay away.
+   While you hold half-press the camera draws its own green frames, and ours are hidden. In S-AF the camera does not ask for a bird: the frames are there, the focus is the camera's own.
+   At a freeze or a restart do not choose Birds again and send the log: the next start has it Off by itself.
 
 ## The others
 

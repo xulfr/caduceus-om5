@@ -2,6 +2,8 @@
 # variables, written by CADBIRD in the focus task past the cache, as the firmware's setters write them
 jump   0x6071ff46  dd 51 90 fb ff 00 00    # the C-AF chooser's question for a detected subject: call 0x606d8f97,[],0
 jump   0x60720412  cd 4c ff 00 04          # its body case: call 0x6072035e,[],4 (then the empty setter 0x606d9d45)
+word   0x6072355c  0x00a059c8              # its question every frame: a C-AF that began without a subject (part 255) takes the body too, once
+                                           # there is one: beq 0x607235b5 -> 0x607235a2
 region 0x62751008  72                      # the three subject target slots: stock only reads them
 region 0x62751110  52                      # the AF point in force: written by every setter
 memory 16384

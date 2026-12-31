@@ -4,7 +4,7 @@
  * through CADBIRD's service and onto the shooting screen as a frame of the camera's own AF frame layer. Which subject: cadfind.h.
  *
  * Settings: detect = on (default off: nothing runs); subject = BIRD the first choice, before one was made; box = off no
- * frame; test = on without a detector a stand-in box goes round, to see the frame; save = N the first N pictures the
+ * frame; test = on without a detector a stand-in box goes round, to see the frames; save = N the first N pictures the
  * detector gets, as SEENn.BMP (0..9); controls = off nothing changed in the camera's own controls (controls.c: the function
  * button, the Super Control Panel); panel = off the Super Control Panel left as it is. NOT camera-tested. */
 #include "omk_ext.h"
@@ -24,6 +24,8 @@
 #define POLL_MS 5u                          /* between looks for a new picture */
 #define REST_MS 60u                         /* between looks when there is nothing to do */
 #define KEEP_MS 300u                        /* the autofocus goes on with a box without a new one */
+#define HELD_MS 1000u                       /* the same while it is at work: a bird behind a branch is not the background */
+#define EYE_PASSES 3u                       /* the last one that shows the eye, and two without */
 #define BAD_MAX 3u                          /* requests in a row that the engine never started: no more */
 #define PASSES_GOOD 10u                     /* passes on pictures after which a detector counts as tried */
 #define REPORT_MS 10000u
@@ -37,6 +39,16 @@
 #define KEY_BUTTONS 3
 #define TRIAL "TRIAL.TXT"
 
+#define AF_POINT 0xa2751110u                /* the AF point in force: its kind, 0 the photographer's own; +0x10 x, +0x14 y, 640 x 480 */
+#define FRAMES_LIST 0xa264354au             /* the frames to be drawn, as find_frames gave them, and their number */
+#define FRAMES_N 0xa2643912u
+#define FRAMES_DRAW 0x60cc24b0u             /* where the display's task draws them */
+#define FRAME_BYTES 12u                     /* one, ready to draw; +9 its colour, of the camera's own eight: */
+#define FRAME_COLOUR 9u
+#define GREY 3u
+#define WHITE 4u
+#define FRAMES (FIND_BOXES + 2u)            /* the subject, a frame round it, its eye, the others (the subject is none) */
+#define AROUND 7                            /* from the subject's frame to the one round it */
 #define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
 #define APP_SHOOT 0x5100u
 #define APP_HALF 0x5101u
@@ -51,6 +63,8 @@ void find_sleep(u32 ms);
 void find_frames(u32 n, const find_frame *f);
 void find_frames_mask(u32 mask);
 u32 find_setting_read(u32 id);
+void find_draw_frame(u32 surface, u8 *record);
+void find_tramp_draw(void);
 
 static const omk_api *api;
 static omk_mod *self;
@@ -74,7 +88,7 @@ static find_head head;
 static find_layer layers[FIND_LAYERS];
 static u32 layer_n;
 static u32 *front_par, *net_par, *probe_par;
-static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
+static u8 *list, *zoom_list, *picture, *maps;   /* maps: 0 without a detector */
 
 /* Between the two, both on CPU 0 */
 static volatile u32 choice, last_choice;    /* 0 off; the last one that was not */
@@ -86,7 +100,7 @@ static volatile u32 save_ask, save_ready;
 enum { CHECK_NONE, CHECK_PROBE, CHECK_ASK, CHECK_LAYERS, CHECK_RIGHT, CHECK_WRONG };
 static volatile u32 check;                  /* the network against its file's own answer, once after it is loaded */
 static volatile struct {
-    u32 pictures, passes, seen, eyes, busy, bad, no_view;
+    u32 pictures, passes, seen, eyes, zooms, held, far, others, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
     s32 top;
     s16 x, y, w, h;
@@ -103,9 +117,19 @@ static u32 probe_words[9];
 
 /* The task */
 static front_geom geom;
+static find_zoom zoom;                      /* all_w 0: no closer look at a picture of this shape */
+static find_pool pool;
 static find_subject subject;
 static s32 eye_x, eye_y;
-static int eye_on;                          /* the subject's eye in this pass */
+static u32 eye_on;                          /* the subject's eye: passes it still stands for, 0 none */
+static s32 point_x = 256 * 16, point_y = 192 * 16;      /* where the photographer points, in the detector's picture */
+static int held;                            /* the camera focuses now, or the shutter button is half down */
+static int close_up;                        /* the last pass was a closer look */
+static find_frame posted[FRAMES];           /* what we last gave the display's task, and in which colours */
+static u8 colour[FRAMES];
+static find_frame next[FRAMES];             /* the same, being made */
+static u8 next_colour[FRAMES];
+static volatile u32 posted_n;
 static u32 last_picture, last_pass, drawn, mask_ours, bad_row;
 
 static void frame_clear(void)
@@ -116,7 +140,7 @@ static void frame_clear(void)
         find_frames(0, (const find_frame *)&geom);          /* no frames: the address is not read */
     if (mask_ours && (m & FRAMES_AF))
         find_frames_mask(m & ~FRAMES_AF);
-    drawn = mask_ours = 0;
+    drawn = mask_ours = posted_n = 0;
 }
 
 /* 1 - the camera shows its own AF points in this list now */
@@ -127,37 +151,69 @@ static int frame_taken(void)
     return p >= 0x60000000u && p < 0xb0000000u && *(const volatile u8 *)(p + 5) == 1;
 }
 
-static void frame_draw(u32 n, const find_frame *f)
+/* In place of the display's own call that draws the AF frames, all green: ours in their colours. The display's task, on our
+ * CPU. A list that is not the one we gave is the camera's and stays as it is */
+void find_draw_list(u32 surface, u32 n, u8 *records)
 {
-    u32 m = *(const volatile u8 *)FRAMES_MASK;
+    u32 i, ours;
+
+    n &= 0xffffu;
+    ours = n && n == posted_n && *(const volatile u16 *)FRAMES_N == n;
+    for (i = 0; i < n * 4u && ours; i++)
+        ours = ((const volatile s16 *)FRAMES_LIST)[i] == ((const s16 *)posted)[i];
+    for (i = 0; i < n; i++, records += FRAME_BYTES) {
+        if (ours)
+            records[FRAME_COLOUR] = colour[i];
+        find_draw_frame(surface, records);
+    }
+}
+
+static void frame_draw(u32 n)
+{
+    u32 m = *(const volatile u8 *)FRAMES_MASK, i;
 
     if (!show || *(const volatile u8 *)GUI_GROUP != 1 || frame_taken()) {
-        drawn = 0;                          /* the list is the camera's now */
+        drawn = posted_n = 0;               /* the list is the camera's now */
         return;
     }
     if (!(m & FRAMES_AF)) {
         find_frames_mask(m | FRAMES_AF);
         mask_ours = 1;
     }
-    find_frames(n, f);
+    posted_n = 0;
+    for (i = 0; i < n; i++) {
+        posted[i] = next[i];
+        colour[i] = next_colour[i];
+    }
+    posted_n = n;                           /* before the list: the display's task may draw at once */
+    find_frames(n, posted);
     drawn = 1;
 }
 
 static void lose(void)
 {
     if (subject.on || drawn) {
-        subject.on = 0;
+        subject.on = subject.others = subject.lasts = subject.want_n = eye_on = 0;
         if (focus)
             focus->clear();
         frame_clear();
     }
 }
 
+static void frame_put(u32 *n, find_frame f, u32 c)
+{
+    next[*n] = f;
+    next_colour[(*n)++] = (u8)c;
+}
+
+/* The camera's own scheme, and the OM-3's: white the subject it focuses on and its eye, with a further frame round it; grey
+ * the others, and one out of the autofocus's reach */
 static void subject_out(int seen)
 {
-    find_frame f[2];                        /* the subject, its eye */
+    find_frame f, e;
+    find_box a, r;
     cadbird_box b;
-    u32 n = eye_on ? 2 : 1, at = n - 1;
+    u32 n = 0, i, c = WHITE;
 
     if (!subject.on) {
         if (drawn) {
@@ -169,15 +225,30 @@ static void subject_out(int seen)
     }
     if (!seen)
         return;
-    f[0] = find_to_frame(&subject.box);
-    if (eye_on)
-        f[1] = find_eye_frame(&subject.box, eye_x, eye_y);
-    did.x = f[0].x, did.y = f[0].y, did.w = f[0].w, did.h = f[0].h;
+    f = find_to_frame(&subject.box);
+    e = eye_on ? find_eye_frame(&subject.box, eye_x, eye_y) : f;
+    did.x = f.x, did.y = f.y, did.w = f.w, did.h = f.h;
     if (focus) {
-        b.x = f[at].x, b.y = f[at].y, b.w = (u16)f[at].w, b.h = (u16)f[at].h, b.keep_ms = KEEP_MS;
-        focus->offer(&b);
+        a.x = f.x, a.y = f.y, a.w = f.w, a.h = f.h;
+        r.x = e.x, r.y = e.y;
+        if (find_reach(&a, CADBIRD_X0, CADBIRD_X1, CADBIRD_Y0, CADBIRD_Y1, &r.x, &r.y)) {
+            b.x = (s16)r.x, b.y = (s16)r.y, b.w = (u16)e.w, b.h = (u16)e.h, b.keep_ms = held ? HELD_MS : KEEP_MS;
+            focus->offer(&b);
+        } else {
+            focus->clear();
+            c = GREY;
+            did.far++;
+        }
     }
-    frame_draw(n, f);
+    frame_put(&n, f, c);
+    if (c == WHITE)
+        frame_put(&n, find_around(&f, AROUND), c);
+    if (eye_on)
+        frame_put(&n, e, c);
+    for (i = 0; i < subject.others && n < FRAMES; i++)
+        frame_put(&n, find_to_frame(&subject.other[i]), GREY);
+    did.others += subject.others;
+    frame_draw(n);
 }
 
 /* What a program that did not end as it should left where its result goes (tools/nn/routines.py, MARKS): core reads it at the deadline too */
@@ -297,7 +368,7 @@ static void layer_check(void)
     stop = 1;
 }
 
-/* Without a detector: a box going round, a quarter turn of a diamond in 2 s */
+/* Without a detector: a box going round and one that stays, a quarter turn of a diamond in 2 s */
 static void stand_in(void)
 {
     u32 t = api->ms() % 8000u, k = t % 2000u * 60u / 2000u;
@@ -311,18 +382,101 @@ static void stand_in(void)
     subject.box.h = 54 * 16;
     subject.on = 1;
     subject.lost = 0;
+    subject.other[0].x = 100 * 16, subject.other[0].y = 90 * 16;    /* another one, grey */
+    subject.other[0].w = 80 * 16, subject.other[0].h = 60 * 16;
+    subject.others = 1;
+}
+
+/* The closer look's list for a picture of this shape. It is the same for every place: the place is in the source's address */
+static void zoom_build(void)
+{
+    front_geom g = geom;
+
+    zoom.all_w = 0;
+    g.w = geom.w / 2u & ~1u;
+    g.h = geom.h / 2u;
+    if (!zoom_list || front_fit(&g) || front_build(&g, zoom_list, FRONT_H_))
+        return;
+    zoom.lead_x = (s32)geom.to_x * 16, zoom.lead_y = (s32)geom.to_y * 16;
+    zoom.all_h = (s32)geom.to_h * 16;
+    zoom.all_w = (s32)geom.to_w * 16;
+}
+
+/* The closer look about a place of the whole picture. The source's address for it: whole vectors across */
+static u32 zoom_to(u32 base, s32 x, s32 y)
+{
+    s32 w = (s32)geom.w, h = (s32)geom.h;
+    s32 dx = (x - zoom.lead_x) * w / zoom.all_w - w / 4, dy = (y - zoom.lead_y) * h / zoom.all_h - h / 4;
+
+    dx = find_high(find_low(dx, w - w / 2), 0) & ~31;
+    dy = find_high(find_low(dy, h - h / 2), 0);
+    zoom.at_x = dx * zoom.all_w / w;
+    zoom.at_y = dy * zoom.all_h / h;
+    return base + (u32)dy * geom.stride + (u32)dx * 2u;
+}
+
+/* Every other pass looks closer: at a subject that is small, or, without one, where the photographer points */
+static int zoom_due(void)
+{
+    if (!zoom.all_w || close_up)
+        return 0;
+    return !subject.on || (subject.box.w < zoom.all_w / 4 && subject.box.h < zoom.all_h / 4);
+}
+
+/* Where the photographer points: the AF target while the camera does not focus (then the point is where it focuses). With all
+ * targets it is the middle */
+static void point_read(void)
+{
+    const volatile u32 *p = (const volatile u32 *)AF_POINT;
+    u32 px, py, app = 0, keys;
+
+    held = (focus && focus->running()) || (x->ui_state(&app, &keys) >= 0 && app == APP_HALF);
+    if (held || *(const volatile u8 *)AF_POINT)
+        return;
+    px = p[4], py = p[5];
+    if (px < 640 && py < 480) {
+        point_x = (s32)px * 64 / 5;
+        point_y = (s32)py * 64 / 5;
+    }
+}
+
+/* The subject's eye in this pass; a pass or two without it is no reason to go to the body and back */
+static void eye_find(int seen, const find_box *was)
+{
+    const find_spot *e = seen ? find_best_eye(&pool, &subject.box, FIND_EYE_LEAST) : 0;
+    find_box at;
+
+    if (e) {
+        eye_x = e->x, eye_y = e->y;
+        eye_on = EYE_PASSES;
+        did.eyes++;
+        return;
+    }
+    if (!eye_on || !seen)
+        return;
+    eye_x += subject.box.x - was->x, eye_y += subject.box.y - was->y;
+    at.x = eye_x, at.y = eye_y;
+    eye_on = find_inside(&at, &subject.box) ? eye_on - 1 : 0;
 }
 
 /* One picture. 1 - there was a new one */
 static int pass(void)
 {
-    find_box boxes[FIND_BOXES];
+    find_box boxes[FIND_BOXES], was;
     front_geom g;
-    u32 now = view_picture(), base, t;
+    u32 now = view_picture(), base, t, n, i;
     s32 top;
     int seen;
 
-    if (!now || now == last_picture || ((x->ticks() - last_pass) & TICKS) < PASS_US)
+    if (((x->ticks() - last_pass) & TICKS) < PASS_US)
+        return 0;
+    if (!maps && !picture) {                /* [CADFIND] test: no engine, no picture */
+        last_pass = x->ticks();
+        stand_in();
+        subject_out(1);
+        return 1;
+    }
+    if (!now || now == last_picture)
         return 0;
     if (view_geometry(now, &g, &base)) {
         did.no_view++;
@@ -332,39 +486,44 @@ static int pass(void)
     last_picture = now;
     last_pass = x->ticks();
     did.pictures++;
-    if (picture) {
-        if (!view_same(&g, &geom)) {
-            geom.w = 0;
-            if (front_build(&g, list, FRONT_H_)) {
-                did.no_view++;
-                return 0;
-            }
-            geom = g;
+    if (!view_same(&g, &geom)) {
+        geom.w = 0;
+        if (front_build(&g, list, FRONT_H_)) {
+            did.no_view++;
+            return 0;
         }
-        front_par[2] = base;
-        if (engine(&front, front_par, FIND_DONE, &did.front_us))
-            return 1;
-        if (save_ask && !save_ready) {      /* the core task writes it; the network would write over it */
-            save_ready = 1;
-            return 1;
-        }
+        geom = g;
+        zoom_build();
     }
-    if (!maps) {
-        if (test) {
-            stand_in();
-            subject_out(1);
-        }
+    point_read();
+    close_up = maps && zoom_due();
+    front_par[0] = (u32)(uptr)(close_up ? zoom_list : list);
+    front_par[2] = !close_up ? base : subject.on ? zoom_to(base, subject.box.x, subject.box.y) : zoom_to(base, point_x, point_y);
+    if (engine(&front, front_par, FIND_DONE, &did.front_us))
+        return 1;
+    if (save_ask && !save_ready && !close_up) {     /* the core task writes it; the network would write over it */
+        save_ready = 1;
         return 1;
     }
+    if (!maps)
+        return 1;
     if (engine(&net, net_par, FIND_DONE, &did.net_us))
         return 1;
     t = x->ticks();
-    seen = find_follow(&subject, boxes, find_boxes(&head, maps, FIND_KEEP, boxes, &top));
-    eye_on = seen && find_eye(&head, maps, &subject.box, &eye_x, &eye_y);
-    did.eyes += (u32)eye_on;
+    n = find_boxes(&head, maps, FIND_KEEP, &pool, boxes, &top);
+    if (close_up) {
+        n = find_zoomed(&zoom, boxes, n);
+        for (i = 0; i < pool.eyes; i++)
+            find_out(&zoom, &pool.eye[i].x, &pool.eye[i].y);
+        did.zooms++;
+    }
+    was = subject.box;
+    seen = find_follow(&subject, boxes, n, point_x, point_y, held, !close_up);
+    eye_find(seen, &was);
     did.top = top;
     did.passes++;
     did.seen += seen;
+    did.held += held;
     subject_out(seen);
     did.cpu_us = (x->ticks() - t) & TICKS;
     return 1;
@@ -417,7 +576,7 @@ static void task(void)
             layer_check();
         else
             pass();
-        if (subject.on && !test && ((x->ticks() - last_pass) & TICKS) > KEEP_MS * 1000u)
+        if (subject.on && !test && ((x->ticks() - last_pass) & TICKS) > (held ? HELD_MS : KEEP_MS) * 1000u)
             lose();                         /* no pictures: a photo is being taken */
         find_sleep(POLL_MS);
     }
@@ -647,7 +806,7 @@ static const char *layer_name(u32 i)
 
 static void report(u32 now)
 {
-    static u32 last, pictures, passes, seen, eyes, ends, checked;
+    static u32 last, pictures, passes, seen, eyes, zooms, helds, fars, others, ends, checked;
     u32 ms = now - last, p = did.passes - passes;
 
     if (stop && !ends) {
@@ -679,6 +838,13 @@ static void report(u32 now)
         LOG(OMK_LOG_INFO, "%u passes in %u ms (%u pictures), seen in %u, its eye in %u; best score %d/65536; at %d,%d %dx%d; engine %u + %u us, "
             "the rest %u us; busy %u, failed %u, no picture %u", p, ms, did.pictures - pictures, did.seen - seen, did.eyes - eyes, did.top,
             (int)did.x, (int)did.y, (int)did.w, (int)did.h, did.front_us, did.net_us, did.cpu_us, did.busy, did.bad, did.no_view);
+    if (did.pictures != pictures)
+        LOG(OMK_LOG_INFO, "%u closer looks, focusing in %u passes, out of its reach in %u, others %u; pointing at %d,%d", did.zooms - zooms,
+            did.held - helds, did.far - fars, did.others - others, (int)(point_x * 5 / 64), (int)(point_y * 5 / 64));
+    zooms = did.zooms;
+    helds = did.held;
+    fars = did.far;
+    others = did.others;
     last = now;
     pictures = did.pictures;
     passes = did.passes;
@@ -739,7 +905,7 @@ static void tick(void *ctx)
         keep();
     controls_tick(now);
     photos = photo_mode();
-    if (!stop && !lent && (choice != loaded || !go) && choice != told)
+    if (!stop && !lent && (choice != loaded || (!go && (choice || test || (saves && !model_n)))) && (!choice || choice != told))
         change();
     if (save_ready && !api->card_busy()) {
         save();
@@ -824,6 +990,20 @@ static void svc_give_back(void)
 static const cadfind_subject table = {CADFIND_SVC_VERSION, sizeof(cadfind_subject), svc_count, svc_name, svc_get, svc_set,
                                       svc_lend, svc_give_back};
 
+/* The colours of our frames: one call of the display's task. 0; else they stay green */
+static int colours_start(void)
+{
+    static const u8 stock[] = {0xdd, 0xc2, 0x81, 0x00, 0x00, 0xf0, 0x18};
+    int c = x->hook_begin(self);
+
+    if (c < 0)
+        return -1;
+    if (!x->hook_jump(c, FRAMES_DRAW, stock, sizeof(stock), (void *)find_tramp_draw) && !x->hook_commit(c))
+        return 0;
+    x->hook_release(c);
+    return -1;
+}
+
 static void find_models(void)
 {
     char names[MODELS][13], kept[9];
@@ -890,12 +1070,15 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
             LOG(OMK_LOG_WARN, "PROBE.DSP: not loaded (%d): the engine is not tested first", rc);
         probe_par = (u32 *)eng->memory(self, 64);
         list = (u8 *)eng->memory(self, FRONT_BYTES);
+        zoom_list = (u8 *)eng->memory(self, FRONT_BYTES);
         front_par = (u32 *)eng->memory(self, 64);
         net_par = (u32 *)eng->memory(self, 64);
         if (!list || !front_par || !net_par || !probe_par)
             return 2;
         if (net_reserve())
             LOG(OMK_LOG_WARN, "no memory for a detector: %u bytes", net_room);
+        if (!zoom_list)
+            LOG(OMK_LOG_WARN, "no memory for the closer look: small subjects are harder to find");
         front_par[0] = (u32)(uptr)list;
         front_par[1] = 0;
     } else if (!test) {
@@ -908,6 +1091,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     if (api->on_power(self, on_power, 0) || api->every(self, TICK_MS, tick, 0) ||
         api->svc_offer(self, CADFIND_SVC, CADFIND_SVC_VERSION, &table, sizeof(table)))
         return 3;
+    if (show && colours_start())
+        LOG(OMK_LOG_WARN, "the frames stay green");
     rc = find_task_start("CADFIND", task, TASK_PRIORITY, TASK_STACK);
     if (rc < 1) {
         LOG(OMK_LOG_WARN, "no task (%d): nothing runs", rc);

@@ -4,7 +4,8 @@
  * This puts in the answer, the body slot and the body setter. There is NO detector here: until one offers a box through
  * the service, only [CADBIRD] test_box does.
  * Settings: follow = on (default off: nothing is hooked); test_box = off | left | right | sweep.
- * C-AF only: S-AF never asks, C-AF+TR keeps the camera's tracker. NOT camera-tested. */
+ * C-AF and C-AF+TR; S-AF never asks. In C-AF+TR a subject goes before the camera's tracker, which has the focus without one.
+ * Worked on a camera with CADFIND's birds in C-AF, 31 December; the rest NOT camera-tested. */
 #include "omk_ext.h"
 #include "omk_om5m2.h"
 #include "bird.h"
@@ -46,7 +47,12 @@ static void clear(void)
     bird_put(sh, 0, 0);
 }
 
-static const cadbird_subject table = {CADBIRD_SVC_VERSION, sizeof(cadbird_subject), offer, clear};
+static int running(void)
+{
+    return bird_running(sh, x->ticks());
+}
+
+static const cadbird_subject table = {CADBIRD_SVC_VERSION, sizeof(cadbird_subject), offer, clear, running};
 
 /* Core task: the stand-in box, and what the focus task did since the last line */
 static void tick(void *ctx)
@@ -102,6 +108,7 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         return 3;
     if (x->hook_jump(c, 0x6071ff46, gate, sizeof(gate), (void *)bird_tramp_gate) ||
         x->hook_jump(c, 0x60720412, body, sizeof(body), (void *)bird_tramp_body) ||
+        x->hook_word(c, 0x6072355c, 0x00a059c8, 0x00a046c8) ||
         x->hook_region(c, SLOT_BODY - 0x40000000u, SLOTS * SLOT_BYTES) ||
         x->hook_region(c, AF_POINT - 0x40000000u, AF_POINT_BYTES))
         return 4;

@@ -1,4 +1,4 @@
-# CADFIND's claims (controls.c): the lists of the camera's own controls that get Subject Detection, with their stock words on
+# CADFIND's claims. controls.c: the lists of the camera's own controls that get Subject Detection, with their stock words on
 # E148 1.100. Read from the stock firmware; checked by core before ext_init.
 word   0x60514888  0x6050d49f                # setting 1712: its values
 word   0x60514890  0x00010004                # and their number
@@ -40,4 +40,5 @@ word   0x610ee540  0x00001734                # the picture of a state, rear scre
 word   0x610f3ab4  0x00001734                # viewfinder
 word   0x610ee530  0x00001735                # the picture of a state, rear screen
 word   0x610f3aa4  0x00001735                # viewfinder
+jump   0x60cc24b0  dd c2 81 00 00 f0 18    # the display's task draws the AF frames, all green: call 0x60cca672,[d2,d3,a2,a3],24
 memory 65536                                 # image, bss, the module API's allocations

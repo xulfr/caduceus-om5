@@ -8,11 +8,17 @@
 #include "omk_api.h"
 
 #define CADBIRD_SVC "cadbird.subject"
-#define CADBIRD_SVC_VERSION 1
+#define CADBIRD_SVC_VERSION 2
 #define CADBIRD_KEEP_MAX_MS 1000            /* the longest an offer may stand */
 
+/* Where the C-AF takes a place (0x6072394a): outside it an offer does nothing */
+#define CADBIRD_X0 0x3e
+#define CADBIRD_X1 0x242
+#define CADBIRD_Y0 0x3c
+#define CADBIRD_Y1 0x1a4
+
 typedef struct {
-    s16 x, y;                               /* the body's centre, 0..639 and 0..479 */
+    s16 x, y;                               /* the place to focus on, 0..639 and 0..479 */
     u16 w, h;                               /* its size; not used by the autofocus yet (its area keeps the stock cell) */
     u32 keep_ms;                            /* how long it stands without a new offer, 1..CADBIRD_KEEP_MAX_MS */
 } cadbird_box;
@@ -21,6 +27,7 @@ typedef struct {
     u32 version, size;
     int (*offer)(const cadbird_box *b);     /* CPU 0: 0; -1 a bad box */
     void (*clear)(void);                    /* CPU 0: no subject from now on */
+    int (*running)(void);                   /* version 2: 1 - the C-AF is at work now */
 } cadbird_subject;
 
 #endif

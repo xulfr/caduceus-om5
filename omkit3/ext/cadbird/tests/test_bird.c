@@ -108,10 +108,15 @@ static void test_gate_and_set(void)
     bird_set_point(&s);
     CHECK(scaled == 1 && s.set == 2);       /* the same place: not converted again, as stock */
 
-    track[TRACK_MODE] = 1;                  /* C-AF+TR: the camera's tracker */
-    CHECK(!bird_gate_answer(&s, 5) && !R8(SLOT_BODY + 1));
-    R32(TRACK_PTR) = 0;
-    CHECK(!bird_gate_answer(&s, 5));
+    track[TRACK_MODE] = 1;                  /* C-AF+TR */
+    CHECK(bird_tracking() && bird_gate_answer(&s, 5) && R8(SLOT_BODY + 1));     /* a subject goes before it */
+    CHECK(bird_running(&s, 5 + RUN_US - 1) && !bird_running(&s, 5 + RUN_US));
+    caf = 0;
+    CHECK(bird_gate_answer(&s, RUN_US) && !bird_running(&s, RUN_US + 5));        /* asked, and the C-AF does not run */
+    bird_put(&s, 0, 0);
+    CHECK(!bird_gate_answer(&s, 5) && !R8(SLOT_BODY + 1));                      /* none: the tracker's again */
+    memset(&s, 0, sizeof(s));
+    CHECK(!bird_running(&s, 5));
 }
 
 static void test_test_box(void)

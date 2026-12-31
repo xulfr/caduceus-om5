@@ -35,10 +35,10 @@
 #define FRAME_H 480u
 
 /* Where the chooser accepts a target (0x6072394a) */
-#define ZONE_X0 0x3e
-#define ZONE_X1 0x242
-#define ZONE_Y0 0x3c
-#define ZONE_Y1 0x1a4
+#define ZONE_X0 CADBIRD_X0
+#define ZONE_X1 CADBIRD_X1
+#define ZONE_Y0 CADBIRD_Y0
+#define ZONE_Y1 CADBIRD_Y1
 
 #define CAF_STATE 0x6215e55cu               /* 1..4: C-AF runs (0x6072035e) */
 #define TRACK_PTR 0xa2766058u               /* -> the focus side's tracking state */
@@ -51,6 +51,7 @@ typedef struct {
     volatile s32 x, y;
     volatile u32 at, keep;                  /* us, the platform's 30-bit clock */
     volatile u32 asked, opened, set;        /* the focus task's counts, for the log */
+    volatile u32 ran, runs;                 /* when the C-AF last ran, and 1 once it did */
 } bird_shared;
 
 typedef struct {
@@ -92,7 +93,7 @@ static inline int bird_get(const bird_shared *s, u32 now, bird_target *t)
     return t->x >= ZONE_X0 && t->x <= ZONE_X1 && t->y >= ZONE_Y0 && t->y <= ZONE_Y1;
 }
 
-/* C-AF+TR keeps the camera's own tracker */
+/* C-AF+TR. The camera's own tracker goes on beside a subject, and has the focus again when that is gone */
 static inline int bird_tracking(void)
 {
     u32 p = R32(TRACK_PTR);
@@ -121,16 +122,27 @@ static inline void bird_slots(const bird_target *t)
 /* The DL gate's answer (stock 0x606d8f97: always 0) */
 static inline u32 bird_gate_answer(bird_shared *s, u32 now)
 {
+    u32 st = R32(CAF_STATE);
     bird_target t;
 
     s->asked++;
-    if (bird_tracking() || !bird_get(s, now, &t)) {
+    if (st >= 1 && st <= 4) {
+        s->ran = now;
+        s->runs = 1;
+    }
+    if (!bird_get(s, now, &t)) {
         bird_slots(0);
         return 0;
     }
     bird_slots(&t);
     s->opened++;
     return 1;
+}
+
+#define RUN_US 300000u                      /* the C-AF asks many times a frame while it runs */
+static inline int bird_running(const bird_shared *s, u32 now)
+{
+    return s->runs && ((now - s->ran) & TICK_MASK) < RUN_US;
 }
 
 /* The firmware's own conversions, as its setters use them (thunks.s; the host test has stand-ins) */

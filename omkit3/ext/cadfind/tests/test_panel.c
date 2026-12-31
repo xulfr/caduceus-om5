@@ -88,7 +88,7 @@ static void test_pictures(void)
 static void test_claims(void)
 {
     char line[256], kind[16];
-    u32 a, v, words = 0, seen[128], i;
+    u32 a, v, words = 0, jumps = 0, seen[128], i;
     FILE *f = fopen(CLAIMS, "r");
 
     CHECK(f != 0);
@@ -98,12 +98,17 @@ static void test_claims(void)
         CHECK(sscanf(line, "%15s %x %x", kind, &a, &v) >= 2);
         if (!strcmp(kind, "memory"))
             continue;
+        if (!strcmp(kind, "jump")) {            /* main.c's: the frames' colours */
+            CHECK(a == 0x60cc24b0u);
+            jumps++;
+            continue;
+        }
         CHECK(!strcmp(kind, "word") && !(a & 3) && words < 128);
         for (i = 0; i < words; i++)
             CHECK(seen[i] != a);
         seen[words++] = a;
     }
-    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5);
+    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5 && jumps == 1);
     if (f)
         fclose(f);
 }
