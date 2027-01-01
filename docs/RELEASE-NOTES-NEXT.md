@@ -24,9 +24,8 @@ make those changes again. You should not need to flash anything: OMKit's loader 
 
 ## Films and recipes
 
-- A **film** is what you start from. There are 32, black and white ones too, in their own list in Studio. They never change.
-- A **recipe** is what you make. Change a film or a recipe and the result is kept as your recipe. **Colour** and **Mono**
-  hold your recipes, up to 100 each.
+- **Colour** and **Mono** hold your recipes, up to 100 each, and after them 32 films and the looks you brought in.
+- Change a film and your version takes its place. **Restore** brings it back as it came, **Remove** takes it off the list.
 
 A new card starts with ten colour and six black and white recipes. You can change, rename or delete them, and get them
 back with **Add recipes**. [More about recipes](RECIPES.md).
@@ -35,6 +34,9 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 
 **Recipes**
 
+- **Your own groups.** A star for favourites and up to six groups with names you choose, on the rear dial. A recipe, film or picture
+  mode can be in several. Deleting a group never deletes what is in it.
+- **Fewer, larger tools.** Seven signs with their names. Base shows which recipe or film each part comes from, and lets you swap it.
 - **One file for Studio and LookLab.** Both open and save `RECIPES.TXT`, black and white recipes too (LookLab keeps
   those as they are; you edit them on the camera).
 - **Recipe from a photo.** A new JPEG or ORF taken with a colour recipe carries it. LookLab can open it from the photo,

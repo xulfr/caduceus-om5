@@ -19,8 +19,8 @@ not change the module in the test thread; report faults with the case, the step 
    cases of 20 to 30 steps in 3 minutes. Group steps into cases by tool, not one case a key.
 5. Pictures: `node tools/dev/strip-frames.cjs OUT/CASE PICTURES` draws each frame of a `--frames` run.
 
-Every case starts with Studio opened from the control panel in Natural: list Camera, item -18, visit 1. `sub+2`
-goes to Colour (the rear dial, two lists to the left). The card has the `RECIPES.TXT` of `look_file.cjs card`, four colour recipes and six in black and white, new for every case. An item is told by its place in its list, 1000 and up under Add recipes and Film (`run_strip.py`'s docstring).
+Every case starts with Studio opened from the control panel in Natural: list Stock, item -18, visit 1. `sub-1`
+with no groups goes to Colour (the dial goes round; the star is empty and is passed over: check `kind`). The card has the `RECIPES.TXT` of `look_file.cjs card`, four colour recipes and six in black and white, new for every case. An item is told by its place in its list, 1000 and up under Add recipes (`run_strip.py`'s docstring).
 
 ### Steps
 
@@ -35,10 +35,10 @@ of a session.log list what can be touched on each screen.
 |---|---|
 | `state` | 0x418 the picture mode screen (Studio is drawn over it), 0x108 shooting, 0x403 the control panel, 0xb02 the menu |
 | `visit` | Studio's visit number, 0 once it has closed |
-| `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Camera and Art; `item` tells which) |
+| `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Stock and Art; `item` tells which) |
 | `place` | 0 in the lists, else the place on the tools' row, from 1; `rail` 1 while the keys are on the row, 0 in the tool's page; `fold` 1 folded to one line |
-| `sub` | 0 none, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 a recipe's actions, 7 the recipe card, 8 Photo, 9 the question about newer recipes |
-| `tool`, `view`, `row`, `pick` | the tool (place - 1), INFO's view, the row, the place picked along the row |
+| `sub` | 0 none, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 a recipe's actions, 7 the recipe card, 8 Photo, 9 the question about newer recipes, 10 the groups, 11 Delete the group? (D430) |
+| `tool`, `view`, `row`, `pick` | the tool (its number, `enum ws_tool` or `mono_tool`, not its place since D434), INFO's view, the row, the place picked along the row |
 | `param`, `value` | the number the front dial changes (tables below) and its value; -1 there is none, 1000 a blend's share in % |
 | `item` | the look: colour index from 0, mono 4 and up (4 is Neutral), -5 New recipe, camera modes and ART filters below that |
 | `now` | the choice shown as chosen on a line of choices |
@@ -77,7 +77,7 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 | Down | the next row; past the last one the row (`rail` 1); on R nothing |
 | Up | the row before; from the first row the lists (`place` 0); on R `rail` 0, the page at the row it was on; where there is no page (Copy a tool in, Undo changes, a mode without settings) the lists |
 | folded: Up, Down or MENU | `fold` 0, all else as before; the front dial still changes the number |
-| INFO on L | the next view, back to the first after the last; a tool with one view: nothing; the picked colour or zone stays |
+| INFO on L | the next page of the place, back to the first after the last (D434: `tool` changes with it in Base, Colour and Finish); a place with one page: nothing; the picked colour or zone stays within a tool |
 | INFO on R, in the actions and their screens | nothing |
 | Left, Right, rear dial on R | the next place, its ends joined: the tools, Copy a tool in, Undo changes. The front dial goes three |
 | MENU | fold, then the open screen (back to the actions if they opened it), then the tool to R, then R to the lists, then the lists to shooting (`visit` 0, after `wait:2000` `state` 0x108, the mode found back; D93) |
@@ -103,50 +103,48 @@ The tables above are for the tools. In a list the keys are these:
 |---|---|
 | Left, Right | the next recipe or mode (`item`), stopping at both ends; an action picked is left (`sub` 0) (D337) |
 | front dial | the actions (`sub` 6, `grid` the place, from the first); it stops at the last, and back past the first none is picked (`sub` 0) |
-| rear dial | the next list: Colour, Film, Mono, Camera, Art, stopping at both ends; each list is found where it was left. No picture mode unticked in the camera's menu is in Camera or Art; no Art with every filter unticked (case `unticked-modes`) |
+| rear dial | round and round: the star, the groups with something in them, Colour, Mono, Art, Stock (D430); each is found where it was left. No picture mode unticked in the camera's menu is in Stock or Art; no Art with every filter unticked (case `unticked-modes`) |
 | Up | nothing (D337). With an action picked: Down leads back to the recipe, the rear dial changes the list (`sub` 0), MENU closes, OK does it |
 | Down | in the page of the tool entered last (`rail` 0; before there is one HSL, or the mono Tone curve), its first row and place (D336); New recipe in Base; a mode's own settings |
 | INFO | the recipe card (`sub` 7); there Left and Right go through the recipes, the front dial to the actions, INFO, MENU and Down close it |
 | OK | shoots with it; New recipe: the tools, on Base |
-| trash | the question Delete? on your own; on others "Only your own can be deleted" |
+| trash | the question: Delete? on your own, Remove? on a film, Restore? on a changed film or import (D431 to D433); on a mode "Only your own can be deleted" |
 | MENU | the card or the actions closed; else shooting |
 | tap on a tile, on the chosen one, on a list's name, on "Edit", on an action's sign, on a tool's sign, on the picture | it; its card; that list; Down; picked, a second time done; that tool's page; folds |
 
 - **Actions.** Two rows of four, the one in use on the line. Both dials, Left and Right go along it, its ends joined; OK or a second tap does it. `can` is 1017 on a recipe of
-  your own, 905 on a film, 384 on a camera mode (388 after a change), 640 on New recipe. What can't be done says why.
+  your own, others on a film, 384 on a camera mode (388 after a change), 640 on New recipe. What can't be done says why.
 - **New from this**: `copies` + 1, `rail` 1 on the tool entered last, "Your copy: NAME 2", no question, `now` and the applied recipe unchanged.
   The next copy is "NAME 3".
 - **Rename**: Name (below), ends in the list, "Renamed"; unchanged "Name unchanged". **Delete**: `choice` 0 first; OK there goes back to the actions; 1
   deletes, "Deleted". Both dials go along a question's answers. A deleted copy of a card recipe that replaced it gives "Card version restored".
-- **Favourite**: "Favourite updated"; the same again takes it off. Favourites come first, New recipe stays first of all.
+- **Groups** (the star): `sub` 10. OK on a group puts the recipe in or takes it out; on New group asks for its name (prefilled "Group N", six at most). INFO renames, not Favourites;
+  the trash asks (`sub` 11), its answer "no" first; the recipes stay. The last thing taken out of an open group: the list goes to Colour.
+- **Films** stand in Colour and Mono after your own, with the imports, A to Z. An edit takes the film's place (`copies` + 1, the list no longer). Restore: `copies` - 1, the film. Remove: gone, first under Add recipes, where OK puts it back.
 - **Name**: rear dial the letter (stops at both ends), front dial the character (goes round), trash clears it; an empty name "Choose a
   name", a name in use "Name already in use".
 - **Settings**: Colour Profile 1-3 (`home`), Monochrome Profile 1-3 (`homeMono`), palette; each by the rear dial and by touch. They hold
   after Studio is closed and opened again.
 - OK on New recipe opens its tools on Base. MENU from an untouched one adds nothing (`copies` same).
-- **Camera and Art**: each filter's variants are tiles of their own. OK chooses the mode and closes.
+- **Stock and Art**: each filter's variants are tiles of their own. OK chooses the mode and closes.
 
 ### Colour tools
-| Place | Tool | Views | Rows | Along the line |
+| Place | Tool | Pages (INFO) | Rows | Along the line |
 |---|---|---|---|---|
-| 1 | Base | 1 | Start from; Blend with | looks (`now` = look + 8, None 7); front dial on Blend with: share by 5, only when one is chosen (`param` 1000) |
+| 1 | Base | Parts, Blend, Camera, ISO | Parts: one; Blend: Start from, Blend with; Camera: one; ISO: one | Parts: WB, Tone, Colour, Grade, Finish, All; the front dial takes the part from the next recipe or film, the trash gives it back. Blend: looks (`now` = look + 8, None 7), the front dial on Blend with the share by 5 (`param` 1000). ISO: `param` 106, 0 none, 1 L64, 2 L100, 3 200 .. 24 25600 (D230) |
 | 2 | White balance | Sliders, Grid | Mode; Tint. The grid: grid, Mode (D104) | six modes, Kelvin has a number (65); Tint: amber, green. Grid by touch: corners give the limits of both |
 | 3 | Tone curve | Curve, Sliders | RGB, Red, Green, Blue | RGB six picks (contrast last), a channel five |
-| 4 | HSL | One, All, Wheel | Hue, Saturation, Lightness. The wheel: wheel, Lightness (D104) | twelve colours, round; the same colour and row in all three views |
-| 5 | Channel mix | 1 | Hue, Strength | red, green, blue |
-| 6 | Colour grade | Wheels, Blend | the wheel, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to the wheel). Rear dial hue, front dial saturation (D104) |
-| 7 | Detail | 1 | the tile; for Halation and Glow Threshold under it. Front dial strength, rear dial grain's type (`now`) or the radius (D103, D105) | the tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity |
-| 8 | Effects | 1 | 1 | None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three effects only |
-| 9 | ISO | 1 | 1 | None, then the camera's values; `param` 106: 0 none, 1 L64, 2 L100, 3 200 .. 24 25600; either dial along it, trash None (D230) |
-| 10 | Copy a tool in | | Settings; From | Base is not offered; OK copies: "Copied" (back on the row) or "Already the same". Only that tool changes |
-| 11 | Undo changes | | no page | OK: every number as when the recipe was opened, "As it was opened"; `can` bit 4 goes |
+| 4 | Colour | One, All, Wheel, Overall | Hue, Saturation, Lightness. The wheel: wheel, Lightness (D104). Overall: Saturation, and the channel mix's Hue and Strength | twelve colours, round; the same colour and row in the first three pages. The mix: red, green, blue |
+| 5 | Colour grade | Wheels, Blend | the wheel, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation. Rear dial hue, front dial saturation (D104) |
+| 6 | Finish | Detail, Effects | Detail: the tile; for Halation and Glow Threshold under it. Effects: the effect, the border | tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity; front dial strength, rear dial grain's type or the radius (D103, D105). Effects: None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three only |
+| 7 | Undo changes | | no page | OK: every number as when the recipe was opened, "As it was opened"; `can` bit 4 goes |
 
 For each number of each tool: up one, down past the minimum, up past the maximum, trash back to the look's own. HSL has 36,
 Tone 21, grade 14, mix 6.
 
 ### Mono tools
-Base (1, `now` = look + 8), Filter (2, None and eight filters, strength only with a filter), Toning (3, five, no number), Tone curve (4,
-two views: shadows, midtones, highlights, contrast), Detail (5, tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity), Effects (6, as colour), ISO (7), Copy a tool in (8), Undo changes (9).
+Base (1, `now` = look + 8; INFO: ISO), Tone curve (2, two views: shadows, midtones, highlights, contrast), Filter (3, None and eight filters, strength only with a filter; INFO: Toning,
+five, no number), Finish (4, Detail's tiles; INFO: Effects), Copy a tool in (5, "Copied" or "Already the same"), Undo changes (6).
 
 ### A camera mode or ART filter
 Its settings (1, Down): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial

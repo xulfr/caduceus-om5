@@ -139,10 +139,13 @@ Every recipe of the photographer's, colour and black and white, in one text file
 | `Caduceus NAME: CODE` | a colour recipe: the line [a photo has](#the-recipe-in-a-photo), up to 128 characters, so nothing is left out for room. White balance shift 0/0 that is set, not absent, has a group of its own at the end |
 | `Caduceus-BW NAME: CODE` | a black and white recipe: in the same characters, the same check of two bytes as in a photo's line, then a signed byte for each value (`enum mono_control` in `mono.h`) |
 | `+ CODE` | what Studio mixed the colour recipe above from. Studio's alone: keep it as it is, drop it when the recipe changes |
+| `# Favourites`, `# Group NAME` | a group of Studio's (CADCOLOR 0.88, D430; not camera-tested): then for each thing in it a tab and `Recipe: NAME`, `Film: NAME`, `Mono: NAME` or `Mode: NAME`. Up to six with a name, 200 things in all |
+| `# Off the lists`, `# Edited films` | the same make: films removed from Studio's lists, and films whose place a recipe of the same name has taken |
+| `# As it came Caduceus NAME: CODE` | a recipe that brought its film, before it was changed in the camera: what Restore goes back to |
 | in front of a recipe | the number of the save it was last changed in, then `*` for a favourite, then a space. All of it may be missing |
 | `# End: N recipes` | the number of recipes. Missing, or more than were read: the file was cut short |
 
-Lines end in CR LF (LF is read too). A byte order mark, empty lines and other `#` lines are passed over. Order is the list's order. Up to 100 of
+Lines end in CR LF (LF is read too). A byte order mark, empty lines and other `#` lines are passed over. A Studio before 0.88 drops the lines about groups when it saves. LookLab keeps them and follows a renamed recipe. Order is the list's order. Up to 100 of
 each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.
 
 #### A film in the file

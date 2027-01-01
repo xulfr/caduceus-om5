@@ -9,28 +9,32 @@ both save to it. To back up, copy that file.
 
 ## On the camera
 
-Turn the rear dial to change the list:
+Turn the rear dial to change the list. It goes round:
 
-- **Film** is what you pick from: 32 film presets, black and white included. They never change. **OK** and shoot.
-- **Colour** and **Mono** are what you have made: your own recipes. A new card starts with ten colour and six black and white ones,
-  and those are yours too: change, rename or delete any of them.
+- **The star**: your favourites. After it come **your own groups**, if you have made any.
+- **Colour** and **Mono**: your recipes first, then the 32 films and the looks you brought in, from A to Z. A new card starts with ten
+  colour and six black and white recipes, and those are yours too: change, rename or delete any of them.
+- **Art** and **Stock**: the camera's own picture modes.
 
-If you edit a film, the result is saved as a recipe of your own with the next number, such as **Portra 400 2**, and the film stays as
-it was. A colour film's recipe goes to **Colour**, a black and white film's to **Mono**. Its picture is the film's cassette, with the
-film's name on it. (A recipe made on a black and white film opens with the colour tools, because the film turns the colours into greys.)
+If you edit a film, your version takes its place in the list and gets a small pencil. **Restore** brings the film back as it came.
+(Black and white films open with the colour tools, because the film turns the colours into greys.)
 
 | You want to | Do this |
 |---|---|
 | Change a recipe | Choose it, press **Down**, edit. It saves by itself when you leave the tool or leave Studio. |
-| Keep the old one too | **Up**, **New**, then edit the copy. |
+| Keep the old one too | Front dial to **New**, **OK**, then edit the copy. |
 | Go back to how it was | **Undo**, the last on the row of tools, before you go back to the recipes. |
-| Change a film | Choose it in **Film**, press **Down**, edit. Your version is saved as a new recipe. |
-| Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono press **Up**, then **Add recipes**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
+| Change a film | The same. Front dial to **Restore** brings the film back. |
+| Make a group | Front dial to the **star**, **OK**, **New group**, **OK**. Give it a name, **OK**. The recipe you were on is in it. |
+| Put a recipe in a group, or take it out | Front dial to the **star**, **OK**, choose the group, **OK**. A recipe can be in several. |
+| Rename or delete a group | In the same list of groups: **INFO** renames, the **trash** button deletes. Only the group goes, never the recipes in it. |
+| Take a film off the lists | Front dial to **Remove**, **OK**. It comes back with **Add recipes**. |
+| Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono turn the front dial to **Add recipes**, **OK**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
 
-You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
+You can have 100 colour and 100 black and white recipes. You can make six groups. **Stock** and **Art** are the camera's own picture modes, not recipes;
 changes to them stay in the camera. A recipe made on one of OM Kit's films needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card. One made from a LUT needs no file.
 
-A recipe can also hold its own **ISO** (the ISO tool) and a **border** (Effects, then Down).
+A recipe can also hold its own **ISO** (Base, then **INFO**) and a **border** (Finish, **INFO** to Effects, then **Down**).
 
 ## Coming from v0.3.0-alpha1
 

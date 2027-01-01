@@ -1,6 +1,7 @@
 # One card, one list (1 January 2027)
 
-Card `0088-fa09e763-raw-studio`. It takes the place of every earlier card, and this list of every earlier list.
+Card `@CARD@`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
 **New since `0087-f66eac63-photo-update`**: Studio on a RAW in Play (test R), nothing else.
 **New since `0087-26f44182-raw-animals`**: choosing and editing a saved photo in Studio (test A).
 **New since `0085-b183a23e`** (your bird walk): OM-3 style frames and a sign on the live view (test 1), the arrow pad between birds (test 2), detection that gets in the way of C-AF less (test 3),
@@ -10,18 +11,29 @@ Birds no longer switching itself off, and its icons there sooner (test 4), names
 
 **Put it on**
 1. Move the `OMKIT` folder from your present card to your computer: it is your way back. Put this card's `OMKIT` folder on in its place.
-2. To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-` and later have that file.)
+2. Keep the old card's `RECIPES.TXT` on your computer as well: this card adds your groups to the file, and an older card drops them again when it saves.
+   To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-` and later have that file.)
 3. After a copy over USB: lever off, wait 10 seconds, on, twice. P mode, RAW+JPEG, Image Aspect 4:3.
 
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do R, A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
+**Short of time? Do G, T and R first, then A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
 
 ## New on this card
 
+G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, your groups, Colour, Mono, Art, Stock.
+   - **Make a group**: on a recipe, front dial to the **star**, OK, **New group**, OK, a name, OK. Put a film and an Art filter in it too (star, OK, the group, OK). It is on the rear dial: are all three in it, and do they look right?
+   - **Rename and delete**: star, OK, on the group press **INFO** for its name, then the **trash** button. It asks first; the recipes stay.
+   - **Films** are in Colour and Mono, after your recipes. Change one (Down): yours stands in its place with a small pencil. Front dial to **Restore**: it is as it was. **Remove** one, and bring it back with **Add recipes**.
+   - Off and on: are the groups, the changed film and the removed one still as you left them?
+   - Set a Colour Profile of your own in the camera, open Studio from it, look through a few recipes, MENU: the profile is **unchanged**. The same from Natural: the camera is in Natural.
+
+T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does a tap open the right one each time? **INFO** goes through a tool's pages (Base: Parts, Blend, Camera, ISO). Is anything you use hard to find?
+   - **Parts** (Base): the rear dial picks a part, such as Tone, the front dial takes it from another recipe or film. Does the picture follow? **Undo** puts all of it back.
+
 R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Current**. When Yes / No shows, turn the **front dial**: Studio comes up over the photo.
-   - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. **How many seconds?** Do it for three recipes, one Film and one Mono.
+   - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. **How many seconds?** Do it for three recipes, one of them a film and one Mono.
    - **Down** for the tools: change the tone curve or a colour, press red. Does the photo follow? OK, then **Yes**. Is there a new JPEG that looks like the preview?
    - **By touch:** on Yes / No tap the photo: Studio opens. Tap a recipe beside the middle one, Update preview, a tool, drag a slider, and Use this look. Does each do what it says, and does the camera's own screen stay out of it?
    - Studio over Live View afterwards: that recipe is **not** changed.
@@ -67,14 +79,14 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 ## Studio and photos
 
 9. **Moving around Studio.** Off and on, open Studio at once: it opens and stays open.
-   - On the recipes: the **rear dial** goes through Colour, Film, Mono..., the **front dial** through the signs beside them (New, Rename... Photo, Settings), OK does it. **Left / Right** is the recipe.
+   - On the recipes: the **rear dial** goes through the lists, the **front dial** through the signs beside them (New, Rename... Photo, Settings), OK does it. **Left / Right** is the recipe.
    - **Down** from a recipe: you are in a tool at once. **Touch the signs at the foot**: does the right one open each time, also with a thumb? Then the same with the keys (MENU, a dial, OK).
    - Do you always know where you are and how to get back? Do the two dials feel right? Is too much of the picture covered?
    - The same on Mono, a film and a camera mode.
 10. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
-   (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
+   (Base and Finish, INFO; the border is under Effects, Down). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
-11. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
+11. **Film.** Portra 400 from Colour and Tri-X 400 from Mono, a photo of each: as in Live View?
 12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: see test A. Then Play, a RAW, OK, RAW Data Edit, Current: see test R.
 
 ## Once, when it suits you

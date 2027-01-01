@@ -42,9 +42,9 @@ struct se_view {
 enum strip_sub { SB_NONE, SB_COPY = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* what an action or the tools' row opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
+                 SB_BRING,                  /* a visit's first (D272): recipes the card's file lacks */
                  SB_SETS,                   /* the groups (D430): which the one shown is in, a new one, another name, away */
-                 SB_DROP,                   /* ... Delete a group? */
-                 SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
+                 SB_DROP };                 /* ... Delete a group? */
 enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
 enum { SO_COUNT = 7 };                      /* a recipe's actions, by strip_item (so_item, stripui.h) */
 extern const signed char so_item[SO_COUNT];

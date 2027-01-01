@@ -10,9 +10,9 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 
 | In the recipe list | |
 |---|---|
-| Front dial, Left / Right | choose a recipe |
-| Rear dial | Colour, Film, Mono, Camera, Art. Film has the film presets, which never change; Colour and Mono have your own recipes. Camera and Art hold the picture modes ticked in the camera's own menu |
-| Up | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Favourite**, **Delete**, **Photo**, **Add recipes** (the starters, and looks from an OM-3 or E-P7 card), **Settings**. Left / Right or the front dial picks, OK does it |
+| Left / Right | choose a recipe |
+| Rear dial | your favourites (the star) and groups, then Colour, Mono, Art, Stock, round and round. Colour and Mono have your recipes, then the films. Art and Stock hold the picture modes ticked in the camera's own menu |
+| Front dial | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Delete** (on a film **Remove**, on one you changed **Restore**), **Groups** (the star), **Photo**, **Add recipes** (the starters, films you removed, and looks from an OM-3 or E-P7 card), **Settings**. **OK** does it |
 | Down | edit: the tool you used last |
 | INFO | recipe card |
 | OK | use it and shoot |
@@ -21,23 +21,28 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 The white line shows where the keys are. Above the recipes are the lists and the signs, below them the tools, and **Up** and **Down**
 go from one to the next. With a tool open the tools stay along the bottom: tap another and it opens. With the keys, **MENU** or **Down** past
 the last row goes to the tools, either dial or Left / Right goes along them, and **Up** or **OK** goes in. **Up** from a tool's first row, or
-a tap on the recipe's name, is back at the recipes. At the end are **Copy in** (one tool's settings from another recipe) and **Undo**
+a tap on the recipe's name, is back at the recipes. The last is **Undo**
 (everything since you opened the recipe). A gold dot marks the tools that a recipe uses.
 
-In a tool: **INFO** changes the view, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
+The tools are **Base**, **WB**, **Tone**, **Colour**, **Grade** and **Finish**. Some have several pages, named at the top: **INFO** goes to the
+next. Base starts with **Parts**: where the white balance, tone, colour, grade and finish of this recipe are from. The rear dial picks a
+part, the front dial takes it from another recipe or film. Mono has **Filter** (with toning) and **Copy in** (one tool's settings from another
+recipe) instead.
+
+In a tool: **INFO** changes the page, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
 dial has one. Everything also works by touch.
 
 ## Films and recipes
 
 A **film** is what you start from and never changes. A **recipe** is what you make. Choose either and press **OK** to shoot with it.
-Change a film and your version is saved as a recipe: [Your recipes](RECIPES.md).
+Change a film and your version stands in its place, until you press **Restore**: [Your recipes](RECIPES.md).
 
 ## Three colour and three mono slots
 
 The camera has Color Profiles 1 to 3 and Monochrome Profiles 1 to 3 (C1 to C3 and M1 to M3), and a recipe is put into one of them.
 Studio starts with C1 and M1.
 
-- **To fill C2 or C3:** in the recipe list, **Up**, **Settings**, **Colour**: choose 1, 2 or 3 (**Mono** for M1 to M3). Opened from one of the
+- **To fill C2 or C3:** in the recipe list, front dial to **Settings**, **OK**, **Colour**: choose 1, 2 or 3 (**Mono** for M1 to M3). Opened from one of the
   camera's own picture modes, Studio puts the next recipe there.
 - **From a profile that is already on,** Studio puts the recipe into that one.
 - **To change between them:** the camera's menu, **Picture Mode**. Turning a dial on Picture Mode in the Super Control Panel does not reach
@@ -47,9 +52,9 @@ Studio starts with C1 and M1.
 
 Both belong to a recipe.
 
-- **ISO:** in the edit screen, the **ISO** tool. Choose **None** to leave the ISO alone. Your own ISO comes back with the next recipe
+- **ISO:** in the edit screen, **Base**, **INFO** to the **ISO** page. Choose **None** to leave the ISO alone. Your own ISO comes back with the next recipe
   that has none, or with a camera picture mode. Choose one before you take the card out, or the camera stays on the recipe's ISO.
-- **Border:** **Effects**, press **Down**, **Border**. White or black, five widths. It is in the JPEG.
+- **Border:** **Finish**, **INFO** to **Effects**, press **Down**, **Border**. White or black, five widths. It is in the JPEG.
 
 ## Crops: 5:4, 21:9 and XPan
 
@@ -89,7 +94,7 @@ A new JPEG or ORF taken with a colour recipe carries it, and LookLab can open it
 To use a recipe on a photo you have already taken: play it (it needs the RAW), **OK**, **RAW Data Edit**, **Current**. When
 the camera asks Yes or No, turn a dial or tap the photo: Studio opens over the preview.
 
-- The front dial goes through the recipes, the rear dial through the lists (Colour, Film, Mono). Nothing changes yet.
+- The front dial goes through the recipes, the rear dial through the lists (your groups, Colour, Mono). Nothing changes yet.
 - The **red record button** updates the preview: the camera develops the RAW with that recipe. The recipes shrink to one line so that you see
   the photo. Press it again, or Up or Down, to have them back.
 - **Down** opens the tools. What you change is for this photo only: the recipe stays as it is. Press the red button to see it.
@@ -100,7 +105,7 @@ sliders, **Update preview** and **Use this look**; a tap on the photo hides the 
 
 ## A saved photo instead of Live View
 
-In the recipe list press **Up** and choose **Photo**. Studio shows the newest JPEG of
+In the recipe list turn the front dial to **Photo** and press **OK**. Studio shows the newest JPEG of
 the card. The front dial, Left and Right or a swipe go through the photos as in Play; the rear dial goes between Live View, the photo and its middle at full size
 (with a RAW). INFO says more about the photo. Press OK and choose a recipe: the photo follows. When you edit one, press the **red record button** to update the
 preview; the sign at the top right is red while there is something to update. On Live View the red button is the camera's own. The file on the card is never changed. Next time Studio opens on Live View again.

@@ -68,9 +68,11 @@ Before it is built: the parts' engine (D341: `ff_source`, `ws_part_take`, `ws_ed
 not in the mock-up: Solarised and a photographer's own .ISP are swapped, not opened; the colour mix of five black and white films neither.
 Heaviest screen in 36,000 random keys and taps: 387 records, 62 KB. A strength per part is not in it.
 
-## Round five, a mock-up: groups (1 January)
+## Round five: groups (1 January), built
 
-The same page and patch, laid over the module of card 0087-f66eac63. Waits for the owner's answer; nothing is built.
+The same page and patch, laid over the module of card 0087-f66eac63. The owner said yes ("Let's make
+sure we can delete groups too"); rounds four and five are built in CADCOLOR 0.88 (D430 to D434), not camera-tested. Where it differs: deleting a
+group, Remove and Restore ask first; an edit of a film is a recipe of the film's name that stands in its place. Keys: `omkit3/STRIP-TEST-PLAN.md`.
 
 - **The rear dial**: a star (Favourites), the photographer's own groups, a thin line, then Colour, Mono, Art, Stock (Camera renamed). Round and
   round. Without groups made it is the star and four words. A group with nothing in it is not on the dial. Left and Right are the recipes, as on
@@ -83,6 +85,6 @@ The same page and patch, laid over the module of card 0087-f66eac63. Waits for t
 - **Remove** (Delete's place on an untouched film): off the lists and out of the groups' sight; Add recipes lists it first and puts it back where
   it was.
 
-For the build: groups need a place on the card (a line each in RECIPES.TXT, by recipe name, would let LookLab edit them; a rename must follow, as
+Notes for the build, all done: groups need a place on the card (a line each in RECIPES.TXT, by recipe name, would let LookLab edit them; a rename must follow, as
 `nav_renamed` does). Deleting a recipe from inside a group goes to Colour in the mock-up; it should stay in the group. On a RAW in Play, Art and
 Stock may not apply. Three runs of random keys and taps, 494,000 in all: no fault, heaviest screen 66 KB.
