@@ -426,6 +426,31 @@ static void t_open(struct display_list *d,int top,int v,int at)
     nsign(d,order[at],NX(at),y-1,11,T_CREAM);notch(d,top+14-2,NX(at));
     q_more(d,466);q_views(d,471);
 }
+/* The owner's other idea: the recipes across the top as Studio's header, only the name of it left once the tools are open */
+static void h_top(struct display_list *d,int to)
+{
+    su_box(d,0,0,SU_W,to,0,T_BG,0xdc);
+    for(int i=0;i<14;i++)su_box(d,0,to+i*3,SU_W,3,0,T_BG,(unsigned)(0xdc*(14-i)*(14-i)/225));
+}
+static void h_name(struct display_list *d)
+{
+    for(int i=0;i<12;i++)su_box(d,0,i*4,SU_W,4,0,T_BG,(unsigned)(0xb0*(12-i)/12));
+    su_mid(d,360,26,16,400,T_CREAM,su_title(&style,C(1)));
+}
+static void h_list(struct display_list *d)
+{
+    h_top(d,160);su_tabs(d,&style,30);vcards(d,-264);
+    nscrim(d,424);t_row(d,449,-1,1);
+}
+static void h_tools(struct display_list *d,int at)
+{
+    int t=order[at],x=NX(at);
+    h_name(d);nscrim(d,344);t_row(d,388,at,1);
+    su_box(d,x-39,354,78,74,12,T_CREAM,255);st_tri(d,x,433,9,2,T_CREAM);
+    nsign(d,t,x,t==WT_ISO?392:382,t==WT_ISO?25:20,T_BG);if(t!=WT_ISO)su_mid(d,x,420,17,74,T_BG,vshort[t]);
+    if(nused>>t&1)st_dot(d,x+30,363,3,0xb0601cu);
+    q_more(d,466);
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -455,6 +480,9 @@ static void shot(const char *name,int what,int a,int b)
     if(what==21)t_tools(&d,a,b);
     if(what==22)t_open(&d,b==5?178:276,a,b);
     if(what==23)t_peek(&d);
+    if(what==24)h_list(&d);
+    if(what==25)h_tools(&d,a);
+    if(what==26){h_name(&d);q_more(&d,466);q_views(&d,471);}
     if(what==5)strip_frame(&d,&style);
     u32 n=display_finish(&d);CHECK(n);
     CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
@@ -518,6 +546,7 @@ int main(void){
         for(int k=3;k<6;k+=2){snprintf(q,12,"t%d_t%d",v,k);shot(q,21,v,k);style.ws_tool=order[k];snprintf(q,12,"t%d_r%d",v,k);shot(q,22,v,k);}
     }
     shot("t_peek",23,0,0);
+    shot("h_list",24,0,0);shot("h_t3",25,3,0);shot("h_t5",25,5,0);style.ws_tool=order[5];shot("h_r5",26,0,0);
     film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }

@@ -101,3 +101,11 @@ that from the recipes and from an open tool page.
    page shows all nine icons, faint, with gold dots on the tools in use.
 
 The three dots for More are not drawn on every screen of 2 and 3; the build needs to settle where they go.
+
+## Recipes across the top (1 January, the owner's idea)
+
+`recipes-on-top.jpg`: the recipes are Studio's header and shrink to the recipe's name when the tools open at the foot. The keys are the
+concertina's. It separates recipes from tools best, and the name as a title reads well over a tool. Solid shade on the recipe page is
+about the same as in take 3 (216 of 480 lines against 222), but at both ends: the clear band in the middle is 180 lines against 216, and
+the sky, which a recipe changes a lot, is under the cards. The eye also goes from top to foot on Down. Take 3 stays the recommendation.
+Not known: whether the camera draws readouts of its own along the top in Studio; check on the camera before building this one.
