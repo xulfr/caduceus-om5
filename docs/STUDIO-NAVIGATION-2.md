@@ -52,14 +52,8 @@ The owner said yes to it, with a larger tools' row (D338). The page also shows s
 Not in the module and on no card. `tools/design/nav3/films.patch` is laid over a copy of CADCOLOR by `build.sh`; the page compares it with
 the module as it is, both with 32 films. The films' values are the fitted ones of D341 (`filmfit_data.h`, a copy of the module's on claude/project-thread-40cxky); only Solarised's are made up. What it proposes:
 
-- **Lists**: no Film list. Films are in Colour and Mono after the favourites and your own recipes, with a cassette by the name; a LUT has a cube.
-  A recipe without colour is in Mono and keeps the colour tools. Films go by kind: Portrait, Everyday, Slide, Cinema, Special, B&W film
-  (`nav_film_group`); a favourite is among your own. Three ways through them, all at full size (the first try, a grid of names on Up, was
-  turned down: one more key, and too small):
-  1. **recommended**: the rear dial goes round Mine, the kinds, Mono, B&W film, Camera, Art, back on the film seen last in each; Left and Right
-     go one on, over into the next kind. Art is one turn back from Mine, Mono's own recipes four.
-  2. the same stops on Left and Right, and the rear dial runs along the whole line.
-  3. a kind is one frame, a pack: Down opens it, MENU closes it; the rear dial as on the card (Colour, Mono, Camera, Art).
+- **Lists**: no Film list. First try: films by kind (Portrait, Cinema ...), three ways through them. Turned down: a film is not for one
+  kind of picture. Now see round five below.
 - **Parts** (Base's first page): WB, Tone, Colour, Grade, Finish, each with its picture and the film or recipe it is from. The rear dial picks
   a part, the front dial takes it from another one; None switches it off; All is the whole recipe. It takes the place of Copy a tool in.
   A tap on the picked part goes into its tool.
@@ -73,3 +67,22 @@ the module as it is, both with 32 films. The films' values are the fitted ones o
 Before it is built: the parts' engine (D341: `ff_source`, `ws_part_take`, `ws_edit`) takes the place of the mock-up's comparing. Its limits are
 not in the mock-up: Solarised and a photographer's own .ISP are swapped, not opened; the colour mix of five black and white films neither.
 Heaviest screen in 36,000 random keys and taps: 387 records, 62 KB. A strength per part is not in it.
+
+## Round five, a mock-up: groups (1 January)
+
+The same page and patch, laid over the module of card 0087-f66eac63. Waits for the owner's answer; nothing is built.
+
+- **The rear dial**: a star (Favourites), the photographer's own groups, a thin line, then Colour, Mono, Art, Stock (Camera renamed). Round and
+  round. Without groups made it is the star and four words. A group with nothing in it is not on the dial. Left and Right are the recipes, as on
+  the card; Up does nothing.
+- **A group** is a name and a list of names: recipes, films, LUTs, ART filters and Stock modes alike, in the order they were put in; one
+  recipe can be in several. Favourites is the first group and cannot be renamed or deleted. In the mock-up 24 a group and 6 groups.
+- **The star among the actions** opens the groups: a tick each, then New group. OK puts in or takes out and closes; INFO renames, the trash
+  deletes the group, never what is in it (it does not ask). A favourite is one press more than on the card.
+- **Colour and Mono** hold everything: yours first, then films and imports from A to Z, whatever they came from.
+- **Remove** (Delete's place on an untouched film): off the lists and out of the groups' sight; Add recipes lists it first and puts it back where
+  it was.
+
+For the build: groups need a place on the card (a line each in RECIPES.TXT, by recipe name, would let LookLab edit them; a rename must follow, as
+`nav_renamed` does). Deleting a recipe from inside a group goes to Colour in the mock-up; it should stay in the group. On a RAW in Play, Art and
+Stock may not apply. Three runs of random keys and taps, 494,000 in all: no fault, heaviest screen 66 KB.

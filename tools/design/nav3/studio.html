@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Studio: films and recipes you can take apart</title>
-<meta name="claude:search" content="An interactive mock-up of a camera's Studio screen: films among the recipes, the parts each is made of, and the editing tools in seven groups.">
+<title>Studio: recipes in groups</title>
+<meta name="claude:search" content="An interactive mock-up of a camera's Studio screen: recipes, films and the camera's modes under Favourites, groups the photographer names, Colour, Mono, Art and Stock, with the editing tools in seven places.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#121315,#eceef0);--soft:light-dark(#55595f,#a5aab2);--hit:#ff4f00}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -29,7 +29,7 @@ small{display:block;color:var(--soft);font-size:14px;margin-top:10px;max-width:7
 @media(min-width:821px){.dials{display:grid;gap:12px}}
 </style></head><body><main>
 <h1>Studio</h1>
-<div class="ver" role="group" aria-label="Version"><button data-v="a" aria-pressed="true">1. Kinds on the dial</button><button data-v="b" aria-pressed="false">2. Kinds on ◀ ▶</button><button data-v="c" aria-pressed="false">3. Packs</button><button data-v="before" aria-pressed="false">On the card now</button></div>
+<div class="ver" role="group" aria-label="Version"><button data-v="a" aria-pressed="true">As it comes</button><button data-v="b" aria-pressed="false">With two groups made</button><button data-v="before" aria-pressed="false">On the card now</button></div>
 <p id="way"></p>
 <div class="cam"><canvas id="c" width="1440" height="960" aria-label="Camera screen"></canvas>
 <div class="keys"><div class="dials">
@@ -39,7 +39,13 @@ small{display:block;color:var(--soft);font-size:14px;margin-top:10px;max-width:7
 </div></div>
 <p id="say" aria-live="polite"></p>
 <div class="go" id="go" role="group" aria-label="Go to"></div>
-<section><h2>Tools</h2>
+<section><h2>Recipes</h2><ul>
+<li>★ Favourites comes first on the rear dial, then any groups you make, then Colour, Mono, Art and Stock.</li>
+<li>A group is a list you name. It can hold recipes, films, LUTs, Art filters and Stock modes together, and one recipe can be in several groups.</li>
+<li>To put one in: turn the front dial to the star, press OK, pick the group, press OK. New group is there too.</li>
+<li>Everything stays in Colour or Mono as well: yours first, then the films and LUTs from A to Z.</li>
+<li>Films you never use can be removed with the Bin button. Add recipes brings them back.</li></ul>
+<h2>Tools</h2>
 <div class="tw"><table><thead><tr><th>New</th><th>Holds</th><th>Was</th></tr></thead><tbody id="tools"></tbody></table></div>
 <h2>Editing</h2><ul><li>Any change stays on the recipe or film you're in. A small pencil marks an edited film.</li><li>Restore brings the original back. It takes Delete's place while there are changes.</li><li>New from this is the only thing that makes a copy.</li><li>Solarised's parts can be swapped, but not edited. The same goes for the colour mix of Double-X, Old Ortho, Ortho Toned, Tri-X HC and Tri-X SHC. This page lets you edit them anyway.</li></ul>
 <h2>Every screen</h2><div class="grid" id="grid"></div></section>
@@ -73,9 +79,9 @@ function code(id){return codes[id]||(codes[id]=(async()=>{
   const zip=Uint8Array.from(atob($('w-'+id).textContent),c=>c.charCodeAt(0));
   return WebAssembly.compile(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())})())}
 const photo=new Image();photo.src='data:image/jpeg;base64,@PHOTO@';await photo.decode();
-const ways={a:'Rear dial: Mine, the kinds of film, Mono, its films, Camera, Art, and round again. ◀ ▶: one recipe or film at a time.',b:'◀ ▶: the kinds. Rear dial: one recipe or film at a time, so a quick spin goes far.',c:'Each kind of film is one frame. ▼ opens it, MENU closes it. Rear dial: Colour, Mono, Camera, Art, as on the card.',before:'The version on the card, with all 32 films.'};
-const fresh=async v=>{const m=await studio(v=='before'?v:'now');m.way('abc'.indexOf(v));return m};
-const both={};for(const v of ['a','b','c','before'])both[v]=await fresh(v);
+const ways={a:'You start with Favourites and the four lists. Groups only show once you make one.',b:'Street and Holiday are groups you might have made.',before:'The version on the card, with all 32 films.'};
+const fresh=async v=>{const m=await studio(v=='before'?v:'now');m.way(v=='b'?1:0);return m};
+const both={};for(const v of ['a','b','before'])both[v]=await fresh(v);
 let M=both.a,ver='a';$('way').textContent=ways.a;
 const K={};'UP DOWN LEFT RIGHT OK MENU INFO BIN REAR FRONT'.split(' ').forEach((n,i)=>K[n]=M.code(i));
 const pc=document.createElement('canvas');pc.width=W;pc.height=H;
@@ -136,16 +142,19 @@ window.studio={get M(){return M},key,draw};
 
 /* ---- the sweep ---- */
 const rep4=(n,k)=>Array(n).fill(k),into=(n)=>['DOWN','MENU',...rep4(Math.abs(n),n<0?'LEFT':'RIGHT'),'UP'];     // from a recipe: the HSL page, its row, n along, in
-const R=(n)=>rep4(n,'RIGHT'),by=f=>({a:f('a'),b:f('b'),c:f('c')}),plus=(a,...k)=>by(v=>[...a[v],...k]);
-const port={a:['R+'],b:['RIGHT'],c:R(6)},cine={a:rep4(4,'R+'),b:R(4),c:R(9)},bw={a:rep4(3,'R-'),b:rep4(3,'LEFT'),c:['R+',...R(6)]},art={a:['R-'],b:['LEFT'],c:rep4(3,'R+')};
-const P400={a:['R+','RIGHT'],b:['RIGHT','R+'],c:[...R(6),'DOWN','RIGHT']},parts=into(-3),inparts=plus(P400,...parts),swap=plus(inparts,...R(3),...rep4(5,'F+')),edited=plus(swap,'MENU','MENU'),trix={a:[...bw.a,...R(6)],b:[...bw.b,...rep4(6,'R+')],c:[...bw.c,'DOWN',...R(6)]},restore=plus(edited,...rep4(4,'F+'),'OK');
-const go=[['Portrait films',port],['Cinema films',cine],['B&W films',bw],['Art',art],['Portra 400 in parts',inparts],['Swap its colour',swap],['Edited',edited],['Restore',restore],['Its sliders',plus(P400,'DOWN','INFO')]];
+const R=(n)=>rep4(n,'RIGHT'),by=f=>({a:f('a'),b:f('b')}),plus=(a,...k)=>by(v=>[...a[v],...k]),on=(n,...k)=>by(v=>[...rep4(v=='b'&&n?n+2:n,'R+'),...k]),only=k=>({b:k});
+const fav=on(0),P400=on(0,'RIGHT'),colours=on(1),films=on(1,...R(20)),mono=on(2),art=on(3),stock=on(4),sets=plus(P400,...rep4(3,'F+'),'OK'),
+ name=by(v=>[...sets[v],...rep4(v=='a'?1:3,'F+'),'OK']),made=plus(name,'OK'),street=only(['R+']),holiday=only(['R+','R+']),parts=into(-3),inparts=plus(P400,...parts),swap=plus(inparts,...R(3),...rep4(5,'F+')),edited=plus(swap,'MENU','MENU'),restore=plus(edited,...rep4(4,'F+'),'OK'),
+ remove=plus(films,'BIN'),off=plus(remove,'RIGHT','OK'),more=plus(off,...rep4(6,'F+'),'OK');
+const go=[['Favourites',fav],['Street',street],['Put it in a group',sets],['Make a group',name],['Colour',colours],['Films in Colour',films],['Mono',mono],['Art',art],['Stock',stock],['Portra 400 in parts',inparts],['Its sliders',plus(P400,'DOWN','INFO')]];
 const was=(a,b)=>({...a,before:b}),same=(k,b)=>({...by(()=>k),before:b||k});
-const shots=[['Recipes',same([])],['Portrait films',port],['Portra 400',was(P400,['R+',...R(14)])],['Cinema films',cine],['Tri-X',trix],['Art',was(art,rep4(4,'R+'))],['Portra 400, taken apart',inparts],['Its colour from another film',swap],['Edited',edited],['Restore',restore],
+const shots=[['Favourites',fav],['Street, a group',street],['Holiday, a group',holiday],['The groups it is in',sets],['Naming a new group',name],['The new group',made],
+ ['Colour: yours first',was(colours,[])],['Colour: then films and LUTs',was(films,['R+',...R(11)])],['Mono',was(mono,['R+','R+'])],['Art',was(art,rep4(4,'R+'))],['Stock',was(stock,rep4(3,'R+'))],['Removing a film',remove],['Add recipes brings it back',more],
+ ['Portra 400, taken apart',inparts],['Its colour from another film',swap],['Edited',edited],['Restore',restore],
  ['Recipe card',was(plus(P400,'INFO'),['INFO'])],['Base: blend',was(plus(inparts,'INFO'),into(-3))],['Base: camera',was(plus(inparts,'INFO','INFO'),[...into(-3),'INFO'])],['Base: ISO',was(plus(inparts,'INFO','INFO','INFO'),into(5))],
- ['White balance',same(into(-2))],['Tone',was(plus(P400,...into(-1)),into(-1))],['Colour',was(plus(P400,'DOWN'),['DOWN'])],['Colour: all',was(plus(P400,'DOWN','INFO'),['DOWN','INFO'])],['Colour: wheel',was(plus(P400,'DOWN','INFO','INFO'),['DOWN','INFO','INFO'])],
- ['Colour: overall',was(plus(P400,'DOWN','INFO','INFO','INFO'),into(1))],['Grade',was(plus(P400,...into(1)),into(2))],['Finish: detail',same(into(2),into(3))],['Finish: effects',same([...into(2),'INFO'],into(4))],
- ['Mono filter',{a:[...rep4(6,'R+'),...into(1)],b:[...R(6),...into(1)],c:['R+',...into(1)],before:['R+','R+',...into(-2)]}]];
+ ['White balance',was(plus(P400,...into(-2)),into(-2))],['Tone',was(plus(P400,...into(-1)),into(-1))],['Colour',was(plus(P400,'DOWN'),['DOWN'])],['Colour: all',was(plus(P400,'DOWN','INFO'),['DOWN','INFO'])],['Colour: wheel',was(plus(P400,'DOWN','INFO','INFO'),['DOWN','INFO','INFO'])],
+ ['Colour: overall',was(plus(P400,'DOWN','INFO','INFO','INFO'),into(1))],['Grade',was(plus(P400,...into(1)),into(2))],['Finish: detail',was(plus(P400,...into(2)),into(3))],['Finish: effects',was(plus(P400,...into(2),'INFO'),into(4))],
+ ['Mono filter',was(plus(mono,...into(1)),['R+','R+',...into(-2)])]];
 const tools=[['Base','Parts, blend, camera base, ISO','Base, Copy in, ISO'],['WB','White balance','WB'],['Tone','Tone curve, red, green, blue','Tone'],['Colour','HSL, overall saturation (new), channel mix','HSL, Mix'],['Grade','Shadow, midtone, highlight colour','Grade'],['Finish','Sharpness, grain, glow, effects, border','Detail, Effects'],['Undo','Back to how it was opened','Undo']];
 const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
 for(const t of tools){const r=el('tr');t.forEach((w,i)=>r.append(el(i?'td':'th',w)));$('tools').append(r)}
@@ -171,8 +180,8 @@ async function sweep(){
 document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{
   ver=b.dataset.v;M=both[ver];$('way').textContent=ways[ver];document.querySelectorAll('[data-v]').forEach(o=>o.setAttribute('aria-pressed',o==b));clock();draw();sweep()}));
 for(const [n,k] of go){const b=el('button',n);$('go').append(b);b.addEventListener('click',async()=>{       // a fresh Studio, taken there
-  const v=ver=='before'?'a':ver;
-  both[v]=await fresh(v);both[v].time(1);if(ver!=v)document.querySelector('[data-v=a]').click();
+  const v=k[ver]?ver:k.a?'a':'b';
+  both[v]=await fresh(v);both[v].time(1);if(ver!=v)document.querySelector(`[data-v=${v}]`).click();
   M=both[v];clock();for(const q of k[v])press(M,q);draw();cv.scrollIntoView({block:'nearest'})})}
 sweep();
 })();

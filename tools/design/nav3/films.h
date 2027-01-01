@@ -51,15 +51,18 @@ static int (*nav_of)(int item);
 /* The sources a part can be taken from: 0 none, the films and imports as they came, then your recipes */
 static int (*nav_sources)(void), (*nav_from)(int part);         /* nav_from: the one a part of the recipe in the tools is from, -1 none of them */
 static const char *(*nav_source)(int i);
-static const unsigned char *lib_film_row;    /* by colour item: the kind of film it is, 1.. ; 0 none */
-/* The ways through the long lists: 0 the rear dial goes by kind, 1 Left and Right do and the rear dial runs along, 2 packs to open */
-static int nav_way;
-#define NAV_GROUPS 7
-static const char *const nav_group_names[NAV_GROUPS]={"","Portrait","Everyday","Slide","Cinema","Special","B&W film"};
-static const unsigned char nav_film_group[NAV_FILMS]={5,2,3,3,2,4,2,2,3,3,2,1,1,1,1,5,2,2,4,4,2,5,2,6,6,6,6,6,6,6,6,6};
-/* The stops: yours, the five kinds of colour film, Mono, its films, the camera's modes */
-enum { NS_MINE, NS_MONO=6, NS_BW, NS_CAMERA, NS_ART, NS_COUNT };
-static const char *const nav_stops[NS_COUNT]={"Mine","Portrait","Everyday","Slide","Cinema","Special","Mono","B&W film","Camera","Art"};
-static int (*nav_stop)(int item), (*nav_stop_any)(int stop), (*nav_group)(int item), (*nav_pack)(int item);      /* nav_pack: the kind whose closed pack this frame is */
-static int nav_kept[NAV_GROUPS], nav_open, nav_last[NS_COUNT]={-100,-100,-100,-100,-100,-100,-100,-100,-100,-100};
+static const unsigned char *lib_film_row;    /* by colour item: 1 a film or an import, listed after yours from A to Z; 2 one taken off the lists (Add recipes has it); 0 yours */
+/* Favourites and the groups the photographer makes: names of recipes, films and the camera's modes alike, in the order they were put in */
+#define NAV_SETS 7
+#define NAV_HOLD 24
+struct nav_set { char name[16]; int n; char who[NAV_HOLD][24]; };
+static struct nav_set nav_sets[NAV_SETS]={{"Favourites",0,{{0}}}};
+static int nav_nsets=1,nav_open;             /* nav_open: 1 + the one the dial is on, 0 one of the camera's four lists */
+static int nav_naming;                      /* a group's name is being written: 1 + the group; nav_nsets + 1 a new one */
+/* The dial's stops: the groups, then these */
+enum { NK_COLOUR, NK_MONO, NK_ART, NK_STOCK, NK_COUNT };
+static const char *const nav_kinds[NK_COUNT]={"Colour","Mono","Art","Stock"};
+static int nav_last[NAV_SETS+NK_COUNT];     /* by group, then by list: 1 + the item it was left on (items below 0: as they are); 0 none */
+static int (*nav_items)(int set,short *out), (*nav_stop)(void), (*nav_stop_any)(int stop), (*nav_in)(int item,int set);   /* nav_in: set -1 any */
+static const char *(*nav_name)(int item);
 #endif

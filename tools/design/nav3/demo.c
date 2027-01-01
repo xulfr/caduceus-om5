@@ -60,8 +60,9 @@ static void d_library(void){
     nav_n=NAV_ORIGS;
     library.copies[library.count++]=*l;library.copies[library.count++]=*q;
     for(int i=0;i<NAV_FILMS;i++)library.copies[library.count++]=nav_orig[i];
-    library.fav[1]=1;
     sync_copies();nav_fresh();
+    static const char *const fav[5]={"Beach Days","Portra 400","Tri-X 400","Gold 200","Dramatic Tone I"};
+    for(int i=0;i<5;i++){int it=nav_find(fav[i]);if(it!=0x7fff)nav_put(it,0);}
 }
 #else
 static void d_block(u8 *b,const struct nav_fit *f){
@@ -143,7 +144,14 @@ X("code") int d_code(int i){static const u32 k[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KE
 X("tap") int d_tap(int x,int y){if(!visit){reopen();return 2;}touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_TAP);calm();failed=0;return 1;}
 X("slide") void d_slide(int x0,int y0,int x,int y,int first){if(!visit)return;if(first)touch(x0,y0,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);calm();failed=0;}
 #ifdef NEW
-X("way") void d_way(int w){nav_way=w;nav_open=0;calm();sk_draw();}
+/* 1: with two groups made already */
+X("way") void d_way(int w){
+    static const char *const in[2][5]={{"Portra 400","Tri-X 400","Evening Walk","X-Tra 400","Vision3 200T"},{"Beach Days","Gold 200","Ektar 100","Warm Street","Vivid"}};
+    static const char *const names[2]={"Street","Holiday"};
+    for(int g=0;w==1&&g<2;g++){strcpy(nav_sets[1+g].name,names[g]);nav_sets[1+g].n=0;for(int i=0;i<5;i++){int it=nav_find(in[g][i]);if(it!=0x7fff)nav_put(it,1+g);}}
+    if(w==1)nav_nsets=3;
+    sk_to_stop(0);calm();sk_draw();
+}
 #else
 X("way") void d_way(int w){(void)w;}
 #endif
@@ -162,10 +170,10 @@ X("colours") struct pc_lut *d_colours(void){
     struct pc_look was;struct ph_mem *m=ph_m;int rc=0;
     memcpy(held_,&ph,sizeof(ph));want=ph_want;now_=ph_now;
     ph_m=&d_mem;ph.on=1;ph.info.iso=200;
-    if(!d_have){d_make(d_mem.block,0,0,0,0,100,0,0);pc_load(&was,d_mem.block);pc_photo(d_node,&was,0,PC_NODES);d_have=1;}
+    if(!d_have){d_make(d_mem.block,0,0,0,0,100,0,0);pc_load(&was,d_mem.block);pc_photo(d_node,&was,0,PC_NODES,PC_ALL);d_have=1;}
     ph_follow();ph_now=ph_want;
     for(int i=0;i<6&&(rc=ph_make())<0;i++){step(NULL);if(queued)flush_job();}
-    if(rc==1)pc_table(d_mem.lut,d_node,&d_mem.tables,0,PC_NODES);else pc_same(d_mem.lut);
+    if(rc==1)pc_table(d_mem.lut,d_node,&d_mem.tables,0,PC_NODES,PC_ALL);else pc_same(d_mem.lut);
     memcpy(&ph,held_,sizeof(ph));ph_want=want;ph_now=now_;ph_m=m;
     return d_mem.lut;
 }
