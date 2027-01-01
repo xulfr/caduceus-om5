@@ -31,38 +31,30 @@ static void d_make(u8 *b,int contrast,int high,int mid,int low,int gain,int warm
         for(int k=0;k<7;k++)for(int n=0;n<16;n++)ff16(b+OMK_ISPB_PROFILES+224*r+32*k+2*n,k==1?1000*n:n<8?2000*n:2000*(15-n));
     }
 }
+static const struct nav_fit *nav_fit_of(int i){const struct nav_fit *f=nav_fit;while(strcmp(f->stem,nav_films[i].stem))f++;return f;}
+static struct rx_curve nav_curve(const struct nav_fit *f){
+    static const u8 in[8]={0,16,40,72,112,160,208,255};struct rx_curve c={8,{0}};
+    for(int k=0;k<8;k++){c.pt[2*k]=in[k];c.pt[2*k+1]=f->curve[k];}
+    return c;
+}
 /* OM Kit's films for the page: as recipes of Studio's own settings (NEW), or as the film files the card has now */
 #ifdef NEW
 static void nav_block(u8 *b,int gain){d_make(b,0,0,0,0,gain,0,0);}
-static int d_hold(int v,int n){return v<-n?-n:v>n?n:v;}
 static void d_film(int i,struct studio_copy *c){
-    const struct nav_film *f=nav_films+i;signed char *v=c->values,*x=c->x;
-    memset(c,0,sizeof(*c));strcpy(c->look.name,f->name);
-    c->look.contrast=(signed char)d_hold(f->con,2);c->look.highlights=(signed char)d_hold(f->hi,7);c->look.midtones=f->mid;c->look.shadows=(signed char)d_hold(f->lo,7);
-    v[EV_BLACKS]=(signed char)(f->lo>1?f->lo-1:0);v[EV_WHITES]=(signed char)(f->hi<-1?-1:0);
-    for(int k=0;k<12;k++){
-        c->look.sat[k]=f->sat[k];
-        c->look.hue[k]=v[EV_HUE+k]=(signed char)(k==0?f->warm/2:k==11||k==10?-f->g:k==6||k==7?f->b/2:0);
-        c->look.light[k]=v[EV_LIGHT+k]=(signed char)(k==6||k==7?-(f->sat[k]>0?f->sat[k]/2:0):k>8?d_hold(f->sat[k],2)/2:0);
-    }
-    const signed char rgb[3]={f->r,f->g,f->b};
-    for(int k=0;k<3;k++){x[RX_RGB+5*k+1]=rgb[k];x[RX_RGB+5*k+3]=(signed char)(-rgb[k]/2);}
-    x[RX_FILM]=(signed char)(i+1);x[RX_FILM+2]=(signed char)(f->mono?-10:d_hold((f->gain-100)/5,9));x[RX_WB]=RXW_DAYLIGHT;
-    if(!f->mono){
-        v[EV_MIX+1]=(signed char)(f->warm/2);v[EV_MIX+5]=(signed char)(-f->warm/3);
-        v[EV_TINTS]=8;v[EV_TINTS+1]=(signed char)(f->b>0?f->b:0);v[EV_TINTS+4]=1;v[EV_TINTS+5]=(signed char)(f->warm>1?f->warm/2:0);
-    }else if(f->r){v[EV_TINTS]=v[EV_TINTS+2]=1;v[EV_TINTS+1]=v[EV_TINTS+3]=3;}
-    static const unsigned char grain[NAV_FILMS]={1,1,0,0,0,2,1,1,2,1,3,0,1,2,1,2,1,1,2,1,1,3,2,3,2,2,2,1,2,2,2,2};
-    x[RX_GRAIN]=(signed char)grain[i];
+    const struct nav_fit *f=nav_fit_of(i);signed char *v=c->values,*x=c->x;
+    memset(c,0,sizeof(*c));strcpy(c->look.name,nav_films[i].name);
+    memcpy(v+EV_MIX,f->mix,6);v[EV_BLACKS]=f->bw[0];v[EV_WHITES]=f->bw[1];
+    for(int k=0;k<12;k++){c->look.sat[k]=f->cell[k];c->look.hue[k]=v[EV_HUE+k]=f->hue[k];c->look.light[k]=v[EV_LIGHT+k]=f->light[k];}
+    memcpy(x+RX_RGB,f->rgb,15);c->curve=nav_curve(f);
+    x[RX_FILM]=(signed char)(i+1);x[RX_FILM+2]=f->sat;
 }
 static void d_library(void){
     static const char *const yours[4]={"Evening Walk","Beach Days","Kids Indoors","Market Hall"};
     for(u32 i=0;i<library.count&&i<4;i++){memset(library.copies[i].look.name,0,LOOK_NAME+1);strcpy(library.copies[i].look.name,yours[i]);}
     for(int i=0;i<NAV_FILMS;i++)d_film(i,&nav_orig[i]);
     struct studio_copy *l=&nav_orig[NAV_FILMS],*q=l+1;       /* a LUT and a LookLab recipe, dropped into LookLab */
-    static const struct nav_film lut={"Warm Street",0,0,1,-2,1,2,4,104,2,0,-2,{1,3,2,1,0,-1,-2,-2,-2,-3,-3,-1}};
-    d_film(0,l);{struct nav_film was=nav_films[0];(void)was;}
-    strcpy(l->look.name,lut.name);l->x[RX_FILM]=NAV_FILMS+1;for(int k=0;k<12;k++)l->look.sat[k]=lut.sat[k];l->look.shadows=2;l->values[EV_BLACKS]=2;l->look.highlights=-2;l->x[RX_FILM+2]=1;l->x[RX_GRAIN]=0;
+    static const signed char warm[12]={1,3,2,1,0,-1,-2,-2,-2,-3,-3,-1};
+    d_film(0,l);strcpy(l->look.name,"Warm Street");l->x[RX_FILM]=NAV_FILMS+1;memcpy(l->look.sat,warm,12);l->x[RX_FILM+2]=1;
     l->values[EV_TINTS]=8;l->values[EV_TINTS+1]=3;l->values[EV_TINTS+4]=1;l->values[EV_TINTS+5]=4;
     d_film(5,q);strcpy(q->look.name,"Teal Harbour");q->x[RX_FILM]=0;q->values[EV_TINTS]=8;q->values[EV_TINTS+1]=5;q->look.sat[1]=3;q->look.sat[2]=2;q->x[RX_GRAIN]=1;
     nav_n=NAV_ORIGS;
@@ -72,11 +64,19 @@ static void d_library(void){
     sync_copies();nav_fresh();
 }
 #else
+static void d_block(u8 *b,const struct nav_fit *f){
+    static s16 d[3][256];static u16 cam[768],tone_[256],nodes[256];static const signed char none[6];struct rx_curve c=nav_curve(f);
+    d_make(b,0,0,0,0,100+5*f->sat,0,f->cell);
+    memcpy(cam,b+OMK_ISPB_GAMMA,1536);memcpy(tone_,b+OMK_ISPB_TONE,512);memset(d,0,sizeof(d));
+    col_put_hsl(b,f->hue,f->light);col_put_mix(b,f->mix);
+    col_tone_deltas(none,0,f->bw[0],f->bw[1],0,d);col_rgb_deltas(f->rgb,d);col_put_gamma(b,cam,(const s16(*)[256])d);
+    rc_nodes(&c,tone_,nodes);col_put_tone(b,nodes);
+}
 static void d_films(void){
-    for(int i=0;i<NAV_FILMS;i++)for(u32 k=0;k<KNOWN_FILMS;k++)if(!strcmp(known_films[k].name,nav_films[i].name)){
-        static char n[NAV_FILMS][24];const struct nav_film *f=nav_films+i;
-        strcpy(n[i],known_films[k].stem);strcat(n[i],".ISP");film_names[i]=n[i];film_there[i]=1;
-        film_make(film_files[i].data,100);d_make(film_files[i].data+80,f->con,f->hi,f->mid,f->lo,f->mono?0:100+(f->gain-100)*2,f->warm,f->sat);film_files[i].len=FILM_FILE_SIZE;
+    for(int i=0;i<NAV_FILMS;i++){
+        static char n[NAV_FILMS][24];
+        strcpy(n[i],nav_films[i].stem);strcat(n[i],".ISP");film_names[i]=n[i];film_there[i]=1;
+        film_make(film_files[i].data,100);d_block(film_files[i].data+80,nav_fit_of(i));film_files[i].len=FILM_FILE_SIZE;
     }
 }
 #endif
@@ -142,6 +142,11 @@ X("key") int d_key(int k,int n){
 X("code") int d_code(int i){static const u32 k[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_OK,OMK_KEY_MENU,OMK_KEY_INFO,OMK_KEY_DELETE,OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT};return (int)k[i];}
 X("tap") int d_tap(int x,int y){if(!visit){reopen();return 2;}touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_TAP);calm();failed=0;return 1;}
 X("slide") void d_slide(int x0,int y0,int x,int y,int first){if(!visit)return;if(first)touch(x0,y0,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);calm();failed=0;}
+#ifdef NEW
+X("way") void d_way(int w){nav_way=w;nav_open=0;calm();sk_draw();}
+#else
+X("way") void d_way(int w){(void)w;}
+#endif
 X("lift") void d_lift(int x,int y){if(visit)touch(x,y,OMK_TOUCH_LIFT);calm();}
 X("frame_bytes") int d_bytes(void){return visit&&frame?(int)(64+rd32(frame+12)):0;}
 X("frame_data") u8 *d_data(void){return (u8 *)frame;}
