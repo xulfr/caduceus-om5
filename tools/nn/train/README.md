@@ -129,8 +129,18 @@ Do not measure or export while a training runs: the memory runs out and the trai
 
 `h8` has 12 channels since step 1, the last four for the head, and BIRD.BIN has HED1 at 216: the camera's reader must know both.
 
-An animal detector is the same with other pictures: `data.py C:\animals --group animals --have C:\birds`, then `small.py` and
-`train.py` on `C:\animals`. It has no eyes or heads.
+### Animals
+
+The same with other pictures (D470, D471). `C:\animals` is the first animal network's folder (`data.py C:\animals --group animals --have
+C:\birds`); the second takes what is on the disk, with many birds among the pictures without an animal:
+
+```powershell
+C:\birdenv\Scripts\python data.py C:\animals2 --group animals --have C:\birds C:\animals --local --birds 60000 --without 33000 --with-birds 17000
+# eyes.py as above with --of animal: heads by Qwen, eyes by both, join eyes, heads by Molmo (--doubt), join heads; then small.py
+C:\birdenv\Scripts\python weigh.py C:\animals2 C:\animalrun1 C:\weights-animals.json --sure C:\birds\train.json
+C:\birdenv\Scripts\python train.py C:\animals2 C:\animalteacher --epochs 50 --wide 5 --rate 1e-3 --small 0.5 --fit 4 --start C:\teacher\best.pt
+C:\birdenv\Scripts\python train.py C:\animals2 C:\animalrun2 --epochs 60 --echo 2 --small 0.5 --fit 4 --start C:\animalrun1\best.pt --weights C:\weights-animals.json --teacher C:\animalteacher\best.pt
+```
 
 ## Licences
 

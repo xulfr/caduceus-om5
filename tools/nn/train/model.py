@@ -315,7 +315,7 @@ class Measure:
 
     def camera(self, scores, boxes, eye_scores, places, truth, ignore):
         """The best box as CADFIND makes it (D300). All cells, scores before the sigmoid"""
-        best, at = max(framed(scores, boxes, eye_scores, places), key=lambda x: x[0], default=(-99.0, None))
+        best, at = max(framed(scores, boxes, eye_scores, places, -1.6), key=lambda x: x[0], default=(-99.0, None))
         if not len(truth):
             if not len(ignore):
                 self.none.append(best)

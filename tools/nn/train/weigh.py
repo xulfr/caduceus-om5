@@ -21,6 +21,8 @@ def main():
     a.add_argument('data')
     a.add_argument('run', type=Path)
     a.add_argument('out', type=Path)
+    a.add_argument('--sure', type=Path, nargs='+', default=[], help='lists (SPLIT.json) whose marked pictures are never left out:\n'
+                   'an animal network is sure of many a bird, and that is its mistake, not a mark that is missing')
     a.add_argument('--workers', type=int, default=12)
     a = a.parse_args()
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -41,6 +43,7 @@ def main():
                     best[name] = 'bird', float(torch.where(fit >= 0.5, s[k].cpu()[:, None], -9.0).amax(0).min())
                 elif not boxes:
                     best[name] = 'none', max(float(s[k].max()), best.get(name, ('', -99.0))[1])
+    sure = {n for p in a.sure for n, b in json.loads(p.read_text()).items() if b}
     out = {}
     none = sorted((s for w, s in best.values() if w == 'none'), reverse=True)
     if none:
@@ -49,7 +52,7 @@ def main():
         if what == 'bird':
             out[name] = 2.0 if s < -0.4 else 1.0
         else:
-            out[name] = 0.0 if s > 1.5 else 3.0 if s > top else 1.5 if s > some else 0.6
+            out[name] = 0.0 if s > 1.5 and name not in sure else 3.0 if s > top else 1.5 if s > some else 0.6
     a.out.write_text(json.dumps(out))
     print({w: sum(v == w for v in out.values()) for w in sorted(set(out.values()))})
 

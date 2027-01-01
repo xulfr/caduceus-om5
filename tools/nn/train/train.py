@@ -74,7 +74,7 @@ def judged(b, e, d, k, width=net.WIDTH, height=net.HEIGHT, x=0, y=0):
     e, sizes = some(e, eyes)
     e[:, 2] = [sizes[j] for j in e[:, 3]]
     d, _ = some(d, heads)
-    out = np.concatenate([c, ign[:, None], eyes[:, None], heads[:, None], b[:, 7:]], 1)[keep]
+    out = np.concatenate([c, ign[:, None], (eyes * b[:, 5])[:, None], heads[:, None], b[:, 7:]], 1)[keep]
     for p in (out[:, 0], out[:, 2], e[:, 0], d[:, 0]):
         p += x
     for p in (out[:, 1], out[:, 3], e[:, 1], d[:, 1]):
@@ -134,7 +134,7 @@ class Pictures(Dataset):
 
     def read(self, i, need=1e9):
         """need: the length of the longer side that is of use. A JPEG at half its size decodes several times faster.
-        Gives the picture; birds x0 y0 x1 y1, not judged, eyes known, head known, number; eyes x, y, 0, number; heads x, y,
+        Gives the picture; birds x0 y0 x1 y1, not judged, eyes known (0.5: those given, but there may be more), head known, number; eyes x, y, 0, number; heads x, y,
         side, number"""
         name, boxes = self.items[i]
         path, how = str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR
@@ -151,9 +151,9 @@ class Pictures(Dataset):
             im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
         h, w = im.shape[:2]
         eyes, heads = (x.get(name) or [None] * len(boxes) for x in (self.eyes, self.heads))
-        b = np.array([[*x, e is not None, d is not None, k] for k, (x, e, d) in enumerate(zip(boxes, eyes, heads))],
+        b = np.array([[*x, 0 if e is None else 0.5 if None in e else 1, d is not None, k] for k, (x, e, d) in enumerate(zip(boxes, eyes, heads))],
                      np.float64).reshape(-1, 8)
-        e = np.array([[*p, 0, k] for k, ps in enumerate(eyes) for p in ps or ()], np.float64).reshape(-1, 4)
+        e = np.array([[*p, 0, k] for k, ps in enumerate(eyes) for p in ps or () if p], np.float64).reshape(-1, 4)
         d = np.array([[(q[0] + q[2]) / 2 * w, (q[1] + q[3]) / 2 * h, ((q[2] - q[0]) * w * (q[3] - q[1]) * h) ** 0.5, k]
                       for k, q in enumerate(heads) if q], np.float64).reshape(-1, 4)
         b[:, [0, 2]] *= w
@@ -297,7 +297,7 @@ def measure(run, loader, device):
             found = [t.cpu() for t in m.nms(s[k], box[k])]
             r.add(*found, b[k][real & ~ign, :4], b[k][real & ign, :4])
             r.camera(raw[k], box_[k], eye_raw[k], place[k], b[k][real & ~ign, :4], b[k][real & ign, :4])
-            birds = b[k][real & ~ign & (b[k][:, 5] > 0)]
+            birds = b[k][real & ~ign & (b[k][:, 5] == 1)]
             r.add_eyes(*found, eye[k], place[k], mid, birds[:, :4],
                        [e[k][(e[k][:, 2] > 0) & (e[k][:, 3] == j), :2] for j in birds[:, 7]])
             if skull:
@@ -386,7 +386,7 @@ def main():
                 heads = net_(im)
                 shown = teacher(im) if teacher else None
             parts = m.loss(heads, b[..., :4], b[..., 4] > 0, weight=a.fit, small=a.small)
-            eye = m.eye_loss(heads, e[..., :3], b[..., :4] * (b[..., 5:6] == 0))
+            eye = m.eye_loss(heads, e[..., :3], b[..., :4] * (b[..., 5:6] < 1))
             skull = m.skull_loss(heads, d[..., :3], b[..., :4] * (b[..., 6:7] == 0))
             total = parts[0] + a.eye * eye + a.head * skull
             if teacher:

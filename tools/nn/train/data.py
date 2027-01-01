@@ -2,7 +2,9 @@
 """Pictures for the bird detector, from Open Images V7 alone.
 
     python data.py OUT [--birds 40000] [--without 40000] [--workers 48]
-    python data.py OUT --group animals --have BIRDS        four-legged animals instead; BIRDS: a folder whose lists and pictures are used
+    python data.py OUT --group animals --have BIRDS        four-legged animals instead; BIRDS: folders whose pictures, and the first's
+                                                           lists, are used. --local: no training picture but theirs; --with-birds N:
+                                                           so many of the pictures without an animal have a bird (D470)
 
 Birds: every picture with a box of Bird or of a kind of bird. Without: pictures a person checked and found no bird in,
 then pictures whose labels name no bird, two in three with another animal or something easily taken for a bird. Pictures are shrunk to at most 1024 pixels wide or high as they come and kept as JPEG.
@@ -121,14 +123,18 @@ def rows(path):
         yield from csv.DictReader(f)
 
 
-def choose(split, lists, names, birds, without, rng, group='birds'):
+def choose(split, lists, names, birds, without, rng, group='birds', local=None, with_birds=0):
     """picture -> its boxes [x0, y0, x1, y1, ignore] in 0..1 (none: no bird), at most as many as asked for"""
     animals = group == 'animals'
+    feathered = {names[n] for n in BIRDS}
+    flock, beast = defaultdict(list), set()  # pictures' birds; pictures with a label that no bird explains
     bird = {names[n] for n in (MAMMALS if animals else BIRDS)}
     other = {names[n] for n in (OTHERS if animals else ANIMALS) if n in names}
     vague = {names[n] for n in VAGUE if n in names} if animals else set()      # it may be one of ours: neither one nor none
     boxes, unsure = defaultdict(list), defaultdict(list)
     for r in rows(lists['boxes']):
+        if with_birds and r['LabelName'] in feathered and r['IsDepiction'] == '0':
+            flock[r['ImageID']].append([float(r[k]) for k in ('XMin', 'YMin', 'XMax', 'YMax')])
         if r['LabelName'] in bird:           # a group, a drawing or an inside view is neither a bird nor its absence
             ignore = any(r[k] == '1' for k in ('IsGroupOf', 'IsDepiction', 'IsInside'))
             boxes[r['ImageID']].append([*(float(r[k]) for k in ('XMin', 'YMin', 'XMax', 'YMax')), int(ignore)])
@@ -140,6 +146,8 @@ def choose(split, lists, names, birds, without, rng, group='birds'):
         seen.add(r['ImageID'])
         if yes and label in vague:
             present.add(r['ImageID'])
+        if yes and (label in bird or label in vague and label != names['Animal']):
+            beast.add(r['ImageID'])
         if label in bird:
             if yes:
                 present.add(r['ImageID'])
@@ -147,11 +155,17 @@ def choose(split, lists, names, birds, without, rng, group='birds'):
                 absent.add(r['ImageID'])
         elif yes and label in other:
             animal.add(r['ImageID'])
+    # most pictures with a bird are labelled Animal too, which says nothing more if each box of Animal is a bird's
+    flock = {i for i, b in flock.items() if i not in boxes and i not in beast and (local is None or i in local)
+             and all(any(iou(x, y) > 0.5 for y in b) for x in unsure.get(i, []))}
     for i in boxes:                          # a vague box that is one of ours already goes (dedupe), others stay unjudged
         boxes[i] += unsure.get(i, [])
     # a bird confirmed on the picture but not boxed: no use either way
     seen -= present | boxes.keys()
     absent &= seen
+    if local is not None and split == 'train':       # the others are the same pictures as ever
+        boxes, seen, absent = {i: boxes[i] for i in boxes if i in local}, seen & local, absent & local
+    flock = sorted(flock)
     have = sorted(boxes)
     groups = [sorted(absent), sorted((seen - absent) & animal), sorted(seen - absent - animal)]
     for x in (have, *groups):
@@ -159,6 +173,10 @@ def choose(split, lists, names, birds, without, rng, group='birds'):
     empty = groups[0][:without]
     empty += groups[1][:(without - len(empty)) * 2 // 3]
     empty += groups[2][:without - len(empty)]
+    if with_birds:                           # after the others, which stay the same with and without them
+        rng.shuffle(flock)
+        known = set(empty)
+        empty += [i for i in flock if i not in known][:with_birds]
     print(f'{split}: {len(have)} pictures with birds; without: {len(groups[0])} checked by a person, {len(groups[1])} with '
           f'another animal and {len(groups[2])} others with no bird named')
     return {**{i: dedupe(boxes[i]) for i in have[:birds]}, **{i: [] for i in empty}}
@@ -182,8 +200,9 @@ def iou(a, b):
 
 def picture(split, name, out, have=None):
     path = out / f'{name}.jpg'
-    if have and not path.exists() and (have / split / path.name).exists():
-        os.link(have / split / path.name, path)
+    for h in have or ():
+        if not path.exists() and (h / split / path.name).exists():
+            os.link(h / split / path.name, path)
     if path.exists():
         return True
     for attempt in range(4):
@@ -214,18 +233,23 @@ def main():
     a.add_argument('--workers', type=int, default=48)
     a.add_argument('--splits', nargs='+', default=['validation', 'test', 'train'], choices=list(FILES))
     a.add_argument('--group', choices=['birds', 'animals'], default='birds')
-    a.add_argument('--have', type=Path)
+    a.add_argument('--have', type=Path, nargs='+')
+    a.add_argument('--local', action='store_true')
+    a.add_argument('--with-birds', type=int, default=0)
     a.add_argument('--limit', help='megabytes a second, or a file that holds the number')
     a = a.parse_args()
     global LIMIT
     LIMIT = Limit(a.limit)
-    lists_dir = (a.have or a.out) / 'lists'
+    a.out.mkdir(parents=True, exist_ok=True)
+    lists_dir = (a.have[0] if a.have else a.out) / 'lists'
     lists_dir.mkdir(parents=True, exist_ok=True)
     names = {n: m for m, n in csv.reader(open(fetch(BASE + CLASSES, lists_dir / 'classes.csv'), encoding='utf-8'))}
     for split in a.splits:
         lists = {k: fetch(BASE + v, lists_dir / f'{split}-{k}.csv') for k, v in FILES[split].items()}
         n = (a.birds, a.without) if split == 'train' else (a.held_out, a.held_out)
-        want = choose(split, lists, names, *n, random.Random(1), a.group)
+        local = {p.stem for h in a.have for p in (h / split).glob('*.jpg')} if a.local else None
+        more = {'train': a.with_birds, 'validation': a.with_birds // 20, 'test': 0}[split]     # the test stays as it was
+        want = choose(split, lists, names, *n, random.Random(1), a.group, local, more)
         credit = {r['ImageID']: r for r in rows(lists['info']) if r['ImageID'] in want}
         free = {i for i, r in credit.items() if '/licenses/by/' in r['License']}
         if len(free) < len(want):

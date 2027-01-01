@@ -7,7 +7,10 @@
 Open Images has no labels of birds' eyes, and the data sets that have them may not be used for weights that are published
 (D176). So two vision models with open weights (Apache 2.0), of different makers, each point at the eyes in a cut-out of every
 bird. Where they agree the eye is known, where they do not it is unknown and trains nothing. SPLIT-eyes.json: picture -> for
-each box of SPLIT.json null (unknown) or the list of its eyes [x, y] in 0..1 (empty: no eye shows).
+each box of SPLIT.json null (unknown) or the list of its eyes [x, y] in 0..1 (empty: no eye shows). A null at the list's end:
+these eyes are right, and there may be another.
+
+Animals (--of animal): point at the heads before `join` joins the eyes, which looks for them in the head (D471).
 
 Both can be stopped and started again."""
 import argparse
@@ -38,6 +41,20 @@ HEADS = {
 }
 
 
+OF_ANIMALS = {
+    'eyes': {
+        'molmo': "Point to the animal's eyes.",
+        'qwen': "Locate every visible eye of the animal in the middle of this picture. Answer with JSON only: a list like "
+                "[{\"point_2d\": [x, y]}] with one entry for each eye, or [] if no eye of the animal can be seen (seen from behind, hidden, cut off).",
+    },
+    'heads': {
+        'molmo': "Point to the animal's head.",
+        'qwen': "Locate the head of the animal in the middle of this picture, with its muzzle, but without the neck, the ears, horns or antlers. "
+                "Answer with JSON only: [{\"bbox_2d\": [x1, y1, x2, y2]}], or [] if the head cannot be seen (hidden or cut off).",
+    },
+}
+
+
 def birds(data, split):
     """(picture, number of the box, box in 0..1) of the birds that are judged, the MOST largest of a picture"""
     for name, boxes in sorted(json.loads((data / f'{split}.json').read_text()).items()):
@@ -63,11 +80,12 @@ def cut(data, split, name, box):
 
 
 class Teacher:
-    def __init__(self, name, heads=False):
+    def __init__(self, name, heads=False, of='bird'):
         os.environ.setdefault('USE_HUB_KERNELS', '0')      # or transformers fetches and runs compiled code from the hub
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
         self.heads = heads
+        self.words = OF_ANIMALS['heads' if heads else 'eyes'] if of == 'animal' else HEADS if heads else ASK
         self.torch, self.kind = torch, 'molmo' if 'molmo' in name.lower() else 'qwen'
         # Windows lends a full card main memory, and all runs ten times slower: better to run out and halve the batch
         torch.cuda.set_per_process_memory_fraction(0.8)
@@ -90,7 +108,7 @@ class Teacher:
         """For each picture its points [x, y] in its own pixels, or None if the answer cannot be read; and the texts"""
         from PIL import Image
         ims = [Image.fromarray(np.ascontiguousarray(p)) for p in pictures]
-        chats = [[{'role': 'user', 'content': [{'type': 'image', 'image': i}, {'type': 'text', 'text': (HEADS if self.heads else ASK)[self.kind]}]}]
+        chats = [[{'role': 'user', 'content': [{'type': 'image', 'image': i}, {'type': 'text', 'text': self.words[self.kind]}]}]
                  for i in ims]
         kw = {'return_metadata': True} if self.kind == 'molmo' else {}
         x = self.proc.apply_chat_template(chats, add_generation_prompt=True, tokenize=True, return_dict=True,
@@ -119,7 +137,7 @@ class Teacher:
 def point(a):
     folder = a.data / ('heads' if a.what == 'heads' else 'eyes')
     folder.mkdir(exist_ok=True)
-    ask = Teacher(a.model, a.what == 'heads')
+    ask = Teacher(a.model, a.what == 'heads', a.of)
     for split in a.splits:
         path = folder / f'{a.model.split("/")[-1]}-{split}.jsonl'
         done = {tuple(json.loads(x)[:2]) for x in path.read_text().splitlines()} if path.exists() else set()
@@ -188,20 +206,49 @@ def agree(box, w, h, first, second, others=()):
     return None if left or not out else out
 
 
+def agree_in(head, w, h, first, second):
+    """As agree, for an animal whose head (a box) is known: one turned to us has two eyes, and the second model often names one
+    of them. Those both found are right; a further one of either leaves the rest of the animal unknown (a null at the end)"""
+    if first is None or second is None:
+        return None
+    wide, high = head[2] - head[0], head[3] - head[1]
+    ok = lambda p: head[0] - 0.1 * wide <= p[0] <= head[2] + 0.1 * wide and head[1] - 0.1 * high <= p[1] <= head[3] + 0.1 * high    # noqa: E731
+    first, second = [p for p in first if ok(p)], [p for p in second if ok(p)]
+    if not first and not second:
+        return []
+    near, left, out = max(3.0, 0.12 * (wide * w * high * h) ** 0.5), list(second), []
+    for p in first:
+        q = min(left, key=lambda q: np.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h), default=None)
+        if q is not None and np.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h) <= near:
+            left.remove(q)
+            out.append(p)
+    if not out or len(out) > 2:
+        return None
+    return out if len(out) == len(first) and not left else out + [None]
+
+
 def join(a):
     for split in a.splits:
         said = []
         for name in a.models:
             path = a.data / 'eyes' / f'{name}-{split}.jsonl'
             said.append({(n, k): p for n, k, p in map(json.loads, path.read_text().splitlines())})
-        out, count = {}, dict(eyes=0, none=0, unknown=0)
+        skulls = {}
+        if a.of == 'animal':
+            lines = (a.data / 'heads' / f'{a.models[1]}-{split}.jsonl').read_text().splitlines()
+            skulls = {(n, k): p[0] for n, k, p in map(json.loads, lines) if p and len(p) == 1}
+        out, count = {}, dict(eyes=0, some=0, none=0, unknown=0)
         boxes = json.loads((a.data / f'{split}.json').read_text())
         for name, k, box in birds(a.data, split):
             h, w = cv2.imread(str(a.data / split / f'{name}.jpg'), cv2.IMREAD_REDUCED_GRAYSCALE_8).shape
             others = [b for j, b in enumerate(boxes[name]) if j != k]
-            e = agree(box, w * 8, h * 8, *(s.get((name, k)) for s in said), others)
+            two = [s.get((name, k)) for s in said]
+            if (name, k) in skulls:
+                e = agree_in(skulls[name, k], w * 8, h * 8, *two)
+            else:
+                e = agree(box, w * 8, h * 8, *two, others)
             out.setdefault(name, {})[k] = e
-            count['unknown' if e is None else 'eyes' if e else 'none'] += 1
+            count['unknown' if e is None else 'some' if None in e else 'eyes' if e else 'none'] += 1
         (a.data / f'{split}-eyes.json').write_text(json.dumps({n: [e.get(k) for k in range(len(boxes[n]))] for n, e in out.items()}))
         print(split, count)
 
@@ -228,7 +275,7 @@ def join_heads(a):
         out, count = {}, dict(heads=0, none=0, unknown=0)
         boxes = json.loads((a.data / f'{split}.json').read_text())
         for name, k, _ in birds(a.data, split):
-            h = head(eyes[name][k], *(s.get((name, k)) for s in said))
+            h = head([p for p in eyes[name][k] or () if p], *(s.get((name, k)) for s in said))
             out.setdefault(name, {})[k] = h
             count['unknown' if h is None else 'heads' if h else 'none'] += 1
         (a.data / f'{split}-heads.json').write_text(json.dumps({n: [e.get(k) for k in range(len(boxes[n]))] for n, e in out.items()}))
@@ -243,6 +290,7 @@ def main():
     a.add_argument('--models', nargs=2, default=['Molmo3-4B', 'Qwen3-VL-4B-Instruct'])
     a.add_argument('--splits', nargs='+', default=['test', 'validation', 'train'])
     a.add_argument('--what', choices=['eyes', 'heads'], default='eyes')
+    a.add_argument('--of', choices=['bird', 'animal'], default='bird')
     a.add_argument('--doubt', action='store_true', help='only the birds without an eye both models agree on')
     a.add_argument('--batch', type=int, default=32)
     a.add_argument('--workers', type=int, default=4)
