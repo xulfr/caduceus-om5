@@ -32,6 +32,19 @@ def joined(s):                           # the variations on one: the ends join,
     return [('bar', (i - 1 + d) % 9 + 1) for d in (-1, 1, -3, 3)] + [('m', 0), ('done', T[i - 1])]
 
 
+ROWS = [2, 2, 4, 3, 2, 2, 1, 2, 1]        # rows of each tool's page, on its first view
+
+
+def concertina(s):                       # D: Down a panel deeper, so More is past the page's last row
+    k, i = s
+    if k == 'm':
+        return grid(i, ('bar', 4))
+    if k == 'page':
+        t, r = i
+        return [('page', (t, r + 1)) if r + 1 < ROWS[t] else ('m', 0)]
+    return [('bar', (i - 1 + d) % 9 + 1) for d in (-1, 1, -3, 3)] + [('page', (i - 1, 0)), ('done', T[i - 1])]
+
+
 def two(s):                              # groups: rear the group (its first), front along all of them; Down as in one
     k, i = s
     if k == 'm':
@@ -67,9 +80,9 @@ def count(step, start, to_bar):              # to_bar: today Down opens HSL and 
 
 if __name__ == '__main__':
     c = [count(today, ('bar', 4), 2), count(one, ('bar', 4), 1), count(two, ('bar', FLAT.index('HSL')), 1), count(three, ('w', (0, 3)), 1),
-         count(joined, ('bar', 4), 1)]
+         count(joined, ('bar', 4), 1), count(concertina, ('bar', 4), 1)]
     c[0]['HSL'] = 1
-    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}{'A-C':>5}")
+    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}{'A-C':>5}{'D':>5}")
     for n in T + A:
         print(f'{n:16}' + f'{c[0][n]:7}' + ''.join(f'{x[n]:5}' for x in c[1:]))
     for name, l in (('tools', T), ('More', A)):

@@ -20,27 +20,27 @@ Key presses and dial clicks from a recipe in the list (`tools/design/nav_count.p
 the designs' come from a model of their keys). New, Favourite, Rename, Delete and Photo are also in the list's Options, which is shorter and stays.
 
 ```
-                  today    1    2    3  A-C
-Base                  6    5    3    5    3
-White balance         5    4    3    4    4
-Tone curve            4    3    4    3    3
-HSL                   1    2    2    2    2
-Channel mix           4    3    3    3    3
-Colour grade          5    4    4    4    4
-Detail                6    5    3    5    3
-Effects               7    6    4    4    4
-ISO                   8    7    4    3    4
-New from this        10    3    3    4    3
-Copy a tool in       11    4    4    5    4
-Undo changes         12    5    5    5    5
-Recipe card          13    6    6    4    6
-Favourite            12    5    5    5    5
-Rename               11    4    4    5    4
-Delete               12    5    5    6    5
-Settings             13    6    6    6    6
-Photo                14    7    7    5    7
-average, tools      5.1  4.3  3.3  3.7  3.3
-average, More      12.0  5.0  5.0  5.0  5.0
+                  today    1    2    3  A-C    D
+Base                  6    5    3    5    3    3
+White balance         5    4    3    4    4    4
+Tone curve            4    3    4    3    3    3
+HSL                   1    2    2    2    2    2
+Channel mix           4    3    3    3    3    3
+Colour grade          5    4    4    4    4    4
+Detail                6    5    3    5    3    3
+Effects               7    6    4    4    4    4
+ISO                   8    7    4    3    4    4
+New from this        10    3    3    4    3    5
+Copy a tool in       11    4    4    5    4    6
+Undo changes         12    5    5    5    5    7
+Recipe card          13    6    6    4    6    8
+Favourite            12    5    5    5    5    7
+Rename               11    4    4    5    4    6
+Delete               12    5    5    6    5    7
+Settings             13    6    6    6    6    8
+Photo                14    7    7    5    7    9
+average, tools      5.1  4.3  3.3  3.7  3.3  3.3
+average, More      12.0  5.0  5.0  5.0  5.0  7.0
 ```
 
 Pictures: `tools/design/nav_designs.c` draws the frames with Studio's own code, `nav_sheet.cjs` the sheets. Not worked out yet: the black and white tools' groups, the camera modes' bar, touch.
@@ -56,3 +56,18 @@ front dial goes three tools at a time (today it does nothing on the bar); the re
 - **C, a carousel**: the picked tool in the middle as the recipes are; five of the nine in sight.
 
 Column A-C above is for all three. On Film the row has no lit tools: a film has no recipe until it is edited.
+
+## D, the concertina (the owner's idea, 1 January 2027)
+
+Recipe, Tools, the tool's page and More from top to bottom: one open, the others slivers that say the recipe, the tool and what it has
+set, and what More holds. Down always goes deeper, Up always back, MENU a panel back.
+
+- Down on the tools **opens** the tool (A: Up). More is Down past the page's last row, one to four presses further than in A: 7.0 on average by the shortest way
+  (over Detail, which has one row), 8.0 through HSL, against 5.0. Up on a page's first row goes back to the tools; today it clears the
+  picture, which would be left to a tap.
+- The slivers take 48 of the screen's 480 lines more than today on a tool page: HSL 53 % of the height against 43 %, Colour grade 73 % against 63 %.
+  The page itself stands 14 px lower, More's sliver being slimmer than the bar.
+- Taken from it into A: the recipe's name on the collapsed line, which costs no picture (`variation-a-with-recipe-name.jpg`).
+
+Recommended: A with the recipe's name. D tells better where one is and its keys are simpler to explain, but it covers a tenth more of the
+screen just where the picture is judged, and More is further away.

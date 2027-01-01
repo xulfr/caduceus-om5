@@ -65,6 +65,7 @@ static void ncollapsed(struct display_list *d,int groups)
         if(groups==1&&(i==3||i==7))x+=10;
         su_box(d,x,on?456:457,on?22:12,on?7:5,2,on?T_CREAM:nused>>q&1?T_GOLD:T_DIM,255);x+=on?27:17;
     }
+    if(su_edited(&style))su_txt(d,x+16,465,14,150,T_MUTED,su_edited(&style));       /* which recipe this is */
     int n=strip_views(0,t);x=692;
     if(n<2)return;
     for(int i=n-1;i>=0;i--){int w=display_advance(15,v[t][i]);su_txt(d,x-w,465,15,w+2,i==su.view?T_CREAM:T_MUTED,v[t][i]);if(i==su.view)su_box(d,x-w,472,w,2,0,T_CREAM,255);x-=w+16;}
@@ -251,6 +252,69 @@ static void vbar_c(struct display_list *d,int at)
     vkeys(d);
     for(int i=0,x=330;i<9;i++){int on=i==at;su_box(d,x,on?460:461,on?16:8,on?6:4,2,on?T_CREAM:nused>>order[i]&1?T_GOLD:T_DIM,255);x+=on?20:12;}
 }
+/* D, the owner's concertina: recipe, tools, the tool's page and More from top to bottom, one open, a sliver of the others.
+ * Down goes a panel deeper, Up back. A page is drawn on its own and laid 14 px lower by nav_sheet.cjs: More's sliver is lower than the bar */
+static void sliver(struct display_list *d,int y,int dir,const char *label,const char *value,const char *more)
+{
+    su_box(d,12,y,696,27,7,T_SURFACE,255);
+    st_tri(d,30,y+14,5,dir,T_CREAM);
+    su_txt(d,46,y+19,14,120,T_MUTED,label);int x=46+display_advance(14,label)+12;
+    if(value){su_txt(d,x,y+19,16,260,T_CREAM,value);x+=su_adv(16,value,260)+12;}
+    if(more)su_txt(d,x,y+19,13,690-x,T_MUTED,more);
+}
+static void sliver_recipe(struct display_list *d,int y){sliver(d,y,0,"Recipe",su_title(&style,C(1)),"Colour, 2 of 4");}
+static void sliver_more(struct display_list *d,int y){sliver(d,y,2,"More",0,"New from this, copy a tool in, undo, recipe card, settings");}
+static void sliver_tools(struct display_list *d,int y,int dir,int at,int views)
+{
+    sliver(d,y,dir,"Tools",0,0);
+    for(int i=0;i<9;i++){int t=order[i],x=113+i*24;if(i==at)su_box(d,x-12,y+2,24,23,5,T_RAISED,255);nsign(d,t,x,y+14,i==at?9:8,i==at?T_CREAM:nused>>t&1?T_GOLD:T_MUTED);}
+    const char *n=nn[order[at]];
+    su_txt(d,338,y+19,16,130,T_CREAM,n);
+    if(!views){su_txt(d,338+su_adv(16,n,130)+10,y+19,13,200,T_MUTED,nsays(order[at]));return;}
+    static const char *const v[2][3]={{"One","All","Wheel"},{"Wheels","Blend"}};
+    int g=order[at]==WT_SPLIT,k=g?2:3,x=696;
+    for(int i=k-1;i>=0;i--){int w=display_advance(14,v[g][i]);su_txt(d,x-w,y+19,14,w+2,i?T_MUTED:T_CREAM,v[g][i]);if(!i)su_box(d,x-w,y+23,w,2,0,T_CREAM,255);x-=w+12;}
+    int kw=display_advance(10,"INFO")+12;su_box(d,x-kw+2,y+5,kw,17,5,T_LINE,255);su_mid(d,x-kw/2+2,y+17,10,kw,T_CREAM,"INFO");
+}
+static void vd_keys(struct display_list *d,const char *up,const char *down,const char *menu,const char *ok)
+{
+    int x=28;if(up)x=nkey(d,x,470,0,0,up,T_MUTED);if(down)x=nkey(d,x,470,0,2,down,T_MUTED);
+    nkey(d,x,470,menu?"MENU":"INFO",0,menu?menu:"Recipe card",T_MUTED);
+    if(ok)nkey(d,692-display_advance(10,"OK")-12-7-display_advance(14,ok),470,"OK",0,ok,T_MUTED);
+}
+static void vd_list(struct display_list *d)
+{
+    int o=-40;
+    nscrim(d,270+o);su_tabs(d,&style,293+o);su_count(d,&style,293+o,0,T_MUTED);vcards(d,o);
+    sliver_tools(d,391,2,3,0);sliver_more(d,421);vd_keys(d,"Options","Tools",0,"Shoot");
+}
+static void vd_tools(struct display_list *d,int at)
+{
+    nscrim(d,282);sliver_recipe(d,286);
+    const char *n=nn[order[at]],*h=nsays(order[at]);int a=display_advance(22,n);
+    su_txt(d,28,336,22,a+4,T_CREAM,n);su_txt(d,28+a+14,336,15,300,T_MUTED,h);
+    for(int i=0;i<9;i++){
+        int t=order[i],x=68+i*73,on=i==at;
+        if(on){su_box(d,x-38,345,76,70,12,T_RAISED,255);su_edge(d,x-38,345,76,70,12,T_CREAM,12);}
+        nsign(d,t,x,t==WT_ISO?(on?377:378):on?370:371,t==WT_ISO?(on?26:20):on?20:16,on?T_CREAM:0xc3cbdcu);
+        if(t!=WT_ISO)su_mid(d,x,on?408:406,on?17:13,72,on?T_CREAM:0xc3cbdcu,vshort[t]);
+        if(nused>>t&1)st_dot(d,x+(on?29:25),on?354:356,3,T_GOLD);
+    }
+    sliver_more(d,421);vd_keys(d,"Recipes","Open","Recipes",0);
+}
+static void vd_page(struct display_list *d,int top,int at)      /* what stands round a page whose strip reaches up to top */
+{
+    sliver_recipe(d,top+14-62);sliver_tools(d,top+14-32,0,at,1);
+    su_box(d,0,449,SU_W,31,0,T_BG,255);sliver_more(d,451);
+}
+static void vd_more(struct display_list *d)
+{
+    static const char *const an[9]={"New from this","Copy a tool in","Undo changes","Recipe card","Favourite","Rename","Delete","Settings","Photo"};
+    nscrim(d,268);sliver_recipe(d,272);sliver_tools(d,302,0,3,0);
+    su_txt(d,28,352,15,660,T_CREAM,"Bring one tool, such as HSL, from another recipe.");
+    for(int i=0;i<9;i++)su_chip(d,28+i%5*134,364+i/5*44,128,38,an[i],i==1,1,0,0);
+    vd_keys(d,"Back",0,"Recipes","Open");
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -267,6 +331,11 @@ static void shot(const char *name,int what,int a,int b)
     if(what==8)vbar_a(&d,a);
     if(what==9)vbar_b(&d,a);
     if(what==10)vbar_c(&d,a);
+    if(what==11)npage(&d);
+    if(what==12)vd_list(&d);
+    if(what==13)vd_tools(&d,a);
+    if(what==14)vd_page(&d,a,b);
+    if(what==15)vd_more(&d);
     if(what==5)strip_frame(&d,&style);
     u32 n=display_finish(&d);CHECK(n);
     CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
@@ -310,16 +379,18 @@ int main(void){
     reboot();open_visit();fprintf(stderr,"films %d of %d looks, %d recipes\n",film_looks,nlooks,nlooks-imported);today();
     to_lists();look(C(1));shot("now_list",5,0,0);K(OMK_KEY_DOWN);SK.grid=1;
     shot("c1",0,0,0);shot("c2",0,1,0);
-    K(OMK_KEY_MENU);shot("now_bar",5,0,0);shot("g1a",1,3,0);shot("g1b",1,5,0);shot("g1c",1,8,0);
+    K(OMK_KEY_MENU);shot("now_bar",5,0,0);K(OMK_KEY_UP);shot("dp3",11,0,0);K(OMK_KEY_MENU);shot("g1a",1,3,0);shot("g1b",1,5,0);shot("g1c",1,8,0);
     shot("g2a",2,1,1);shot("g2b",2,1,3);shot("g2c",2,0,0);shot("g2d",2,2,0);
     shot("w3a",4,0,3);shot("w3b",4,1,0);shot("w3d",4,1,3);shot("w3c",4,2,1);
     K(OMK_KEY_RIGHT);K(OMK_KEY_RIGHT);K(OMK_KEY_UP);shot("o1",0,0,0);shot("o2",0,1,0);shot("o3",0,2,0);
+    shot("dp5",11,0,0);
     place(sk_places()-1);K(OMK_KEY_UP);SK.grid=1;strip_prepare();sk_draw();shot("more",3,0,0);
     to_lists();shot("l1",6,0,0);shot("l2",6,1,0);
     /* the variations: nused is the recipe's from here on */
     unsigned u=nused;
     look(C(1));shot("v_list",7,0,0);
     for(int i=0;i<9;i++){char q[3][8];for(int k=0;k<3;k++){snprintf(q[k],8,"v%c%d",'a'+k,i);shot(q[k],8+k,i,0);}}
+    shot("d_list",12,0,0);shot("d_tools",13,3,0);shot("d_r3",14,276,3);shot("d_r5",14,178,5);shot("d_more",15,0,0);
     film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }
