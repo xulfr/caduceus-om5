@@ -4,7 +4,7 @@
 //   OM_FW_DIR=DIR_OF_THE_FIRMWARE_FILE node omkit/emu/find_controls.mjs OM_EMU BUILD CARD OUT
 //
 // BUILD is omkit3/build.py's output, CARD an unpacked `pack-card.py --find` card; stand-ins for two more detectors are added to a
-// copy of it. OUT gets a frame of every step to look at. Checked: the subjects asked for, in order, from CADFIND's log lines in
+// copy of it. OMKIT/CADFIND must hold a detector LIGHT that loads: copy BIRD.BIN and BIRD.DSP to LIGHT.BIN and LIGHT.DSP. OUT gets a frame of every step to look at. Checked: the subjects asked for, in order, from CADFIND's log lines in
 // memory; that the camera's own settings never hold any of it.
 import fs from 'node:fs';
 import path from 'node:path';

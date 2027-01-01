@@ -26,11 +26,12 @@
 <blockquote>
 <p>For the release after <strong>v0.3.0-alpha1</strong>.</p>
 </blockquote>
-<p><strong>In short:</strong> a <strong>recipe</strong> is a named set of settings: colours, tone, white balance, grain and so on. All your recipes are in one
+<p><strong>In short:</strong> a <strong>recipe</strong> is a named set of settings: colours, tone, white balance, grain and so on. A <strong>film</strong> is what you start from; a
+<strong>recipe</strong> is what you make. All your recipes are in one
 file on the SD card, <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. Studio on the camera and LookLab on your computer open the same file, and
 both save to it. To back up, copy that file.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#on-your-computer">On your computer</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#coming-from-v030-alpha1">Coming from v0.3.0-alpha1</a><a href="#on-your-computer">On your computer</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
 <section class="card">
 <h2 id="on-the-camera">On the camera</h2>
 <p>Turn the rear dial to change the list:</p>
@@ -56,11 +57,11 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 </tr>
 <tr>
 <td>Keep the old one too</td>
-<td><strong>Up</strong>, <strong>New recipe from this</strong>, then edit the copy.</td>
+<td><strong>Up</strong>, <strong>New</strong>, then edit the copy.</td>
 </tr>
 <tr>
 <td>Go back to how it was</td>
-<td><strong>Undo changes</strong>, before you leave Studio.</td>
+<td><strong>Undo</strong>, the last on the row of tools, before you go back to the recipes.</td>
 </tr>
 <tr>
 <td>Change a film</td>
@@ -74,6 +75,12 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 </table></div>
 <p>You can have 100 colour and 100 black and white recipes. <strong>Camera</strong> and <strong>Art</strong> are the camera's own picture modes, not recipes;
 changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the <code>OMKIT/FILMLOOK</code> folder on the card.</p>
+<p>A recipe can also hold its own <strong>ISO</strong> (the ISO tool) and a <strong>border</strong> (Effects, then Down).</p>
+</section>
+<section class="card">
+<h2 id="coming-from-v030-alpha1">Coming from v0.3.0-alpha1</h2>
+<p>Recipes from that version do not come across, and it cannot read <code>RECIPES.TXT</code>. Copy your whole <code>OMKIT</code> folder to your computer before
+you update. <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1">What to do</a>.</p>
 </section>
 <section class="card">
 <h2 id="on-your-computer">On your computer</h2>
@@ -103,7 +110,7 @@ the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
 </tr>
 <tr>
 <td><strong>I changed recipes on the camera in the meantime</strong></td>
-<td>Studio notices that they are not in the new file and asks once: <strong>Add them</strong> or <strong>Leave out</strong>.</td>
+<td>Studio notices that they are not in the new file and asks once: <strong>Add them</strong> or <strong>Leave out</strong>. If your list is too full for them it says so: delete some, and it asks again the next time.</td>
 </tr>
 <tr>
 <td><strong>I delete a recipe I am shooting with</strong></td>
@@ -112,6 +119,10 @@ the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
 <tr>
 <td><strong>The card comes out during a save</strong></td>
 <td>Studio keeps a safety copy beside the file, <code>RECIPES.BAK</code>, and uses it by itself.</td>
+</tr>
+<tr>
+<td><strong>I edited the file by hand and a line went wrong</strong></td>
+<td>Studio says that <code>RECIPES.TXT</code> is damaged and shows the safety copy. Your file stays as it is until you save something in Studio; then it is first kept beside it as <code>DAMAGED1.TXT</code> (the next one <code>DAMAGED2.TXT</code>, up to 9). LookLab opens it with every recipe that can be read.</td>
 </tr>
 <tr>
 <td><strong>I update Caduceus</strong></td>

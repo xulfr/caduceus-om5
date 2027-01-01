@@ -21,7 +21,57 @@ About 20 minutes the first time, a minute for an update.
   or newer.
 - The source code of the [v0.3.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1).
 
-## 1. Looks from a legacy build (`OM5MOD`) do not move over to a version after v0.3.0-alpha1.
+## 1. Coming from a legacy Caduceus build
+
+Skip this if the camera has never had Caduceus, or already runs OMKit.
+
+Legacy builds (v0.1, v0.2 alphas, v0.3.0-devN, the v0.4.0-devN card-only loader) are **flashed** into the camera, and
+they replace more than OMKit's update does: OMKit's file is the main code only, so the legacy resource part would stay
+and OMKit's icons are then refused (first OMKit camera test, 2026-12-05). So:
+
+1. Copy your legacy card to the computer.
+2. Set **Natural** in the current mode and in **C1–C4**.
+3. Flash **OM's own firmware 1.1** ([Safety › Going back](SAFETY.md#going-back-to-oms-firmware)), then delete
+   `DCOLYMP` from the card.
+4. Note the values the legacy build kept in the camera (the look each profile held, Hue / Lightness, WB per profile,
+   tints, curves, ND choice): they cannot be read from the card ([Return to stock](RETURN-TO-STOCK.md)).
+
+Recipes from a legacy build (`OM5MOD`) do not come across to versions after v0.3.0-alpha1.
+
+## 2. Make the card files
+
+In the unzipped source folder run `python3 patch.py` (or double-click **Make SD card files**) and type `UNTESTED` when
+asked. It downloads OM's official firmware 1.1 from OM's server, checks it, applies OMKit's loader patch with OMKit's
+own firmware tool and writes:
+
+| | |
+|---|---|
+| `card/OMKIT/` | the card folder |
+| `card/DCOLYMP/E1489999.BIN` | the loader update, flashed once |
+| `card/restore/DCOLYMP/E1489999.BIN` | OM's own firmware 1.1, to go back. **Keep it** |
+
+If OM's server no longer serves 1.1, put `OLY_E_148_1100_0000_0000.BIN` next to `patch.py` and run again.
+
+## 3. Flash the loader (once)
+
+Skip this if the camera already runs OMKit and no OM firmware was installed since (`python3 patch.py --card-only`
+then makes just the card folder, or download the release's card ZIP).
+
+1. Copy `card/DCOLYMP` to the top of the SD card.
+2. Camera off, **hold OK**, switch on, and follow the camera's update. Do not switch off while it runs.
+3. Check that the camera starts normally, then **delete `DCOLYMP`** from the card: with an update file there, the
+   loader does nothing.
+
+OMKit's [guide for this camera](https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md)
+describes the loader in full.
+
+## 4. Copy the card folder
+
+1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
+2. Copy `card/OMKIT` to the top of the SD card. When updating, copy the new files **into** the folder you have: your
+   recipes (`OMKIT/CADCOLOR/RECIPES.TXT`) and `OMKIT/STORE/` stay. On a Mac, do not choose **Replace** for a folder.
+   Coming from v0.3.0-alpha1, read [the release notes](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1) first:
+   recipes from it do not come across.
 
 ## 5. First start
 
@@ -60,6 +110,9 @@ adds:
 | | (no setting) | Studio keeps the recipe applied to each colour profile in `CURRENT.DAT`, beside `CUSTOM.DAT`, so it is still in use, and marked in Studio, after power-off |
 | | `settle_ms = 0..5000` | bug-hunt test: hold the colour tables back this long after Studio changes the picture mode (0, off) |
 | | `trace = on` | bug hunt (R4-12): each library key and the camera's answers about its picture modes logged as warnings, which reach the card at once; off by default |
+| `[CADDRV]` | `focus_stack = off` | focus stacking only with the camera's own list of lenses (after v0.3.0-alpha1; not camera-tested) |
+| `[CADFIND]` | `panel = off` | the Super Control Panel keeps Face & Eye Detection; Subject Detection stays available to a button (after v0.3.0-alpha1) |
+| `[CADBIRD]` | `single = off` | S-AF ignores the bird and uses your AF target; C-AF still follows the bird (after v0.3.0-alpha1) |
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |

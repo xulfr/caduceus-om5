@@ -1,57 +1,83 @@
-# One card, one list (31 December 2026)
+# One card, one list (1 January 2027)
 
-Everything built so far is on this card: Studio with all its features, one file for all your recipes, films, recipes from other cameras, saved photos and RAW, crops, borders, ISO in a recipe, focus stacking, and
-the bird and eye detector. It replaces every earlier card and list. **Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
+Card `0087-26f44182-raw-animals`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0085-b183a23e`** (your bird walk): OM-3 style frames and a sign on the live view (test 1), the arrow pad between birds (test 2), detection that gets in the way of C-AF less (test 3),
+Birds no longer switching itself off, and its icons there sooner (test 4), names for the three crops (test 5). **And switched on at your word**: in Studio, a saved photo is developed from its own RAW (test 6). Nothing else changed.
+**Since `0086-7bbb5b19-raw`**: one fault fixed. A saved photo in Studio, seen from its JPEG, came out too light and did not follow Highlights, Midtones and Shadows (test 6). And a first **Animals** detector in the same list as Birds (test 7).
+**Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
 
-**Before you start**
-1. Move the whole `OMKIT` folder from your present card to your computer. It is your way back.
-2. Put this card's `OMKIT` folder on in its place. From the cards named `0083-` and `0084-` your recipes can come along: copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one.
-   **Recipes from cards before that do not come along**: this card starts with ten colour and six mono recipes. To keep an old colour recipe,
-   open a photo taken with it in `looklab-next-alpha.html` (Recipe from a photo), and save it for the OM-5.
-3. P mode, RAW+JPEG, Image Aspect 4:3. After a copy over USB: lever off, wait 10 seconds, on, twice.
+**Put it on**
+1. Move the `OMKIT` folder from your present card to your computer: it is your way back. Put this card's `OMKIT` folder on in its place.
+2. To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-` and later have that file.)
+3. After a copy over USB: lever off, wait 10 seconds, on, twice. P mode, RAW+JPEG, Image Aspect 4:3.
 
-**Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the number of the test. "Off and on" means lever off, wait 10 seconds, on.
-The first seven matter most, the rest can wait for another day. **New on this card: test 7 alone** (the bird). What you have already tested on `0084-20008dbd` need not be done again.
+"Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
+number of the test. If that happens with Birds on, do not choose Birds again.
 
-## The first seven
+**Short of time? Do 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
 
-1. **Start.** Off and on, open Studio at once, three times. It opens, stays open and shows the recipes.
-2. **Recipe and photo.** Use a recipe with grain and glow, and take a photo: it looks like Live View, with grain and glow. Off and on, shoot at once: the first photo has them too. The same with a mono recipe.
-3. **Saving.** Take a burst of about 20. While the card light is on, change a recipe in Studio and half-press to leave. A minute later, off and on: the change is there, and `OMKIT/CADCOLOR` on the card has `RECIPES.TXT`.
-4. **Crop**, now in the camera's own Aspect control, no longer in Studio. OK for the control panel, on Aspect (4:3) turn the dial: after 3:4 come **5:4, 21:9 and XPan**. Go through them, and back to 16:9 and 4:3, with a look at Live View after each: the lines
-   change every time, XPan is flatter than 21:9, and the sign at the top says the shape. OK on Aspect gives the row of choices, and Image Aspect in the menu has them too. In XPan the focus target stays between the lines, and the JPEG is 5184 x 1920, the RAW whole. Off and on: still XPan. Then 4:3.
-5. **Your own ISO comes back.** Set ISO 800. Use a recipe with ISO 320 (Studio, the ISO tool): the camera shows 320. Off and on: still 320. Then the stock mode Natural: 800 again.
-6. **Film.** Studio, rear dial to Film: 32 films. Choose Portra 400, OK, a photo: as in Live View. Off and on: still Portra 400. Then edit Portra 400: your version is in Colour as Portra 400 2, and the film is as before. The same with Tri-X 400: yours is in Mono.
-   Delete a starter in Colour: it goes. Up, Add recipes brings it back.
-   If you have the OM-3's `FILMS.BIN`, put it in a folder `OM3MOD` at the top of the card: its recipes are under Add recipes too.
-7. **Bird.** Off and on. OK for the control panel, Subject Detection, **Birds**. The shooting screen, a real bird if you can: a monitor's fine stripes hide birds from the detector.
-   a. **Frames.** The bird it goes for has a white frame, a second one round it and a small one on its eye. Other birds have grey frames. None of these is green.
-   b. **Which bird.** Two birds: the one nearest the middle is white. Then one small focus target over the other bird: that one turns white.
-   c. **Size.** A bird in the middle that is not very big: does the frame go to the bird, not round the whole picture? How long does it take?
-   d. **C-AF, half-press held.** The bird moves, or a branch passes in front for less than a second: does the focus stay on it? While you hold, another bird must not take over. Take a few photos: is the eye sharp?
-   e. **Edges.** A bird at the very edge: the focus goes to its nearest part. If it is out of reach, its frame is grey.
-   f. **C-AF+TR**, half-press held: does the focus go to the bird and stay with it?
-   g. Subject Detection **Off**: the frames go and stay away.
-   While you hold half-press the camera draws its own green frames, and ours are hidden. In S-AF the camera does not ask for a bird: the frames are there, the focus is the camera's own.
-   At a freeze or a restart do not choose Birds again and send the log: the next start has it Off by itself.
+## New on this card
 
-## The others
+Real birds if you can: a monitor's fine stripes hide them. **OK** for the control panel, Subject Detection, **Birds**.
 
-8. **Border.** Studio, Effects, Down, Border, White 3: an even white border on all four sides of the JPEG. The next recipe without one has none.
-9. **Focus stacking** with an autofocus lens that could not do it before: the menu lets you choose it. Tripod, 5 shots. Look at the stack at full size, the edges above all: soft or doubled?
-10. **Saved photo in Studio.** Take the same scene with a strong recipe and in Natural. Studio, Up, See it on a photo, the first one, then the stock mode Natural: does it look like the second?
-11. **Recipe on a RAW.** Play, a RAW, OK, RAW Data Edit, Current. The front dial changes the recipe and the preview. Yes makes a JPEG that looks like it. How many seconds does a preview take?
-12. **Recipe from a photo.** Open `looklab-next-alpha.html` on your computer, Recipe from a photo, one of your new JPEGs: its recipe is there, with the right settings.
-13. **Lamps in the dark**, one white and one warm. Star Light 5: thin rays in each lamp's colour. Then Clarity -5 alone: the light round the white lamp is not pink.
-14. **LookLab and the camera.** Open `RECIPES.TXT` from the card in `looklab-next-alpha.html`: all your recipes are there, mono too. Change one, add one, Save, card back in the camera: Studio shows both.
-15. **The question.** Copy `RECIPES.TXT` to your computer, make a new recipe on the camera, then copy the older file back. Studio asks "Add 1 newer recipe?". Add them: it is in the list again.
+1. **Frames and sign.** One bird, then two. The chosen bird has a white frame on its **head** with marks at the corners, and a small one on its eye; the others have a grey frame on the head. The whole
+   bird is framed only when neither head nor eye is found. Do the marks follow without flicker or a trail?
+   On the right, under the AF mode, a small **bird in corners** shows that detection is on, in the viewfinder too. Subject Detection Off: it goes.
+2. **Between birds.** Menu, Button Settings, Rec button: **Subject Selection**. With two birds, a press puts "Lock" over the white frame, and it stays on that bird. The **arrow pad** goes to the other
+   bird, and so does a dial with the button held. OK or another press lets go: no "Lock", and the arrows move the focus target again.
+3. **C-AF with Birds on**, half-press held on a moving bird, then the same with Subject Detection Off. Does it feel quicker than on the last card, and does the camera now keep up as well as with it off?
+   Does the focus stay on the bird behind a twig and at the edge, and is the eye sharp in the photos?
+4. **Bursts, then off and on.** Birds on, several bursts one after the other, then off and on; five times or so. Is Birds still on each time, and do the frames come back after each burst?
+   After one start, go straight to the control panel: are the bird icons there, and in the list after OK?
+5. **Crop names.** On Aspect in the control panel turn the dial: after 3:4 come **5:4, 21:9 and XPan**, each now with its name in the bar. The lines in Live View change each time. In XPan take a photo (the
+   JPEG is 5184 x 1920, the RAW whole). Off and on: still XPan. Then 4:3.
 
-At the end send `OMKIT/LOG/CORE.LOG`, one XPan JPEG and the focus stack.
+6. **Your RAW in Studio.** It was off because shooting while the camera develops a RAW has never been tried on a camera. **Use a spare SD card, or copy your photos off first.** Do it with Subject Detection
+   Off, then the first and third step once more with Birds on. Take a few RAW+JPEG photos in **Natural**: fine detail, something red, a face, a bright sky. Leave the white balance as it is.
+   - Studio, front dial to the picture sign (Photo), OK, OK, and wait. The label goes from `JPEG - ...` to `RAW`. **How many seconds?** Are the colours true, and is the picture whole and the right way up?
+     If not, stop there and send a phone picture of the screen and the log.
+   - **Do the two match?** With one recipe, look at the photo while the label says JPEG and again when it says RAW. Then the same with a strong recipe. What differs: colour, brightness, contrast, grain?
+     Then turn **Highlights, Midtones and Shadows** up and down: each changes its own part of the picture, the same way in both.
+   - **Shoot while it works.** Turn to another recipe, and as soon as the dial rests half-press and shoot; then the same with a short burst. About ten times. Is every photo there in Play, whole, RAW and
+     JPEG? Is the camera slower to be ready again?
+   - Lever off while the label says `RAW to follow`: the camera goes off and comes back as usual. If it does not go off, wait four minutes before you take the battery out.
+
+7. **Animals, a first try.** Subject Detection, **Animals**: a dog, cat, sheep, horse or cow, near and far. It frames the whole animal: it knows no heads or eyes yet. Small and far ones are its weak spot,
+   and it reacts to birds too. Then choose **Birds** again, off and on: still Birds, with its head and eye frames?
+
+## Birds, if not yet seen
+
+8. **Half-press.** With a white frame on a bird, half-press in C-AF, then in S-AF. The white frames stay, and **one** small green frame shows where it is in focus. No flicker, no flash of green frames at
+   the start or the end? In S-AF with the focus target away from the bird, the focus still goes to the bird. No bird in the picture: the camera's own green frames as always.
+
+## Studio and photos
+
+9. **Moving around Studio.** Off and on, open Studio at once: it opens and stays open.
+   - On the recipes: the **rear dial** goes through Colour, Film, Mono..., the **front dial** through the signs beside them (New, Rename... Photo, Settings), OK does it. **Left / Right** is the recipe.
+   - **Down** from a recipe: you are in a tool at once. **Touch the signs at the foot**: does the right one open each time, also with a thumb? Then the same with the keys (MENU, a dial, OK).
+   - Do you always know where you are and how to get back? Do the two dials feel right? Is too much of the picture covered?
+   - The same on Mono, a film and a camera mode.
+10. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
+   (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
+   the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
+11. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
+12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK, OK: change the recipe while you look at the photo. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+   preview. How many seconds does a preview take?
+
+## Once, when it suits you
+
+13. **LookLab.** Copy `RECIPES.TXT` from the card to your computer as a spare. Open it in `looklab-next-alpha.html`, change a recipe, Save, put it back on the card: Studio shows the change. Make a new recipe
+    on the camera, then put the spare back: Studio asks "Add 1 newer recipe?", and Add brings it back. Recipe from a photo with one of your new JPEGs shows its recipe.
+14. **Night and tripod.** Star Light 5 on a white and a warm lamp: thin rays in each lamp's colour. Clarity -5 alone: no pink round the white lamp. Focus stacking, 5 shots, with a lens that could not do it
+    before: are the edges soft or doubled?
+
+At the end send `OMKIT/LOG/CORE.LOG`.
 
 **Known, not faults**
+- A recipe without a white balance of its own is developed with the one the camera is set to now, not the photo's. Art and High Res Shots stay the JPEG.
+- The green frame is one of the camera's own focus points, the nearest to the eye or head, so it can sit a little beside it. A bird with a grey frame is out of the autofocus's reach: there the camera's own green frames come, as always.
+- With a white bird, a touch elsewhere on the screen still focuses on the bird. Say so if it annoys you.
 - High Res Shot and movies ignore the crop and the border.
-- Before you take this card out for good, use a stock mode: otherwise the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9, 5:4 at 4:3.
+- Before you take this card out for good, use a stock mode, or the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9, 5:4 at 4:3.
 
-**To switch a part off**, in `OMKIT/OMKIT.INI`: `focus_stack = off` under `[CADDRV]`, `iso = off` under `[CADCOLOR]`.
-
-The older, longer lists are in the repository, `docs/archive/CAMERA-TRIAL-2026-12-30.md`.
+**To switch a part off**, in `OMKIT/OMKIT.INI`: `photo_raw = off` under `[CADCOLOR]` (test 6), `single = off` under `[CADBIRD]` (S-AF on the bird), `focus_stack = off` under `[CADDRV]`, `iso = off` under `[CADCOLOR]`.

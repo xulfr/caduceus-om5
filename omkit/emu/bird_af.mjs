@@ -5,6 +5,7 @@ import timer from './pm_timer.mjs';
 const POINT = 0xa2751110, TRACK_SLOT = 0xa2750f74, BODY_SLOT = 0xa2751008, BYTES = 0x34;
 const GATE = 0x6071ff46, FRAME = 0x60723547, STATE = 0x6215e55c, TRACK_PTR = 0xa2766058, PART = 0x6215a690 + 0x2b0;
 const STOCK_SETTER = 0x606d9823;        // C-AF+TR's: the model for CADBIRD's
+const TARGET = 0xa2750f1c, CODE = 0xa2750e78, STAMP = 0x62151f3c, ASKED = 0xa2750ec0, NEW = 0x606d8898, REREAD = 0x606d8d4d, SET = 0x606d91b4;
 export default async function (g) {
   if (!g.__pmTimer) return timer(g);
   const M = g.__M, lab = g.__s.lab, on = process.env.BIRD === '1';
@@ -43,6 +44,27 @@ export default async function (g) {
     const diff = [...ours.keys()].filter((i) => ours[i] !== theirs[i]);
     check(`only the kind differs from the stock tracking setter's block (bytes ${diff})`, diff.length === 1 && diff[0] === 0 && theirs[0] === 4);
   } else check('the frame function leaves the point alone', ours.every((b) => b === 0));
+  // S-AF: the firmware's own new record at a half press, then its target read again as the chooser does, then its own setter
+  const w16 = (a, v) => M.dbgWrite(a, new Uint8Array([v & 255, v >> 8]));
+  const target = () => rd(TARGET, 10).toString('hex');
+  const reread = () => { w16(ASKED, rd(ASKED, 2).readUInt16LE(0) | 1); g.__call(REREAD, { d0: 1 }, [0, 4]); };
+  const stamp = (v) => { w32(STAMP, v); w32(STAMP + 0x40000000, v); };
+  const start = (code, t) => { w16(CODE, 0x5100); g.__call(NEW, {}, [160, 12]); const own = target(); w16(CODE, code); stamp(t); reread(); return own; };
+  const own = start(0x1200, 1000);
+  check(`C-AF: the photographer's target stays (${own})`, target() === own);
+  start(0x1100, 2000);
+  console.log(`BIRD target ${own} -> ${target()}`);
+  if (on) {
+    const n = rd(TARGET, 2).readUInt16LE(0);
+    check('S-AF: a single target of its own', target() !== own && rd(TARGET, 10).readUInt16LE(4) === 1 && rd(TARGET, 10).readUInt16LE(6) === 1 && rd(TARGET, 3)[2] === 0);
+    g.__call(SET, { d0: n }, [224, 48]);        // [d2,d3,a2],48
+    const p = rd(POINT, BYTES), px = p.readUInt32LE(0x10), py = p.readUInt32LE(0x14);
+    check(`the camera's own setter puts it within a cell of 480,240: ${px},${py}`, p[0] === 0 && Math.abs(px - 480) <= 24 && Math.abs(py - 240) <= 17);
+    reread();
+    check('read again in the same run: the same', rd(TARGET, 2).readUInt16LE(0) === n);
+  } else check('S-AF: the photographer\'s target stays', target() === own);
+  w16(CODE, 0x5100); g.__call(NEW, {}, [160, 12]);
+  check('the next half press has the photographer\'s again', target() === own);
   await timer(g);
   if (fails.length) throw new Error(`CADBIRD: ${fails.length} failed`);
 }

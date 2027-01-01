@@ -1,0 +1,102 @@
+From 6600d5f21c811914d2cc0acf726c4d8eec172cf6 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 1 Jan 2027 16:14:36 +0000
+Subject: [PATCH] fix(om5m2): the crops' signs in the bar when an extension has
+ its table
+
+An extension that adds an entry to the bar (CADFIND's Subject Detection) gives the camera a copy of the bar's table. It was
+made before the crops went into the camera's own one, so the bar had eight places and signs for five: 5:4, 21:9 and XPan
+were empty. The list of shapes now goes into the table the camera reads as well.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMtGgiMYg46ntCNfJy6
+---
+ docs/platform/om5m2/crop.md          |  1 +
+ src/platform/om5m2/fw1100/cropmenu.c | 48 ++++++++++++++++++++--------
+ 2 files changed, 36 insertions(+), 13 deletions(-)
+
+diff --git a/docs/platform/om5m2/crop.md b/docs/platform/om5m2/crop.md
+index 6868ee9..2dff27d 100644
+--- a/docs/platform/om5m2/crop.md
++++ b/docs/platform/om5m2/crop.md
+@@ -32,6 +32,7 @@ Live ND32 and ND64 do. Shown after 3:4: 5:4, 21:9, XPan.
+ | --- | --- | --- |
+ | The values and their order | range record `0x6050ffc8` {u16 id, flags, u32 values, u32, u16 bytes, u16 size} | 8 values for 5 |
+ | The bar's pictures | `0x611b3930` list, `0x611b3934` count; rows {value, 3, picture, method} | list and count |
++| The same in an extension's copy of the bar's table | `0x611b3f04` {u16, u16 count, entries}, stock `0x611b3748`; entry 11 of 11 words, key `0x11` | list and count, in the table the camera reads |
+ | The panel's cell | `0x610f4988` {count << 8 and 2, list}; value to state `0x611ba32c`, count 5 in the code | list, count; jump at `0x60e51ccb` |
+ | The menu's line | {269, 6, list} at `0x6118a2ac`, `0x611e9524`, `0x611f97b4`; rows {value, 4, string, method} | list and count |
+ | The menu's page | {0, 6, title, list, help} at `0x611db4a8`; sizes as texts at `0x611db4b8`, 266 bytes a shape | list, count; jump at `0x60e72635` |
+diff --git a/src/platform/om5m2/fw1100/cropmenu.c b/src/platform/om5m2/fw1100/cropmenu.c
+index 4c244ae..2f4abbf 100644
+--- a/src/platform/om5m2/fw1100/cropmenu.c
++++ b/src/platform/om5m2/fw1100/cropmenu.c
+@@ -56,6 +56,14 @@ static int menu_rc = -1;                    /* -1 not tried, 0 in, else the step
+  * once, ours after the first five */
+ enum { L_BAR, L_CELL, L_MENU1, L_MENU2, L_MENU3, L_PAGE, LISTS };
+ #define ROWS_MAX 9
++/* The bar's entries, one a setting: {u16, u16 count; u32 entries} at BAR, an entry 11 words {key, list, count, ...}; the
++ * shape's is the 12th, L_BAR's words the two after its key. An extension that adds an entry of its own (CADFIND's Subject
++ * Detection) gives the camera a copy of the whole table, made before or after ours went in: the copy is what the bar reads */
++#define BAR 0x611b3f04u
++#define BAR_ENTRIES 0x611b3748u
++#define BAR_WORDS 11u
++#define BAR_ASPECT 11u
++#define BAR_ASPECT_KEY 0x11u
+ typedef struct {
+     u32 ptr_at, stock, n_at, n_stock, n_ours;
+     u8 rows, words;
+@@ -143,23 +151,37 @@ static int list_make(u32 k)
+     return 1;
+ }
+ 
+-/* Ours where the stock ones are (GUI overlay data, CPU 0: ordinary writes): the list first, its longer count second.
+- * Count of lists put */
++/* Our list k where the stock one is, its pointer at p, its count at n: the list first, its longer count second. 1 put */
++static u32 list_put(u32 k, volatile u32 *p, volatile u32 *n)
++{
++    if (*p != lists[k].stock || *n != lists[k].n_stock || (!made[k] && !(made[k] = (u8)list_make(k))))
++        return 0;
++    *p = (u32)rows[k];
++    *n = lists[k].n_ours;
++    return 1;
++}
++
++/* The shape's entry in an extension's copy of the bar's table, 0 - the camera reads its own */
++static volatile u32 *bar_copy(void)
++{
++    volatile const u32 *b = (volatile const u32 *)BAR;
++    volatile u32 *e;
++
++    if (b[1] == BAR_ENTRIES || b[1] < 0x60000000 || b[1] >= 0x70000000 || (b[1] & 3) || b[0] >> 16 <= BAR_ASPECT)
++        return 0;
++    e = (volatile u32 *)b[1] + BAR_ASPECT * BAR_WORDS;
++    return e[0] == BAR_ASPECT_KEY ? e : 0;
++}
++
++/* Ours where the stock ones are (GUI overlay data, CPU 0: ordinary writes). Count of lists put */
+ static u32 lists_put(void)
+ {
+-    volatile u32 *p, *n;
++    volatile u32 *e = bar_copy();
+     u32 k, put = 0;
+ 
+-    for (k = 0; k < LISTS; k++) {
+-        p = (volatile u32 *)lists[k].ptr_at;
+-        n = (volatile u32 *)lists[k].n_at;
+-        if (*p != lists[k].stock || *n != lists[k].n_stock || (!made[k] && !(made[k] = (u8)list_make(k))))
+-            continue;
+-        *p = (u32)rows[k];
+-        *n = lists[k].n_ours;
+-        put++;
+-    }
+-    return put;
++    for (k = 0; k < LISTS; k++)
++        put += list_put(k, (volatile u32 *)lists[k].ptr_at, (volatile u32 *)lists[k].n_at);
++    return put + (e ? list_put(L_BAR, e + 1, e + 2) : 0);
+ }
+ 
+ static u32 pictures_put(void)
+-- 
+2.43.0
+

@@ -33,6 +33,7 @@ ap.add_argument('output', type=Path)
 ap.add_argument('--debug', action='store_true')
 ap.add_argument('--studio', choices=('on', 'off'), default='on')
 ap.add_argument('--effects', choices=('on', 'off'), default='off')
+ap.add_argument('--photo-raw', choices=('on', 'off'), default='off')
 ap.add_argument('--bird', choices=('left', 'right', 'sweep'))
 ap.add_argument('--nnt', type=Path)
 ap.add_argument('--find', type=Path)
@@ -94,7 +95,7 @@ ini = ini.rstrip('\n') + (
     f'studio = {args.studio}\n')
 ini += ('; on: a photo opened in Studio is also developed from its own RAW when the dial rests. Off until photos taken\n'
         '; meanwhile have been checked on a camera (DECISIONS.md D183)\n'
-        'photo_raw = off\n')
+        f'photo_raw = {args.photo_raw}\n')
 if args.effects == 'on':                    # without the key: grain alone (an explicit off would leave out the grain too)
     ini += ('; on: glow, halation, clarity, Star Light, Soft Focus and Blur of a recipe on the profiles\' stills too\n'
             '; (core.stills_fx, [optics] effects)\n'
@@ -148,7 +149,7 @@ if args.find:
             "; Subject Detection in Button Settings, and in the Super Control Panel in Face & Eye Detection's place\n"
             'controls = on\npanel = on\n'
             '; the first N pictures the detector gets, as SEENn.BMP in OMKIT\\CADFIND (0 to 9)\nsave = 2\n'
-            '\n[CADBIRD]\n; C-AF goes to the subject that CADFIND has found; without one it does as always\nfollow = on\ntest_box = off\n')
+            '\n[CADBIRD]\n; C-AF and S-AF go to the subject that CADFIND has found; without one they do as always (single = off: S-AF always does)\nfollow = on\nsingle = on\ntest_box = off\n')
 # core refuses an extension whole when the sites that all of them declare do not fit its list (patch 0082)
 room = int(re.search(r'(?m)^#define HOOK_DECLS (\d+)', (args.out / 'OMKit/src/core/include/omk_hook.h').read_text())[1])
 sites = sum(len(re.findall(r'(?m)^(?:jump|word|region)\b', (HERE / 'ext' / Path(n).stem.lower() / 'res/claims.txt').read_text()))

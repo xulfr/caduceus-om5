@@ -14,7 +14,6 @@ import numpy as np
 
 import net
 import package
-from compile import Plan
 
 FULL = 12000                                 # white
 NEED = 2400                                  # a fifth of the range brighter than around it: a score of one half
@@ -84,7 +83,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     w = weights()
     check(w)
-    plan = Plan(net.BIRD, w)
+    plan = package.plan_of(w)
     (out / 'LIGHT.DSP').write_bytes(package.image(plan, 'LIGHT'))
     (out / 'LIGHT.BIN').write_bytes(package.blob(plan, SCALE, w))
 

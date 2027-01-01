@@ -29,6 +29,7 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0080: `core.crop`, photos in XPan, 21:9 and 5:4 (D220-D222); two records of core's store no longer share a key (D225).
   0081: `core.stills_fx` 4, a border on the photo and in Live View (D223).
   0084: the crops as values of the camera's own Image Aspect, in place of the service `core.crop` (D280-D282).
+  0086: the crops' signs in the bar also when an extension (CADFIND) gives the camera its own copy of the bar's table (D340).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control

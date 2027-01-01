@@ -363,11 +363,14 @@ Caduceus-BW Red Filter: &lt;code&gt;
 <p>Lines end in CR LF (LF is read too). A byte order mark, empty lines and other <code>#</code> lines are passed over. Order is the list's order. Up to 100 of
 each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.</p>
 <p><strong>Reading.</strong> A file that is whole (every line good, none missing) is used. Else the safety copy, if that is whole. If neither is, or if the format is a later one or
-there are too many recipes, what can be read is shown and nothing is ever written over it. With no file at all Studio has its starters (<code>starters.h</code>).</p>
+there are too many recipes, what can be read is shown and nothing is ever written over it.
+If the safety copy is used, or a <code>+</code> line of a whole file could not be read, Studio says so and the next save first keeps the file as it is as <code>DAMAGED1.TXT</code> (the first free number
+up to 9; none free: read only). A file that is only the beginning of the safety copy is a save of the camera's that was cut short: nothing is lost, so nothing is kept (D333). With no file at all Studio has its starters (<code>starters.h</code>).</p>
 <p><strong>Saving.</strong> First <code>RECIPES.BAK</code>, read back; then <code>RECIPES.TXT</code>, read back. One of the two is whole at every moment. Studio does not save over a file that
 changed since it was read.</p>
 <p><strong>A file from a computer</strong> is one that is whole and is not the safety copy. If the safety copy has recipes with a save number above the file's N that are not in it, they were
-made or changed on the camera after the file was copied off: Studio asks once whether to add them.</p>
+made or changed on the camera after the file was copied off: Studio asks whether to add them. Until it is answered a save writes <code>RECIPES.TXT</code> alone, with the
+file's own N, so the safety copy keeps them and the question comes back at the next start. If there is no room for all of them, none is added and it is asked again later (D331).</p>
 </section>
 <section class="card">
 <h2 id="where-a-look-lives-in-the-camera">Where a look lives in the camera</h2>

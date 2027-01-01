@@ -94,7 +94,7 @@ static void folder_flow(void)
     /* both cameras' folders: both are listed, a damaged one left out whole */
     ep7_card("Film 1");restart();EQ(imported,FIRST+52);EQ(from_of(BANK_OM3),20);EQ(from_of(BANK_EP7),32);EQ(lib_src_cb(FIRST+20),LS_EP7);
     resolve(FIRST+20,&r);EQ(r.x[RX_CLARITY],2);
-    open_visit();tab(LT_ADD);EQ(lib.n,FIRST+52+MONO_PRESETS);front(200);snapshot("add_ep7");K(OMK_KEY_MENU);rest();
+    open_visit();tab(LT_ADD);EQ(lib.n,FIRST+52+MONO_PRESETS);side(200);snapshot("add_ep7");K(OMK_KEY_MENU);rest();
     root_files[R_LOOKS].f.data[40]++;restart();EQ(imported,FIRST+32);EQ(from_of(BANK_OM3),0);root_files[R_LOOKS].f.data[40]--;
     root_files[R_EP7].f.data[100]++;restart();EQ(imported,FIRST+20);EQ(from_of(BANK_EP7),0);
     have_svc=0;restart();EQ(imported,FIRST);EQ(root_lists,0);have_svc=1;  /* a core without the service */

@@ -13,8 +13,8 @@
   ["wait:3000", {"visit": 1}],
   ["menu", {"visit": 0}],
   ["wait:2000", {"visit": 0, "state": "0x108"}],
-  ["s1"],
-  ["ok"],
+  ["s1", {}],
+  ["ok", {}],
   ["ok", {"visit": 2, "state": "0x418"}],
   ["menu", {"visit": 0}],
   ["wait:2000", {"state": "0x108"}]

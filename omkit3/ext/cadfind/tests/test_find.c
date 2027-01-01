@@ -21,6 +21,8 @@ static volatile u32 *model(u32 a)
 #define FW(a) model(a)
 #include "../view.h"
 #include "../find.h"
+#include "../label.h"
+#include "../marks.h"
 #include "../model.h"
 #include "../probe.h"
 
@@ -142,7 +144,7 @@ static void test_boxes(void)
     put(1, 10, 5, 2.0, 0.25, -0.25, 2, 1.5);          /* 64 x 36 round (172, 84) */
     put(1, 11, 5, 1.0, -0.25, -0.25, 2, 1.5);         /* the same one, seen by its neighbour 8 further right */
     put(2, 12, 8, 0.5, 0, 0, 1, 1);                   /* another one, 32 x 32 round (400, 272) */
-    put(0, 3, 3, -0.2, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
+    put(0, 3, 3, -0.1, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
     n = find_boxes(&head, net.b, FIND_KEEP, &pool, b, &top);
     want = 172 + 8 * q * q / (p * p + q * q);
     CHECK(n == 3 && abs(top - 0x20000) < 200 && pool.cells == 4);
@@ -179,7 +181,7 @@ static void test_follow(void)
     u32 i;
 
     memset(&s, 0, sizeof(s));
-    b[0] = box(0.1, 250, 190, 60, 40);
+    b[0] = box(-0.2, 250, 190, 60, 40);
     for (i = 0; i < 4; i++)
         CHECK(!find_follow(&s, b, 1, MID, 0, 1) && !s.on);      /* not good enough for a new one */
     b[0] = box(0.7, 100, 100, 60, 40);
@@ -223,6 +225,152 @@ static void test_follow(void)
     CHECK(find_follow(&s, b, 1, MID, 1, 1) && s.on && s.box.x == 200 * 16 && !s.lost);
 }
 
+/* The photographer's lock: what it takes, what it holds on to, the dial, a pause, its end */
+static void test_lock(void)
+{
+    find_subject s;
+    find_box b[4], a[3];
+    u32 i;
+
+    memset(&s, 0, sizeof(s));
+    CHECK(!find_lock(&s, MID) && !s.on && !find_step(&s, MID, 1, 0) && !s.locked);     /* nothing there */
+    b[0] = box(0.5, 60, 60, 40, 30), b[1] = box(0.5, 460, 330, 40, 30), b[2] = box(0.5, 60, 330, 40, 30);
+    for (i = 0; i < 3; i++)
+        CHECK(!find_follow(&s, b, 3, MID, 0, 1) && !s.on);          /* all too far from the target for a frame */
+    CHECK(s.others == 3 && find_lock(&s, 440 * 16, 300 * 16) && s.on && s.locked && s.box.x == 460 * 16 && s.others == 2);
+
+    memset(&s, 0, sizeof(s));                                   /* four in a row, the second one is the subject */
+    b[0] = box(0.7, 100, 200, 60, 40), b[1] = box(0.9, 220, 200, 60, 40), b[2] = box(1.4, 330, 200, 60, 40), b[3] = box(0.7, 440, 200, 60, 40);
+    find_follow(&s, b, 4, 220 * 16, 200 * 16, 0, 1), find_follow(&s, b, 4, 220 * 16, 200 * 16, 0, 1);
+    CHECK(s.on && !s.locked && s.box.x == 220 * 16 && s.others == 3);
+    CHECK(find_lock(&s, MID) && s.box.x == 220 * 16);            /* the white one, wherever the target is */
+    for (i = 0; i < 20; i++)
+        CHECK(find_follow(&s, b, 4, 330 * 16, 200 * 16, 0, 1) && s.box.x == 220 * 16);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 330 * 16 && s.locked && s.others == 3);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 100 * 16);        /* round */
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 330 * 16);
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 220 * 16 && s.others == 3);
+    b[0].y = 212 * 16, b[3].y = 188 * 16;                       /* up and down: from the top, then from the left */
+    find_follow(&s, b, 4, MID, 0, 1);
+    CHECK(find_step(&s, MID, 1, 1) && s.box.x == 330 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 100 * 16);
+    CHECK(find_step(&s, MID, 1, 1) && s.box.x == 440 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 220 * 16);
+    CHECK(find_step(&s, MID, 0, 1) && s.box.x == 440 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 220 * 16 && s.locked);
+    b[0].y = b[3].y = 200 * 16;
+    find_follow(&s, b, 4, MID, 0, 1);
+    CHECK(find_follow(&s, b, 4, MID, 0, 1) && s.box.x == 220 * 16 && s.others == 3);
+
+    a[0] = b[0], a[1] = b[2], a[2] = b[3];                      /* gone: the ones beside it are not it, though near and alike */
+    for (i = 1; i < FIND_HELD_PASSES; i++)
+        CHECK(!find_follow(&s, a, 3, MID, 0, 1) && s.on && s.locked && s.box.x == 220 * 16 && s.lost == i);
+    a[1] = box(0.4, 235, 190, 60, 40);                          /* and back */
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.locked && !s.lost && s.box.x == 235 * 16);
+
+    a[0] = box(0.5, 238, 192, 58, 42), a[1] = box(2.5, 262, 200, 60, 40);       /* a better one that covers a part of it */
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.box.x < 240 * 16);
+
+    s.others = 0;                                               /* a photo is taken; it has gone on a little meanwhile */
+    find_pause(&s);
+    CHECK(s.on && s.locked);
+    a[0] = box(0.5, 290, 180, 60, 40), a[1] = box(0.9, 300, 260, 60, 40);
+    CHECK(find_follow(&s, a, 2, MID, 0, 1) && s.box.x == 290 * 16);
+
+    for (i = 0; i < FIND_HELD_PASSES; i++)                      /* lost: the lock ends, and the next subject has none */
+        CHECK(!find_follow(&s, a, 0, MID, 0, 1));
+    CHECK(!s.on && !s.locked);
+    find_follow(&s, b + 1, 1, MID, 0, 1), find_follow(&s, b + 1, 1, MID, 0, 1);
+    CHECK(s.on && !s.locked);
+    find_pause(&s);
+    CHECK(!s.on);
+}
+
+static void test_label(void)
+{
+    static u8 p[448 * 240 + 1];
+    static const int at[][2] = {{100, 100}, {0, 0}, {447, 5}, {440, 239}, {65535, 65535}, {30, 12}};
+    u32 k;
+
+    for (k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
+        int x, y, x0 = 999, y0 = 999, x1 = -1, y1 = -1, n = 0;
+
+        memset(p, 0, sizeof(p));
+        label_draw(p, 448, 360, 200, at[k][0], at[k][1], 4, LABEL_BLACK);
+        for (y = 0; y < 240; y++)
+            for (x = 0; x < 448; x++) {
+                u8 v = p[y * 448 + x];
+
+                if (!v)
+                    continue;
+                x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+                n += v == 4;
+                CHECK(v == 4 || v == 1);
+            }
+        CHECK(n > 90 && x1 < 360 && y1 < 200 && x1 - x0 == LABEL_W - 1 && y1 - y0 == LABEL_H_ - 1);
+        if (!k || k == 5)
+            CHECK(x0 == at[k][0] && y1 == at[k][1] - 2);
+    }
+    label_draw(p, 448, 20, 200, 0, 0, 4, LABEL_BLACK);                       /* no room: nothing, and no write outside */
+    CHECK(!p[448 * 240]);
+}
+
+/* Each mark outside its corner, none of the frame's own pixels, inside the surface, and gone in colour 0 */
+static void test_marks(void)
+{
+    static u8 p[448 * 240 + 1];
+    static const int at[][5] = {{100, 100, 40, 30, 4 * 28}, {100, 100, 9, 9, 4 * 12}, {0, 0, 40, 30, 52}, {330, 180, 40, 30, 28},
+                                {-5, 230, 20, 20, 0}, {65535, 65535, 65535, 65535, 0}, {50, 50, 1, 1, 0}, {50, 50, 0, 9, 0}};
+    u32 k;
+
+    for (k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
+        int x, y, n = 0, fx = at[k][0], fy = at[k][1], w = at[k][2], h = at[k][3];
+
+        memset(p, 0, sizeof(p));
+        marks_draw(p, 448, 360, 200, fx, fy, w, h, 4);
+        for (y = 0; y < 240; y++)
+            for (x = 0; x < 448; x++)
+                if (p[y * 448 + x]) {
+                    n++;
+                    CHECK(p[y * 448 + x] == 4 && x < 360 && y < 200 && (x < fx || x >= fx + w || y < fy || y >= fy + h));
+                    CHECK(x >= fx - 2 && x < fx + w + 2 && y >= fy - 2 && y < fy + h + 2);
+                }
+        CHECK(k > 3 || n == at[k][4]);
+        CHECK(k || (p[98 * 448 + 98] && p[98 * 448 + 105] && !p[98 * 448 + 106] && p[131 * 448 + 141] && p[124 * 448 + 141] && !p[123 * 448 + 141]));
+        marks_draw(p, 448, 360, 200, fx, fy, w, h, 0);
+        for (n = 0; n < 448 * 240 && !p[n]; n++)
+            ;
+        CHECK(n == 448 * 240 && !p[n]);
+    }
+}
+
+/* The others' heads: found, carried along, each its own, and gone after some whole pictures without */
+static void test_other_heads(void)
+{
+    static find_heads h;
+    static find_pool p;
+    find_box o[2];
+    u32 i;
+
+    memset(&h, 0, sizeof(h)), memset(&p, 0, sizeof(p));
+    o[0] = box(1, 100, 100, 60, 40), o[1] = box(1, 300, 200, 60, 40);
+    p.beak[0] = box(1, 120, 90, 16, 14), p.beak[1] = box(1, 200, 90, 16, 14), p.beaks = 2;
+    find_other_heads(&h, &p, o, 2, 1);
+    CHECK(h.n == 2 && h.of[0].on && h.of[0].head.x == 120 * 16 && !h.of[1].on);
+    CHECK(find_known_head(&h, &o[0]) == &h.of[0].head && !find_known_head(&h, &o[1]));
+    p.beaks = 0;
+    o[1] = box(1, 108, 104, 60, 40), o[0] = box(1, 300, 200, 60, 40);      /* in another order, and it moved */
+    for (i = 0; i < 30; i++)
+        find_other_heads(&h, &p, o, 2, 0);                              /* closer looks say nothing about it */
+    CHECK(!h.of[0].on && h.of[1].on == FIND_HEAD_PASSES && h.of[1].head.x == 128 * 16 && h.of[1].head.y == 94 * 16);
+    for (i = 1; i < FIND_HEAD_PASSES; i++)
+        find_other_heads(&h, &p, o, 2, 1);
+    CHECK(h.of[1].on == 1);
+    find_other_heads(&h, &p, o, 2, 1);
+    CHECK(!h.of[1].on);
+    find_other_heads(&h, &p, o, 0, 1);
+    CHECK(!h.n);
+}
+
 static void test_zoom(void)
 {
     find_zoom z = {128 * 16, 96 * 16, 0, 0, 512 * 16, 384 * 16};
@@ -260,20 +408,16 @@ static void test_frames(void)
     find_frame f = find_to_frame(&b);
 
     CHECK(f.x >= 374 && f.x <= 375 && f.y >= 249 && f.y <= 250 && f.w >= 74 && f.w <= 76 && f.h >= 49 && f.h <= 51);
-    f = find_around(&f, 7);
-    CHECK(f.w >= 88 && f.w <= 90 && f.h >= 63 && f.h <= 65);
     b = box(1, 508, 2, 40, 30);
     f = find_to_frame(&b);
     CHECK(f.x + f.w / 2 <= 636 && f.y - f.h / 2 >= 3 && f.w >= 16 && f.h >= 16);
-    f = find_around(&f, 7);
-    CHECK(f.x + f.w / 2 <= 639 && f.y - f.h / 2 >= 0);
 }
 
 static void test_head(void)
 {
     find_head h = head;
 
-    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 && !find_head_bad(&head, 512, 384));
+    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 + 24 + 16 && sizeof(find_head) <= FIND_HEAD_BYTES && (u8 *)&head.beaks - (u8 *)&head == 216 && !find_head_bad(&head, 512, 384));
     h.magic[1] = 'x';
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[2].at = MEM - 64;
@@ -281,6 +425,71 @@ static void test_head(void)
     h = head, h.picture += 64;
     CHECK(find_head_bad(&h, 512, 384) != 0);
     CHECK(find_head_bad(&head, 480, 384) != 0);
+    h = head, h.piece[0] = 1;                                   /* version 1: one run, whatever is there */
+    CHECK(find_runs(&h) == 1 && find_run_at(&h, 0) == 0 && !find_head_bad(&h, 512, 384));
+    h.version = 2;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* no tag */
+    memcpy(h.pieces_magic, "SEG1", 4);
+    h.piece[1] = 3;
+    CHECK(!find_head_bad(&h, 512, 384) && find_runs(&h) == 3 && find_run_at(&h, 1) == 1024 && find_run_at(&h, 2) == 3072);
+    h.piece[1] = 1;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* not after the one before */
+    h.piece[1] = 4;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* not in the blob */
+}
+
+/* A map of 12 channels: a head's score, place and side; none in a detector without the tag */
+static void beak_put(u32 x, u32 y, double score, double dx, double dy, double side)
+{
+    double v[4];
+    u32 k;
+
+    v[0] = score, v[1] = dx, v[2] = dy, v[3] = side;
+    for (k = 0; k < 4; k++)
+        *value(0, 8 + k, x, y) = (s16)(v[k] * (1 << 24) / head.beaks.unit[k] + (v[k] < 0 ? -0.5 : 0.5));
+}
+
+static void test_beaks(void)
+{
+    find_head keep = head, h;
+    find_box b = box(2, 200, 160, 80, 48);                      /* 160..240, 136..184 */
+    const find_box *a;
+    u32 i, k;
+
+    memset(&net, 0, sizeof(net));
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(!pool.beaks && !find_best_beak(&pool, &b));
+    memcpy(head.beaks.magic, "HED1", 4);
+    for (k = 0; k < 4; k++)
+        head.beaks.unit[k] = (1 << 24) / (900 + 500 * (s32)k);
+    CHECK(find_head_bad(&head, 512, 384) != 0);                 /* 8 channels: no heads in it */
+    head.map[0].channels = 12;
+    for (i = 1; i < 3; i++)
+        head.map[i].at += 48 * 4 * 128;
+    CHECK(!find_head_bad(&head, 512, 384));
+    h = head, h.beaks.unit[3] = 0;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    h = head, h.beaks.map = 3;
+    CHECK(find_head_bad(&h, 512, 384) != 0);
+    for (k = 0; k < 48; k++)
+        for (i = 0; i < 64; i++)
+            beak_put(i, k, -5, 0, 0, 1);
+    beak_put(40, 20, 6, 0, 0, 1);                               /* another bird's, better */
+    beak_put(22, 18, -0.9, 0, 0, 1);                            /* 29 %: not enough */
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(pool.beaks == 1 && !find_best_beak(&pool, &b));
+    beak_put(23, 18, -0.8, 0.25, -0.5, 1.5);                    /* 18 pixels, round (190, 144) */
+    beak_put(20, 17, 3, -2, 0, 1);                              /* better, its middle left of the box */
+    find_collect_beaks(&head, net.b, &pool);
+    a = find_best_beak(&pool, &b);
+    CHECK(a && abs(a->x - 190 * 16) < 3 && abs(a->y - 144 * 16) < 3 && abs(a->w - 18 * 16) < 4 && a->w == a->h);
+    for (i = 0; i < 64 * 48; i++)                               /* more than there is room for: the best stay */
+        beak_put(i % 64, i / 64, 0.001 * (i * 7 % 3072), 0, 0, 1);
+    find_collect_beaks(&head, net.b, &pool);
+    CHECK(pool.beaks == FIND_HEADS_SEEN);
+    for (i = 0; i < pool.beaks; i++)
+        CHECK(pool.beak[i].score / 65536.0 > 0.001 * (3072 - (int)FIND_HEADS_SEEN) - 0.01);
+    head = keep;
 }
 
 static double sixteen(double v)
@@ -469,14 +678,61 @@ static void test_probe(void)
 
 static void test_trial(void)
 {
-    char line[TRIAL_BYTES + 1] = "";
-    u32 crc = 0;
+    char line[TRIAL_LINE + 1] = "", text[TRIAL_BYTES + 1];
+    model_trial t, u;
+    u32 crc = 0, i, n;
 
     trial_line(line, "passed", 0x0b1fd09fu);
     CHECK(!strcmp(line, "passed 0b1fd09f\r\n"));
     CHECK(trial_is(line, "passed", &crc) && crc == 0x0b1fd09fu && !trial_is(line, "trying", 0));
+    trial_parse(&t, line, TRIAL_LINE);      /* CADFIND 0.7's file */
+    CHECK(t.n == 1 && t.passed[0] == 0x0b1fd09fu && !t.trying);
     line[8] = 'x', crc = 1;
     CHECK(!trial_is(line, "passed", &crc) && crc == 1);
+    trial_parse(&t, line, TRIAL_LINE);
+    CHECK(!t.n && !t.trying);
+
+    trial_pass(&t, 5, 1), trial_pass(&t, 6, 1), trial_pass(&t, 5, 1);
+    CHECK(t.n == 2 && trial_passed(&t, 5) && trial_passed(&t, 6) && !trial_passed(&t, 7));
+    t.trying = 1, t.crc = 7, t.number = 0x1f;
+    memset(text, 0, sizeof(text));
+    n = trial_text(&t, text);
+    CHECK(n == 68 && !strcmp(text, "passed 00000006\r\npassed 00000005\r\ntrying 00000007\r\nnumber 0000001f\r\n"));
+    trial_parse(&u, text, n);
+    CHECK(u.n == 2 && u.trying && u.crc == 7 && u.number == 0x1f && trial_passed(&u, 5));
+    trial_pass(&u, 6, 0);
+    CHECK(u.n == 1 && !trial_passed(&u, 6));
+    for (i = 100; i < 120; i++)
+        trial_pass(&u, i, 1);
+    CHECK(u.n == MODELS && trial_passed(&u, 119) && trial_passed(&u, 112) && !trial_passed(&u, 111));
+    u.trying = 1;
+    CHECK(trial_text(&u, text) == TRIAL_BYTES);
+
+    /* trial 5 under way: the next start after a switch-off, and after the camera went down (the store then has an older one) */
+    t.trying = 1, t.number = 5;
+    CHECK(!trial_went_down(&t, trial_ended(&t, 0, 0)) && trial_went_down(&t, 4) && trial_went_down(&t, 0));
+    CHECK(trial_went_down(&t, trial_ended(&t, 1, 0)));          /* it failed and never worked here: off */
+    CHECK(!trial_went_down(&t, trial_ended(&t, 1, 1)));         /* it failed after it had worked: kept */
+    t.trying = 0;
+    CHECK(!trial_ended(&t, 0, 1) && !trial_went_down(&t, 0));
+}
+
+static void test_crop(void)
+{
+    /* the camera's frame lines in the viewfinder, 640 x 480: XPan 121..358, 21:9 102..377, 5:4 20..620 */
+    static const u32 shape[3][2] = {{65, 24}, {21, 9}, {5, 4}};
+    find_box b[4];
+    u32 i;
+
+    for (i = 0; i < 3; i++) {
+        memset(b, 0, sizeof(b));
+        b[0].x = 320 * 64 / 5, b[0].y = (i == 0 ? 116 : i == 1 ? 97 : 5) * 64 / 5, b[0].score = 1;      /* over the line, but in 5:4 */
+        b[1].x = 320 * 64 / 5, b[1].y = (i == 0 ? 126 : i == 1 ? 107 : 5) * 64 / 5, b[1].score = 2;
+        b[2].x = 10 * 64 / 5, b[2].y = 240 * 64 / 5, b[2].score = 3;
+        b[3].x = 630 * 64 / 5, b[3].y = (i == 0 ? 364 : i == 1 ? 383 : 240) * 64 / 5, b[3].score = 4;
+        CHECK(find_in_crop(b, 4, shape[i][0], shape[i][1]) == 2);
+        CHECK(i == 2 ? b[0].score == 1 && b[1].score == 2 : b[0].score == 2 && b[1].score == 3);
+    }
 }
 
 int main(void)
@@ -484,17 +740,23 @@ int main(void)
     make_head();
     test_head();
     test_eyes();
+    test_beaks();
     test_check();
     test_layers();
     test_cells();
     test_boxes();
     test_follow();
+    test_lock();
+    test_label();
+    test_marks();
+    test_other_heads();
     test_zoom();
     test_reach();
     test_frames();
     test_view();
     test_models();
     test_trial();
+    test_crop();
     test_probe();
     if (!failed)
         puts("ok");

@@ -1,9 +1,11 @@
 {"name": "gen-ok-after-saveas", "about": "A copy just made: one OK shoots with it (D96)",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
-  ["up", {"sub": 6}],
-  ["ok", {"sub": 0, "place": 4}],
+  ["main+1", {"sub": 6}],
+  ["ok", {"sub": 0, "place": 4, "rail": 1}],
   ["wait:3000", {"message": "Your copy: Portra 400 2"}],
-  ["ok", {"visit": 0, "copies": 1}],
+  ["menu", {"place": 0}],
+  ["wait:1000", {"copies": 1}],
+  ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}]
  ]}

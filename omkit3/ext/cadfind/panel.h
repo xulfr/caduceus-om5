@@ -86,9 +86,8 @@ static inline u32 panel_step(const panel_list *l, u32 value, int up)
 }
 
 /* Pictures: a canvas of palette numbers, a byte a pixel. ink: the palette of full, two thirds, a third */
-static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+static inline void panel_paint(u8 *cv, u32 w, u32 x0, u32 y0, const u8 *p, const u8 *ink)
 {
-    const u8 *p = icons[value % PANEL_KINDS];
     u32 x, y, v;
 
     for (y = 0; y < ICON_H_; y++)
@@ -96,6 +95,30 @@ static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8
             v = p[(y * ICON_W + x) / 4] >> 2 * (x % 4) & 3;
             if (v)
                 cv[(y0 + y) * w + x0 + x] = ink[3 - v];
+        }
+}
+
+static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+{
+    panel_paint(cv, w, x0, y0, icons[value % PANEL_KINDS], ink);
+}
+
+/* The same smaller, in a frame's four corners: the shooting screen's, as the OM-3 has it */
+static inline void panel_sign(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+{
+    panel_paint(cv, w, x0, y0, value % PANEL_KINDS ? signs_framed[value % PANEL_KINDS - 1] : icons[0], ink);
+}
+
+/* A closed padlock, 11 x 13 from x0, y0, over what is there: with two empty pixels round it */
+static inline void panel_lock(u8 *cv, u32 w, u32 x0, u32 y0, u8 ink)
+{
+    int x, y, on;
+
+    for (y = -2; y < 15; y++)
+        for (x = -2; x < 13; x++) {
+            on = x >= 0 && x < 11 && y >= 0 && y < 13 &&
+                 (y >= 5 || ((x == 2 || x == 3 || x == 7 || x == 8) && y > 0) || (y < 2 && x > 2 && x < 8));
+            cv[((int)y0 + y) * (int)w + (int)x0 + x] = on ? ink : 0;
         }
 }
 
@@ -132,13 +155,14 @@ static inline u32 panel_bytes(u32 codes)
 
 static inline u32 panel_encode(const u8 *cv, u32 w, u32 h, volatile u8 *out)
 {
-    u32 x, y, n = 0, run, code, bit, at, i;
+    u32 x, y, n = 0, run, code, bit, at, i, size;
 
     if (out) {
+        size = panel_bytes(panel_encode(cv, w, h, 0));      /* once: it goes over the whole picture */
         code = (h - 1) | (w - 1) << 12 | 0x0bu << 24;
         for (i = 0; i < 4; i++)
             out[i] = (u8)(code >> 8 * i);
-        for (i = 4; i < panel_bytes(panel_encode(cv, w, h, 0)); i++)
+        for (i = 4; i < size; i++)
             out[i] = 0;
     }
     for (y = 0; y < h; y++)

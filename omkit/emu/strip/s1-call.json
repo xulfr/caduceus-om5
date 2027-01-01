@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 0, "visit": 1, "state": "0x418"}],
   ["call:60323a64,c0,36", {"visit": 1, "state": "0x418"}],
-  ["main+1", {"item": "+1", "visit": 1}],
+  ["right", {"item": "+1", "visit": 1}],
   ["wait:2000", {"visit": 1, "state": "0x418"}],
   ["s1", {"visit": 0, "state": "0x108"}]
  ]}

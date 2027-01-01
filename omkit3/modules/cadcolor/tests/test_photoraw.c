@@ -67,7 +67,7 @@ static void to_photo(u32 num){for(int i=0;i<12&&ph.num!=num;i++){front(1);for(in
 static u32 redrawn(void){ph.news++;press_raw(OMK_KEY_WAKE,0);return rd16(frame+8);}
 static int note_drawn(void){u32 n=redrawn(),k;pr.off=1;k=redrawn();pr.off=0;redrawn();return k<n;}     /* pr_note is in the picture */
 static void raw_rest_flow(void){
-    open_visit();look(C(1));K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);
+    open_visit();look(C(1));act(SI_PHOTO);K(OMK_KEY_OK);
     for(int k=0;k<60&&(ph_quick()||!ph.shown);k++)pass(1);
     CHECK(layer&&ph.num==112&&!cam_opens);     /* the newest has no RAW */
     pass(200);EQ(pr.state,PR_NONE);CHECK(!cam_opens&&!style.photo_note&&!style.photo_close&&!ph_waits());
@@ -93,7 +93,7 @@ static void raw_turn_flow(void){
     int n;
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);pass(1);K(OMK_KEY_DOWN);pass(200);CHECK(!sk_lib()&&pr.shown);     /* the same look: the same picture */
     EQ(cam_looks,1);
-    if(sk_tool()!=WT_COLOUR)tool(WT_COLOUR);
+    tool(WT_COLOUR);
     /* the dial turns: the JPEG at once, the camera left alone until it rests */
     row_at(1);
     for(int i=0;i<4;i++){front(-1);for(int k=0;k<60&&ph_quick();k++)pass(1);pass(1);EQ(pr.shown,0);EQ(cam_looks,1);CHECK(!strcmp(style.photo_note,"JPEG - RAW to follow"));}
@@ -111,11 +111,11 @@ static void raw_turn_flow(void){
 }
 static void raw_look_flow(void){
     to_lists();rest();pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();
-    rear(1);EQ(lib.tab,LT_MONO);front(1);pass(200);
+    rear(1);EQ(lib.tab,LT_MONO);side(1);pass(200);
     CHECK(OMK_PROF_IS_MONO(cam_look.prof)&&cam_ready==cam_gen);EQ(photo_k,-1);cam_made();pass(200);EQ(pr.shown,1);CHECK(note_drawn());
     rear(1);EQ(lib.tab,LT_CAMERA);
     for(int r=0;r<lib.n;r++){
-        front(-20);front(r);pass(200);
+        side(-20);side(r);pass(200);
         if(ph_now.kind!=PHL_MODE)continue;
         CHECK(cam_look.prof==OMK_PROF_NONE&&cam_look.stock==ph_now.mode&&cam_look.wb==-1);
         if(cam.state==OMK_RAWPH_MAKE)cam_made();
@@ -126,7 +126,7 @@ static void raw_look_flow(void){
 }
 static void raw_none_flow(void){
     int n=cam_opens;
-    K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);pass(5);
+    act(SI_PHOTO);K(OMK_KEY_OK);pass(5);
     /* another photo: this one's given back first, which takes the camera a while */
     cam_over=1;front(-1);pass(200);EQ(ph.num,9999);CHECK(ph.loaded&&layer);EQ(cam_opens,n);EQ(pr.shown,0);CHECK(pr.open);
     cam_over=0;cam.state=OMK_RAWPH_NONE;pass(200);EQ(pr.state,PR_NONE);CHECK(!pr.open&&!ph_waits());EQ(cam_opens,n);
@@ -149,7 +149,7 @@ static void raw_leave_flow(void){
     /* Studio closed by the shutter */
     cam_over=1;K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);CHECK(!layer&&pr.open);step(0);
     cam_over=0;cam.state=OMK_RAWPH_NONE;step(0);step(0);CHECK(!pr.open);EQ(photo_k,-1);waited=0;
-    pr.off=1;open_visit();K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);n=cam_opens;pass(200);EQ(cam_opens,n);CHECK(layer&&!ph_waits());     /* photo_raw = off */
+    pr.off=1;open_visit();act(SI_PHOTO);K(OMK_KEY_OK);n=cam_opens;pass(200);EQ(cam_opens,n);CHECK(layer&&!ph_waits());     /* photo_raw = off */
     CHECK(!photo_file_open);
 }
 int main(void){(void)browse_flow;(void)tuned_flow;(void)more_photo_flow;(void)noted_flow;(void)undo_flow;(void)none_flow;(void)turns;note_on=1;raw_ini=1;return photo_main();}

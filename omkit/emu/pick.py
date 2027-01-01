@@ -18,17 +18,18 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CAD = 'omkit3/modules/cadcolor/'
 SMOKE = 'looks-tabs apply saves'
-WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-shooting first-tool gen-options gen-more-grid gen-wb'
+WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-shooting first-tool gen-options gen-row-ends gen-wb'
                 ' gen-detail gen-base gen-fast')
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'note_\w+|own_(shift|of)|shift_of|rest_from|look_wb_of|pn_\w+|PN_\w+|enum pn_whole|tables_refused|base_set', 'apply gen-photo'),    # D130: the recipe in the photo; its own runs are raw_edit.py's
     (r'sk_(ended|is_saving|jobs|waits?)|strip_(wake_in|key_end)', 'save-by-touch saves gen-photo'),     # D150: a write's end, with no key
-    (r'sk_add\w*|add_strayed|so_item|SO_COUNT', 'gen-add gen-options gen-options-mono look-folder-om3'),    # D290: Add recipes, from the options
+    (r'sk_add\w*|add_strayed|so_item|SO_COUNT', 'gen-add gen-options gen-options-mono look-folder-om3'),    # D290: Add recipes, from the actions
     (r'colour_(bw|named|first)|mono_lib_sync', 'films gen-add saves gen-looks-mono'),    # D290, D292
     (r'dial_lists|tab_order|art_tab|tab_item', 'gen-lists unticked-modes'),
     (r'\w*film\w*|bank_n|own_cells', 'films films-look-file'),             # D111: the Film list, the films' tables
+    (r'notice|recipes_(damaged|kept\w*)|kept_\w+', 'damaged'),        # D333
     (r'bring_\w+|recipes_newer|SB_BRING|(rf|bw)_\w+|RF_\w+|recipes_\w+', 'newer-add newer-leave gen-starters saves gen-saves-each-way gen-options-mono'),    # D270, D272
     (r'foreign_looks|folder_looks|cards|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb|notes_parse)_?\w*|#include "omk_cardread\.h"',
      'look-folder-om3 look-folder-ep7 films-look-file gen-add gen-starters newer-add saves'),
@@ -46,17 +47,19 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_mono\w*|sk_mono_\w+|mono_(fx_\w+|range|step|dial|reset_tool|effect\w*|filter_place|strength_control)',
      'mono-tools gen-mono-tone gen-mono-filter gen-fx-mono'),
     (r'su_(stock_ed)|sk_se_\w+|se_\w+|stock_edit\w*', 'stock-settings gen-stock-vivid gen-stock-popart'),
+    (r'su_(tab|way|rule|views)|SU_GREY|SU_LISTS', 'looks-tabs touch-more gen-row-ends gen-tone-rgb'),       # D321: the white tab, the grey ones
     (r'su_(modes|scene\w*|graded|fill)|stock_\w+|art_(scan|seen)|lib_(stock|mode|family|no_art)\w*|mode_\w+', 'gen-looks-stock stock-settings gen-stock-none unticked-modes'),
-    (r'su_(looks|look|tabs|count|list_fold|colour_tile|shape|title|item_words)|sk_(recipes|tab|listing|lib|item)|lib_\w+|colour_favs?',
+    (r'su_(looks|look|tabs|list_top|pick_tab|pick_hits|list_fold|colour_tile|shape|title|item_words)|sk_(recipes|tab|listing|lib|item)|lib_\w+|colour_favs?',
      'gen-lists gen-looks-colour gen-looks-mono'),
-    (r'su_(options|explain)|sk_(new_from|new|do)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-more-grid'),
-    (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-more-grid'),
-    (r'su_more|sk_more', 'gen-more-grid touch-more'),
+    (r'su_(explain|of)|sk_(new_from|new|do|along)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-row-ends'),
+    (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-row-ends'),
+    (r'sk_more', 'gen-row-ends stock-settings'),
     (r'su_name|sk_(save_name|name_from|same)|take_name|name_open', 'gen-more-name gen-more-name-touch'),
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),
     (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),
     (r'su_settings|home\w*|palette_\w+|studio_palette\w*', 'gen-more-settings'),
-    (r'su_(rail|railed|used|place|home)|sk_(go|to_rail|enter|back|places?)', 'gen-ok-rail mono-tools gen-more-grid'),
+    (r'su_(places|shorts|used|place|count_of|rail|bare|mark|row_at|keep|over)|SU_RAIL|sk_(went|usual|go|to_rail|enter|back|places?)', 'gen-ok-rail gen-row-ends gen-row-under mono-tools first-tool'),
+    (r'su_(icon|sign|sized)|#define RAIL_.*', 'gen-ok-rail mono-tools gen-more-copy touch-more'),     # D320: the tools' signs
     # stripkeys.h, the keys; cadcolor.c, what they do
     (r'sk_(menu|leave|over|to_looks)', 'menu-shooting gen-saves-each-way'),
     (r'sk_(edit|fresh)|SK_FIRST', 'first-tool gen-options gen-options-mono'),
@@ -89,7 +92,7 @@ FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
     (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
                                                      'studio-scp-natural studio-scp-timeout')),
-    (r'omkit3/ext/cadfind/|omkit/emu/find_controls\.mjs', ('apply menu-shooting', 'omkit-camera-card', '')),   # and omkit/emu/find_controls.mjs, its own run
+    (r'omkit3/ext/cadfind/|omkit/emu/find_(controls|frames|select)\.mjs', ('apply menu-shooting', 'omkit-camera-card', '')),   # and omkit/emu/find_controls.mjs, its own run
     (r'omkit3/ext/cadbird/|omkit/emu/(run_bird\.py|bird_af\.mjs)', ('apply', 'omkit-camera-card', '')),   # and omkit/emu/run_bird.py, its own run
     (r'omkit3/modules/cadnnt/|omkit/emu/(run_nnt\.py|nnt_safe\.mjs)', ('apply', 'omkit-camera-card', '')),   # and omkit/emu/run_nnt.py, its own run
     (r'omkit3/modules/cadwb/', ('', 'omkit-cadwb-wb', '')),

@@ -1,0 +1,119 @@
+# Caduceus for OM-5 Mark II: the next alpha
+
+> **Draft.** Not released, and the version number is not chosen. For the **OM-5 Mark II on firmware 1.1 only**.
+> It is unofficial firmware: read [Safety](SAFETY.md) first.
+
+**Nearly everything below is new and has not been tried on a camera.** It has been checked on a computer, which cannot
+take a photo, move a lens or run autofocus. Where something has been tried on a camera, this page says so. Shoot
+RAW + JPEG for anything that matters.
+
+## Before you update from v0.3.0-alpha1
+
+**Your recipes from v0.3.0-alpha1 do not come across.** All recipes are now kept in one new file, `RECIPES.TXT`. The
+new version does not read the old recipe files, and v0.3.0-alpha1 cannot read the new one.
+
+- **Copy your whole `OMKIT` folder to your computer first.** With it you can go back to v0.3.0-alpha1 with everything as it was.
+- Recipes you made or changed on the camera cannot be converted. Write down the settings of the ones you want to make again.
+- Recipes you made in LookLab: the old `STUDIO.BIN` file cannot be opened any more. But LookLab keeps your list in your
+  web browser. Open it in the same browser, check that your list is there, press **Save** for the OM-5, and copy
+  `RECIPES.TXT` to the card.
+
+To update, copy the new files **into** the `OMKIT` folder on your card, then switch off for 10 seconds. Do not delete
+the folder first, and on a Mac do not choose **Replace** for a folder. If you changed settings in `OMKIT/OMKIT.INI`,
+make those changes again. You should not need to flash anything: OMKit's loader is the same.
+
+## Films and recipes
+
+- A **film** is what you start from. There are 32, black and white ones too, in their own list in Studio. They never change.
+- A **recipe** is what you make. Change a film or a recipe and the result is kept as your recipe. **Colour** and **Mono**
+  hold your recipes, up to 100 each.
+
+A new card starts with ten colour and six black and white recipes. You can change, rename or delete them, and get them
+back with **Add recipes**. [More about recipes](RECIPES.md).
+
+## New
+
+**Recipes**
+
+- **One file for Studio and LookLab.** Both open and save `RECIPES.TXT`, black and white recipes too (LookLab keeps
+  those as they are; you edit them on the camera).
+- **Recipe from a photo.** A new JPEG or ORF taken with a colour recipe carries it. LookLab can open it from the photo,
+  or copy it as a line of text to send to someone. Anyone you give the original photo to can read it too.
+- **See a recipe on a saved photo.** In Studio, show one of your JPEGs in place of Live View. It is a preview: the photo
+  is not changed, and not every setting is shown.
+- **Use a recipe on a RAW.** In playback, on a RAW: **OK**, **RAW Data Edit**, **Current**. You get a new JPEG.
+- **ISO in a recipe.** A recipe can have its own ISO. Your own ISO comes back when you change to a recipe without one.
+- **Border in a recipe.** White or black, in five widths.
+- **OM-3 and E-P7 recipes.** Studio can read the files of Caduceus for those cameras from the same SD card.
+
+**Shooting**
+
+- **Bird detection.** Turn on **Subject Detection**, **Birds**. Frames mark the bird's head and eye, a small bird on the right
+  of the screen shows that it is on, and the camera focuses on
+  it, in S-AF and in C-AF. It misses some birds and sometimes frames things that are not birds.
+  *Tried on a camera: it found birds. The newest frames and the focus changes have not been tried.*
+- **Lock on to one bird.** Give a button the function **Subject Selection**. A press locks the bird with the white frame,
+  the arrow pad goes to the next bird, and OK or another press lets go.
+- **5:4, 21:9 and XPan** in the camera's own Aspect setting. The JPEG is cropped; the RAW keeps the whole picture.
+  *An earlier version gave correct photos on a camera but showed the wrong frame lines. The fix has not been tried.*
+- **Focus stacking with more lenses.** Lenses the camera did not offer it for can be chosen. Look closely at the result:
+  edges may be soft or doubled with these lenses.
+
+## Changed
+
+- **Moving around Studio is new.** The lists and what you can do with a recipe (**New**, **Rename**, **Favourite** and so on) are one line above
+  the recipes, the tools one line below. **Down** from a recipe is in the tool you used last, and the other tools stay in sight, one tap
+  away. A white line shows where the keys are.
+- Five starter recipes that had the names of films have new names: **Soft Warm**, **Soft Natural**, **Golden Hour**,
+  **Bold Colour** and **Cool Pastel**.
+- LookLab asks which camera you have. For the OM-5 it saves `RECIPES.TXT`, and it no longer makes `STUDIO.BIN`.
+- Studio leaves out the picture modes and ART filters that you have unticked in the camera's menu.
+- In the Super Control Panel, **Subject Detection** takes the place of **Face & Eye Detection**, which is still in the AF
+  menu.
+- Built on a newer version of [OMKit](https://github.com/necrostaz/omkit) (0.4.0).
+
+## Fixed or improved
+
+- Studio responds faster.
+- A recipe changed while the camera is still writing photos is now saved afterwards. "Saving to card" no longer stays on
+  the screen.
+- Star Light keeps the colour of each lamp, with thinner rays.
+- Clarity also deepens shadows, and no longer puts a pink halo round a bright white light.
+- Several rare ways to lose a change to a recipe. When you copy an older recipe file to the card and your list is too full
+  for the newer recipes, Studio now says so and keeps them safe.
+- If `RECIPES.TXT` is damaged, for example by an edit by hand, Studio tells you and keeps your file as `DAMAGED1.TXT` before
+  it saves.
+
+## Known issues
+
+- **A frozen camera does not restart itself:** take the battery out, then send the log.
+- A photo taken in the first 1 to 2 seconds after switching on may not have your recipe or crop.
+- Halation, glow and clarity show only in the photo, and the photo takes longer to save.
+- If you take the card out while a recipe with its own ISO is in use, the camera stays on that ISO. Choose a camera
+  picture mode, such as Natural, first.
+- Movies and High Res Shot ignore the crop and the border.
+- With viewfinder Style 1 or 2, the frame lines do not show a new crop.
+- A crop applies to the whole camera and is not kept separately for C1 to C4.
+- After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.
+- The graduated ND effect is not built.
+- Colour accuracy has not been measured.
+
+## Turning things off
+
+In `OMKIT/OMKIT.INI`: `remember = off` under `[CADCOLOR]` keeps recipes out of your photos, `iso = off` there stops
+recipes setting the ISO, `focus_stack = off` under `[CADDRV]` gives the camera's own lens list, `panel = off` under
+`[CADFIND]` puts Face & Eye Detection back in the Super Control Panel, and `single = off` under `[CADBIRD]` leaves S-AF to
+the camera.
+
+Without the card, or with **OK** held while switching on, the camera is stock.
+
+## Report a problem
+
+[Open an issue](https://github.com/xulfr/caduceus-om5/issues/new) with what you did, what you saw, and the file
+`OMKIT/LOG/CORE.LOG` from the card.
+
+## Not finished, and not in these notes' feature list
+
+Being worked on; do not expect them yet:
+
+- A new bird model, and aiming at a bird's head when its eye cannot be seen.

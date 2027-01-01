@@ -52,6 +52,9 @@ typedef struct {
     volatile u32 at, keep;                  /* us, the platform's 30-bit clock */
     volatile u32 asked, opened, set;        /* the focus task's counts, for the log */
     volatile u32 ran, runs;                 /* when the C-AF last ran, and 1 once it did */
+    volatile u32 run, decided, lent;        /* S-AF: the run in hand (the camera's start stamp), 1 once its target is chosen, 1 + the
+                                             * target's number while it is the subject's; `lent` is the detector's to read */
+    volatile u32 singles;
 } bird_shared;
 
 typedef struct {
@@ -197,6 +200,57 @@ static inline void bird_set_point(bird_shared *s)
     R16(AF_POINT + 0x30) = 0;
     R16(AF_POINT + 0x32) = 0;
     s->set++;
+}
+
+/* S-AF. It has no question for a subject: its chooser (0x60720b53..) takes the photographer's target from one record, which it
+ * reads again from the settings first (0x606d9e0f), and every later step, the green frame too, takes the same record. So the
+ * subject's place on the grid of targets goes in there as a single target, the form the firmware's own 0x606db655 gives one */
+#define FOCUS_CODE 0xa2750e78u              /* the focus task's command in hand */
+#define CODE_SINGLE 0x1100u                 /* FCS_COM_SINGLE_START (the name table at 0x6168f32c); C-AF is 0x1200 */
+#define FOCUS_STAMP 0x62151f3cu             /* its clock when the run began (0x606d2e28, before the chooser); 0 after an end */
+#define TARGET 0xa2750f1cu
+#define TARGET_BYTES 10u
+#define TARGETS 121
+
+/* The camera has just made its record anew (0x606d8898): a half press, or a target moved */
+static inline void bird_single_new(bird_shared *s)
+{
+    s->run = s->decided = s->lent = 0;
+}
+
+/* It has just read the photographer's target again. Once a run, at its first reading, the subject takes its place or does not;
+ * what was chosen stands to the end of the run */
+static inline void bird_single(bird_shared *s, u32 now)
+{
+    u32 stamp = R32(FOCUS_STAMP);
+    bird_target t;
+    s32 n;
+
+    if (R16(FOCUS_CODE) != CODE_SINGLE) {
+        s->lent = 0;
+        return;
+    }
+    if (!s->decided || (stamp && stamp != s->run)) {
+        s->run = stamp;
+        s->decided = 1;
+        s->lent = 0;
+        if (bird_get(s, now, &t)) {
+            n = bird_index(t.x, t.y);
+            if (n >= 0 && n < TARGETS) {
+                s->lent = 1 + (u32)n;
+                s->singles++;
+            }
+        }
+    }
+    if (!s->lent)
+        return;
+    if (R8(TARGET + 2))                     /* a single target keeps the size the photographer chose, a group gives the usual one */
+        R8(TARGET + 3) = 0;
+    R16(TARGET) = (u16)(s->lent - 1);
+    R8(TARGET + 2) = 0;
+    R16(TARGET + 4) = 1;
+    R16(TARGET + 6) = 1;
+    R8(TARGET + 8) = 0;
 }
 
 /* The stand-in for a detector ([CADBIRD] test_box): where its box is, ms after start. 0 - none */

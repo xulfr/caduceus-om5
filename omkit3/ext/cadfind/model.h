@@ -6,7 +6,8 @@
 #include "cadfind.h"
 
 #define MODELS 8u
-#define TRIAL_BYTES 17u
+#define TRIAL_LINE 17u
+#define TRIAL_BYTES ((MODELS + 2u) * TRIAL_LINE)
 
 typedef struct {
     char file[9];                           /* without its extension */
@@ -58,7 +59,14 @@ static inline u32 model_find(const model_name *m, u32 n, const char *file)
     return 0;
 }
 
-/* A line of TRIAL.TXT, 17 bytes: a word of six letters, a space, a detector's crc, CR LF */
+/* TRIAL.TXT: "passed" and a crc for each detector that has worked on this camera, and while one is tried "trying" with its crc
+ * and "number" with the trial's. A line is 17 bytes: a word of six letters, a space, eight digits, CR LF */
+typedef struct {
+    u32 passed[MODELS], n;
+    u32 trying, crc, number;
+} model_trial;
+
+
 static inline void trial_line(char *out, const char *word, u32 crc)
 {
     static const char hex[] = "0123456789abcdef";
@@ -90,6 +98,70 @@ static inline int trial_is(const char *line, const char *word, u32 *crc)
     if (crc)
         *crc = v;
     return 1;
+}
+
+static inline int trial_passed(const model_trial *t, u32 crc)
+{
+    u32 i;
+
+    for (i = 0; i < t->n; i++)
+        if (t->passed[i] == crc)
+            return 1;
+    return 0;
+}
+
+/* The oldest goes when there are too many: detectors no longer on the card */
+static inline void trial_pass(model_trial *t, u32 crc, int good)
+{
+    u32 i, k = 0, skip = good && !trial_passed(t, crc) && t->n == MODELS;
+
+    for (i = skip; i < t->n; i++)
+        if (t->passed[i] != crc)
+            t->passed[k++] = t->passed[i];
+    if (good)
+        t->passed[k++] = crc;
+    t->n = k;
+}
+
+/* out: TRIAL_BYTES. Its length */
+static inline u32 trial_text(const model_trial *t, char *out)
+{
+    u32 i;
+
+    for (i = 0; i < t->n; i++)
+        trial_line(out + i * TRIAL_LINE, "passed", t->passed[i]);
+    if (t->trying) {
+        trial_line(out + i++ * TRIAL_LINE, "trying", t->crc);
+        trial_line(out + i++ * TRIAL_LINE, "number", t->number);
+    }
+    return i * TRIAL_LINE;
+}
+
+static inline void trial_parse(model_trial *t, const char *text, u32 bytes)
+{
+    u32 crc;
+
+    t->n = t->trying = t->crc = t->number = 0;
+    for (; bytes >= TRIAL_LINE; text += TRIAL_LINE, bytes -= TRIAL_LINE)
+        if (trial_is(text, "passed", &crc))
+            trial_pass(t, crc, 1);
+        else if (trial_is(text, "trying", &t->crc))
+            t->trying = 1;
+        else
+            trial_is(text, "number", &t->number);
+}
+
+/* At a switch-off: the number of the trial that it ends, for the store; 0 none. stop: the detector failed in this run. One that
+ * never worked on this camera then stays off at the next start; one that did is tried again, the engine's tests first */
+static inline u32 trial_ended(const model_trial *t, u32 stop, u32 worked)
+{
+    return t->trying && (!stop || worked) ? t->number : 0;
+}
+
+/* At the next start: 1 - no switch-off ended the trial, so the camera went down in it (or a detector that never worked failed) */
+static inline int trial_went_down(const model_trial *t, u32 ended)
+{
+    return t->trying && !(t->number && t->number == ended);
 }
 
 /* The CRC-32 of a file's blob (zlib's), four bits at a time: the memory is past the cache, read by words */

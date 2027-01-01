@@ -1,6 +1,7 @@
 # Using it
 
-> For **v0.3.0-alpha1**. [Install](INSTALL-OMKIT.md) it first. On a flashed v0.1 or v0.2 build, read
+> For the release after **v0.3.0-alpha1** ([what is new](RELEASE-NOTES-NEXT.md)). Much of it has not been tried on a camera.
+> [Install](INSTALL-OMKIT.md) it first. On a flashed v0.1 or v0.2 build, read
 > [Using it, old builds](USING.md) instead.
 
 ## Studio
@@ -11,18 +12,75 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 |---|---|
 | Front dial, Left / Right | choose a recipe |
 | Rear dial | Colour, Film, Mono, Camera, Art. Film has the film presets, which never change; Colour and Mono have your own recipes. Camera and Art hold the picture modes ticked in the camera's own menu |
-| Up | options: a new recipe from this one, favourite, rename, delete, see it on a photo, and Add recipes (the starters, and looks from an OM-3 or E-P7 card) |
-| Down | edit |
+| Up | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Favourite**, **Delete**, **Photo**, **Add recipes** (the starters, and looks from an OM-3 or E-P7 card), **Settings**. Left / Right or the front dial picks, OK does it |
+| Down | edit: the tool you used last |
 | INFO | recipe card |
 | OK | use it and shoot |
 | MENU, half-press | back to shooting |
 
-In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
-two numbers for one item, each dial has one. Everything also works by touch.
+The white line shows where the keys are. Above the recipes are the lists and the signs, below them the tools, and **Up** and **Down**
+go from one to the next. With a tool open the tools stay along the bottom: tap another and it opens. With the keys, **MENU** or **Down** past
+the last row goes to the tools, either dial or Left / Right goes along them, and **Up** or **OK** goes in. **Up** from a tool's first row, or
+a tap on the recipe's name, is back at the recipes. At the end are **Copy in** (one tool's settings from another recipe) and **Undo**
+(everything since you opened the recipe). A gold dot marks the tools that a recipe uses.
+
+In a tool: **INFO** changes the view, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
+dial has one. Everything also works by touch.
+
+## Films and recipes
+
+A **film** is what you start from and never changes. A **recipe** is what you make. Choose either and press **OK** to shoot with it.
+Change a film and your version is saved as a recipe: [Your recipes](RECIPES.md).
+
+## ISO and border
+
+Both belong to a recipe.
+
+- **ISO:** in the edit screen, the **ISO** tool. Choose **None** to leave the ISO alone. Your own ISO comes back with the next recipe
+  that has none, or with a camera picture mode. Choose one before you take the card out, or the camera stays on the recipe's ISO.
+- **Border:** **Effects**, press **Down**, **Border**. White or black, five widths. It is in the JPEG.
+
+## Crops: 5:4, 21:9 and XPan
+
+They are in the camera's own **Aspect** setting, after 3:4: in the Super Control Panel (**OK** from shooting) and under **Image Aspect**
+in the menu. The JPEG is cropped and the RAW keeps the whole picture. Movies and High Res Shot ignore the crop. With viewfinder Style 1
+or 2 the frame lines do not show it. It applies to the whole camera, not to one of C1 to C4.
+
+## Bird detection
+
+Set **Subject Detection** to **Birds** in the Super Control Panel. It takes the place of Face & Eye Detection there, which is still in the
+AF menu. You can also give Subject Detection to a button: a press turns it on or off, and holding it while turning a dial chooses the
+subject.
+
+- A white frame marks the bird it has chosen, with a small one on the eye. Other birds have grey frames.
+- It chooses the bird at the AF target, or else the one nearest the middle.
+- In **C-AF** and **C-AF+TR** the camera focuses on it. The white frame stays while you hold half-press, and one small green frame shows where it is in focus.
+- In **S-AF** it focuses on the bird too, even if your AF target is somewhere else. Without a bird, S-AF works as usual.
+- With a 5:4, 21:9 or XPan crop, birds outside the crop are ignored.
+
+**Lock on to one bird.** In the menu under **Button Settings**, give a button (the Rec button, for example) **Subject Selection**.
+
+- Press it: the bird with the white frame is locked, and **Lock** stands over it. Other birds do not take over.
+- Hold it and turn a dial: the next bird.
+- Press it again: the lock is off. It also ends when the bird is lost, when you open the menu or Play, and when you switch off.
+
+It works for photos, not movies. It misses some birds and sometimes frames other things.
+
+## Focus stacking
+
+More autofocus lenses can be used than the camera offers by itself. The camera has no correction for the way these lenses change the
+size of the picture while focusing, so look at edges closely.
+
+## Recipes in your photos, and on a RAW
+
+A new JPEG or ORF taken with a colour recipe carries it, and LookLab can open it: [From a photo](RECIPES.md#from-a-photo).
+
+To use a recipe on a photo you have already taken: play it (it needs the RAW), **OK**, **RAW Data Edit**, **Current**. The front dial
+changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a new JPEG.
 
 ## A saved photo instead of Live View
 
-In the recipe list press Up and choose **See it on a photo**, or in the tools open **More** and **Photo**. Studio shows the newest JPEG of
+In the recipe list press **Up** and choose **Photo**. Studio shows the newest JPEG of
 the card; the front dial goes to older ones, the rear dial between Live View and the photo. Press OK and choose or edit recipes: the photo
 follows. The file on the card is never changed. Next time Studio opens on Live View again.
 
@@ -38,13 +96,13 @@ All your recipes are in one file, `OMKIT/CADCOLOR/RECIPES.TXT`, which [LookLab](
 `[CADCOLOR] remember = off` in `OMKIT/OMKIT.INI` keeps recipes out of new photos.
 
 **An OM-3 or E-P7 card.** If the card also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, Studio lists the recipes there
-under **Add recipes** in the options. It never writes to those folders. Changes made on the other camera itself are not in its file
+under **Add recipes** (Up, from a recipe). It never writes to those folders. Changes made on the other camera itself are not in its file
 ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
 ## Known issues
 
 - **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.
-- A shot taken in the first 1 to 2 seconds after switching on has the camera's own look.
+- A shot taken in the first 1 to 2 seconds after switching on may not have your recipe or crop.
 - Halation, glow and clarity show only in the photo, not on the screen, and the photo takes longer to save.
 - "Saving to card" can stay on the screen until the next key (fixed after v0.3.0-alpha1).
 - After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.

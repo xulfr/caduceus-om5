@@ -46,9 +46,9 @@ def carried(text):
 OLD, OTHER = 'Caduceus Old: 12345', 'Holiday 2026'
 FILLS = {'fill': FILL, 'old': carried(OLD), 'other': carried(OTHER)}
 ALLOC = 'read:0xa263fbd4:2'
-# Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, "See it on a photo", OK, a half-press
+# Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, Up, Photo, OK, a half-press
 PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 main_dial:+1 wait:1000 '
-         'up wait:300 main_dial:+4 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
+         'up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
 UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write method (core's), the object
 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)

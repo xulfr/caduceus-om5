@@ -23,31 +23,32 @@ def main():
     code = Program(tuple(Word.from_bytes(dsp[head + i * row:][:size]) for i in range(words)))
     tag, _, heads, blob, _, picture, w, h, crc = struct.unpack_from('<4sHHIIIHHI', file)
     check, seed, want = struct.unpack_from('<4s2I', file, 196)
-    blob = file[256:256 + blob]
+    blob, pieces = file[256:256 + blob], package.pieces(file)
     assert (tag, check, zlib.crc32(blob)) == (b'BIRD', b'CHK1', crc)
     records = struct.iter_unpack('<6I2HII4s', Path(sys.argv[1]).read_bytes()[256 + len(blob):])
     layers = {rec[-1].rstrip(b'\0').decode(): rec for rec in records}
-    ok = [run(code, blob, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), layers[n]) for n in sys.argv[3:]]
+    ok = [run(code, blob, pieces, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), layers[n]) for n in sys.argv[3:]]
     if ok:
         sys.exit(not all(ok))
     maps = [struct.unpack_from('<I5H', file, 32 + 36 * i) for i in range(heads)]
     maps = [(place, rows * c, cols, per) for place, cols, rows, _, c, per in maps]
-    sys.exit(not run(code, blob, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), None, maps, want))
+    sys.exit(not run(code, blob, pieces, picture, (seed, w, h), (at, consts_at, dsp[head + words * row:][:consts]), None, maps, want))
 
 
-def run(code, blob, picture, how, const, layer, maps=(), want=0):
+def run(code, blob, pieces, picture, how, const, layer, maps=(), want=0):
     at, consts_at, consts = const
     name = 'the network'
     if layer:
         cut, *words, place, cols, per, lines, want, name = layer
         words = [w for w in words if w]
         blob = blob[:cut] + struct.pack(f'<{len(words)}I', *words) + blob[cut + 4 * len(words):]
+        pieces = [k for k in pieces if k <= cut]
         maps, name = [(place, lines, cols, per)], name.rstrip(b'\0').decode()
     boot = Boot()
     boot.put(emulate.MEMORY, blob, 'blob')
     boot.put(emulate.MEMORY + picture, package.picture(*how), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, consts)], limit=20_000_000)
+        job = emulate.pieces(boot, code, pieces, at, (consts_at, consts))
     out = b''
     for place, lines, cols, per in maps:
         v = np.frombuffer(bytes(boot.read(emulate.MEMORY + place, lines * per * 64).data), '<i2')

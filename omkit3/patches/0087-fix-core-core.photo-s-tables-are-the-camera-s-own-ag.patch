@@ -1,0 +1,82 @@
+From c6cabb1d3a4ef5f1f8afaba736d8005e1c1b1dfe Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 1 Jan 2027 16:54:50 +0000
+Subject: [PATCH] fix(core): core.photo's tables are the camera's own again
+
+Highlights, Midtones and Shadows had no effect, Midtones and Shadows were the wrong way round, and the gamma and the tone were
+the other ones of their pairs: the job block did not say what a job of live view says. A photo shown under other tables came out
+too light (a film's mid grey 184 instead of 133). Checked in the emulator with the firmware's builders; not camera-tested.
+---
+ src/platform/om5m2/fw1100/ispdrv.c | 18 +++++++++++++-----
+ src/platform/om5m2/fw1100/thunks.s |  2 +-
+ 2 files changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 5c0761c..98eb97a 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -993,7 +993,7 @@ void drv_isp_service(u32 now)
+  * core.photo's tables (omk_photo.h): what the firmware's own builders give a look's settings, without a job. The four
+  * stages of its colour builder (0x603e8fba) that the look's block replaces are called on a stage context, a job block and
+  * an S of our own: they read those three and ROM tables, and write S and the context alone (firmware code; in an emulator
+- * the Natural and Colour Profile results are the documented ROM tables). The whole builder is not called: its gamma
++ * the Natural and Colour Profile results are the documented ROM tables: gamma 0x60533338, tone 0x6053ff42). The whole builder is not called: its gamma
+  * stage keeps statistics of the picture. Core task */
+ void drv_fw_col_sectors(u32 ctx);           /* thunks.s */
+ void drv_fw_col_tone(u32 ctx);
+@@ -1004,7 +1004,11 @@ void drv_fw_col_gamma(u32 b, u32 *out);
+ #define PH_B 0x760                          /* the job block: 0x75c bytes (its maker's clear, 0x6038aac0) */
+ #define PH_S 0xe60                          /* S: its distance to the next part of the firmware's own ext */
+ #define B_ISO 0x64a                         /* u16 */
+-#define B_HS 0x5e8                          /* -> Highlights & Shadows, 0 - none */
++#define B_HS 0x5e8                          /* -> Highlights & Shadows as the settings' five steps, 0 - none */
++#define B_SUBTYPE 0x1c                      /* u16: 0x101 live view */
++#define B_CURVES 0x30                       /* u8: live view's bit 2 - the camera's own gamma and tone; else the other of each pair,
++                                               the gamma 0x60533138 and the linear tone (0x603ed1a8) */
++#define CTX_HS 64                           /* s16[8]: Highlights & Shadows as the spline takes them (0x60385f08) */
+ #define B_CONTRAST 1796                     /* s8 */
+ #define B_SATS 0x718                        /* s8[12], mode 11 */
+ #define CTX_S 12
+@@ -1063,6 +1067,8 @@ int drv_photo_tables(const void *look, u8 *ispb)
+     B[B_MODE] = (u8)(k->mode >> 24);
+     B[B_MODE + 1] = (u8)(k->mode >> 16);
+     *(u16 *)(B + B_MODE + 2) = (u16)k->mode;
++    *(u16 *)(B + B_SUBTYPE) = 0x101;
++    B[B_CURVES] = 4;
+     *(u16 *)(B + B_ISO) = k->iso ? k->iso : 200;
+     B[B_CONTRAST] = (u8)k->contrast;
+     for (i = 0; i < 12; i++)
+@@ -1070,12 +1076,14 @@ int drv_photo_tables(const void *look, u8 *ispb)
+     if (k->highlights || k->midtones || k->shadows) {
+         steps[0] = steps[1] = 0;
+         steps[2] = k->highlights;
+-        steps[3] = k->shadows;
+-        steps[4] = k->midtones;
++        steps[3] = k->midtones;             /* by what the spline does with them: 2 lifts the lights, 3 the middle, 4 the */
++        steps[4] = k->shadows;              /* shadows */
+         for (i = 0; i < 8; i++)
+             hs[i] = 0;
+         drv_fw_col_hs(steps, hs);
+-        *(u32 *)(B + B_HS) = (u32)hs;
++        for (i = 0; i < 8; i++)
++            *(s16 *)(ctx + CTX_HS + 2 * i) = hs[i];
++        *(u32 *)(B + B_HS) = (u32)steps;    /* the tone's stage asks these whether there is anything to do */
+     }
+     for (i = 0; i < 3; i++)
+         g[i] = 0;
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 3d56574..aeebc94 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -112,7 +112,7 @@ _drv_fw_col_tone:
+ 	rets
+ 
+ # Highlights & Shadows as the block holds them, from the settings' steps (0x60385c47): d0 five s16 of -7..7 (contrast,
+-# brightness, highlights, shadows, midtones), d1 eight s16 out
++# brightness, highlights, midtones, shadows), d1 eight s16 out
+ _drv_fw_col_hs:
+ 	mov	d0,a0
+ 	mov	d1,a1
+-- 
+2.43.0
+

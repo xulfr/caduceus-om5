@@ -9,16 +9,20 @@
 #define FIND_DONE 0x4e4e4f4bu               /* the program's result: it ran to its end */
 #define FIND_EARLY 0x4e4e4557u              /* its list was not there after the first wait: it ended before it did anything */
 #define FIND_HEAD_BYTES 256u
+#define FIND_PIECES 12u                     /* of the network, after the first */
 #define FIND_MEMORY_MAX 0x200000u
-#define FIND_START 7864                     /* a new subject's least value (find_value), 16.16 before the sigmoid: 0.12 (D300) */
-#define FIND_KEEP (-19661)                  /* the present one's: -0.3 */
+#define FIND_START -5243                    /* a new subject's least value (find_value), 16.16 before the sigmoid: -0.08 (D339) */
+#define FIND_KEEP (-39322)                  /* the present one's: -0.60 */
 #define FIND_CELL_LEAST (-163840)           /* a cell of the maps that takes part in a box: -2.5 */
 #define FIND_EYE_LEAST (-55525)             /* an eye that is shown: 30 % */
 #define FIND_EYE_FAINT (-229376)            /* an eye that speaks for its box: -3.5; what it adds: a fifth of what it has over that, */
 #define FIND_EYE_ADDS 58982                 /* at most 0.9 */
 #define FIND_EYE_SCORE 5u                   /* its channels in its map: the score, then the place */
+#define FIND_HEAD_LEAST (-55525)            /* a head: 30 % */
+#define FIND_HEAD_SCORE 8u                  /* its channels: the score, the place, the side */
 #define FIND_CELLS 256u                     /* the cells and eyes of a pass that are looked at: the best */
 #define FIND_EYES 64u
+#define FIND_HEADS_SEEN 32u
 #define FIND_AGREE 2u                       /* passes that must show a new subject in the same place */
 #define FIND_AGREE_IN 3u                    /* passes from one of them to the next */
 #define FIND_SWITCH 3u                      /* passes in which another box must be better than the subject's */
@@ -40,6 +44,13 @@ typedef struct {
     s32 unit[3];                            /* 2^24 / scale of the eye's score, and of its place from the cell's middle in cells */
 } find_eyes;
 
+/* The map that also has the heads, each a square. No "HED1": a detector without */
+typedef struct {
+    char magic[4];
+    u32 map;
+    s32 unit[4];                            /* 2^24 / scale of the head's score, its place as an eye's, and its side as a box's */
+} find_beaks;
+
 /* What the maps of a picture made from `seed` must come out as. No "CHK1": a file made without */
 typedef struct {
     char magic[4];
@@ -58,6 +69,9 @@ typedef struct {
     find_check check;
     char layers_magic[4];                   /* "LAY1": that many find_layer after the blob */
     u32 layers;
+    find_beaks beaks;
+    char pieces_magic[4];                   /* "SEG1", in version 2: the network in pieces, each a run of the program (D360) */
+    u8 piece[FIND_PIECES];                  /* where the list of each after the first begins, KB from the blob's start; 0: no more */
 } find_head;
 
 #define FIND_LAYERS 32u
@@ -86,7 +100,8 @@ typedef struct {
 typedef struct {
     find_box cell[FIND_CELLS];
     find_spot eye[FIND_EYES];
-    u32 cells, eyes;
+    find_box beak[FIND_HEADS_SEEN];         /* the heads */
+    u32 cells, eyes, beaks;
     u8 used[FIND_CELLS];
 } find_pool;
 
@@ -97,6 +112,7 @@ typedef struct {
     u32 want_n, want_age;                   /* passes that showed it; since the last of them */
     find_box other[FIND_BOXES], last[FIND_BOXES];   /* further subjects, and the boxes of the last whole picture */
     u32 others, lasts;
+    u32 locked;                             /* the photographer's own choice: no other one takes over, until it is gone */
 } find_subject;
 
 static inline int find_tag(const char *a, const char *b)
@@ -109,9 +125,29 @@ static inline int find_has_eyes(const find_head *h)
     return find_tag(h->eyes.magic, "EYE1");
 }
 
+static inline int find_has_beaks(const find_head *h)
+{
+    return find_tag(h->beaks.magic, "HED1");
+}
+
 static inline int find_has_check(const find_head *h)
 {
     return find_tag(h->check.magic, "CHK1");
+}
+
+/* How many runs of the program the network takes, and the program's second parameter for run k */
+static inline u32 find_runs(const find_head *h)
+{
+    u32 n = 0;
+
+    while (h->version >= 2 && n < FIND_PIECES && h->piece[n])
+        n++;
+    return n + 1;
+}
+
+static inline u32 find_run_at(const find_head *h, u32 k)
+{
+    return k ? (u32)h->piece[k - 1] << 10 : 0;
 }
 
 /* 0, or why the file is not one this can run */
@@ -119,13 +155,18 @@ static inline const char *find_head_bad(const find_head *h, u32 width, u32 heigh
 {
     u32 i;
 
-    if (!find_tag(h->magic, "BIRD") || h->version != 1)
+    if (!find_tag(h->magic, "BIRD") || (h->version != 1 && h->version != 2))
         return "not a detector's file";
     if (h->width != width || h->height != height)
         return "another picture size";
     if (!h->heads || h->heads > FIND_HEADS || h->memory > FIND_MEMORY_MAX || (h->memory & 63) || (h->blob & 3) ||
         h->blob > h->memory || (h->picture & 63) || h->picture > h->memory || h->memory - h->picture < width * height * 4u)
         return "sizes that do not fit";
+    if (h->version == 2 && !find_tag(h->pieces_magic, "SEG1"))
+        return "a version 2 without its pieces";
+    for (i = 1; i < find_runs(h); i++)
+        if (find_run_at(h, i) <= find_run_at(h, i - 1) || find_run_at(h, i) >= h->blob)
+            return "pieces out of order";
     for (i = 0; i < h->heads; i++) {
         const find_map *m = &h->map[i];
         u32 k;
@@ -143,6 +184,13 @@ static inline const char *find_head_bad(const find_head *h, u32 width, u32 heigh
             return "eyes in a map that has none";
         for (i = 0; i < 3; i++)
             if (h->eyes.unit[i] < 1 || h->eyes.unit[i] >= 1 << 23)
+                return "a scale out of range";
+    }
+    if (find_has_beaks(h)) {
+        if (h->beaks.map >= h->heads || h->map[h->beaks.map].channels < FIND_HEAD_SCORE + 4)
+            return "heads in a map that has none";
+        for (i = 0; i < 4; i++)
+            if (h->beaks.unit[i] < 1 || h->beaks.unit[i] >= 1 << 23)
                 return "a scale out of range";
     }
     return 0;
@@ -294,6 +342,41 @@ static inline void find_collect(const find_head *h, const volatile u8 *mem, find
     }
 }
 
+/* The heads of a detector that has them. Few cells reach the least, so each value is read by itself */
+static inline void find_collect_beaks(const find_head *h, const volatile u8 *mem, find_pool *pool)
+{
+    const find_map *m = &h->map[find_has_beaks(h) ? h->beaks.map : 0];
+    const volatile s16 *maps = (const volatile s16 *)(mem + m->at);
+    u32 x, y, k, step = m->vectors * 32u;
+    s32 least = FIND_HEAD_LEAST;
+
+    pool->beaks = 0;
+    if (!find_has_beaks(h))
+        return;
+    for (y = 0; y < m->rows; y++) {
+        const volatile s16 *row = maps + (y * m->channels + FIND_HEAD_SCORE) * step;
+        u32 pair = 0;
+
+        for (x = 0; x < m->cols; x++) {
+            find_box b;
+
+            if (!(x & 1))
+                pair = ((const volatile u32 *)row)[x >> 1];
+            b.score = find_real((s16)(x & 1 ? pair >> 16 : pair), h->beaks.unit[0]);
+            if (b.score < least)
+                continue;
+            k = find_place(pool->beak, sizeof(b), pool->beaks, FIND_HEADS_SEEN, b.score, &least);
+            if (k == FIND_HEADS_SEEN)
+                continue;
+            b.x = ((s32)(x << 16) + 0x8000 + find_clamp(find_real(row[step + x], h->beaks.unit[1]), 16 << 16)) * (s32)m->cell / 4096;
+            b.y = ((s32)(y << 16) + 0x8000 + find_clamp(find_real(row[2 * step + x], h->beaks.unit[2]), 16 << 16)) * (s32)m->cell / 4096;
+            b.w = b.h = find_side(find_real(row[3 * step + x], h->beaks.unit[3]), m->cell);
+            pool->beak[k] = b;
+            pool->beaks += k == pool->beaks;
+        }
+    }
+}
+
 /* The best eye whose place is in the box; 0 - none that good */
 static inline const find_spot *find_best_eye(const find_pool *p, const find_box *b, s32 least)
 {
@@ -307,6 +390,19 @@ static inline const find_spot *find_best_eye(const find_pool *p, const find_box 
         if (e->score >= least && (!best || e->score > best->score) && find_high(dx, -dx) * 2 <= b->w && find_high(dy, -dy) * 2 <= b->h)
             best = e;
     }
+    return best;
+}
+
+/* The best head whose middle is in the box; 0 - none */
+static inline int find_inside(const find_box *a, const find_box *b);
+static inline const find_box *find_best_beak(const find_pool *p, const find_box *b)
+{
+    const find_box *best = 0;
+    u32 i;
+
+    for (i = 0; i < p->beaks; i++)
+        if ((!best || p->beak[i].score > best->score) && find_inside(&p->beak[i], b))
+            best = &p->beak[i];
     return best;
 }
 
@@ -419,13 +515,18 @@ static inline u32 find_zoomed(const find_zoom *z, find_box *b, u32 n)
 
 /* How good a box is as the subject: its score, less with its distance from the place the photographer points at (the AF
  * target, or the middle): 2 for half the picture's width */
-static inline s32 find_value(const find_box *b, s32 fx, s32 fy)
+static inline s32 find_apart(const find_box *b, s32 fx, s32 fy)     /* from the box's edge, 1/16 pixels; 0 in it */
 {
     s32 dx = b->x - fx, dy = b->y - fy;
 
     dx = find_high(find_high(dx, -dx) - b->w / 2, 0);
     dy = find_high(find_high(dy, -dy) - b->h / 2, 0);
-    return b->score - 32 * (find_high(dx, dy) + find_low(dx, dy) / 2);
+    return find_high(dx, dy) + find_low(dx, dy) / 2;
+}
+
+static inline s32 find_value(const find_box *b, s32 fx, s32 fy)
+{
+    return b->score - 32 * find_apart(b, fx, fy);
 }
 
 static inline int find_inside(const find_box *a, const find_box *b)     /* a's middle in b */
@@ -446,8 +547,29 @@ static inline int find_alike(s32 a, s32 b)
     return a < b * 3 && b < a * 3;
 }
 
+/* What two boxes have in common of what they cover together, 16.16 */
+static inline s32 find_part(const find_box *a, const find_box *b)
+{
+    u32 all, both = find_common(a, b, &all);
+
+    return !both ? 0 : (s32)(all < 0x10000u ? (both << 16) / all : both / (all >> 8) << 8);
+}
+
+/* 1 - a box that goes on from another one of the last whole picture rather than from the subject */
+static inline int find_theirs(const find_subject *s, const find_box *b)
+{
+    s32 ours = find_part(&s->box, b);
+    u32 i;
+
+    for (i = 0; i < s->others; i++)
+        if (find_part(&s->other[i], b) > find_high(ours, 0x4ccc))       /* and 0.3 at least */
+            return 1;
+    return 0;
+}
+
 /* The box that goes on from the subject's: a fifth in common, the better its score and the more in common the better; else
- * one near by of about its size, looked for further out the longer it is gone. n: none */
+ * one near by of about its size, looked for further out the longer it is gone. n: none. A locked one is its place far more
+ * than its score, the nearest of those near by, and never what another one was */
 static inline u32 find_same(const find_subject *s, const find_box *b, u32 n)
 {
     u32 i, best = n;
@@ -457,21 +579,30 @@ static inline u32 find_same(const find_subject *s, const find_box *b, u32 n)
         u32 all, both = find_common(&s->box, &b[i], &all);
         s32 v;
 
-        if (!both || both * 256u < all * 51u)
+        if (!both || both * 256u < all * 51u || (s->locked && find_theirs(s, &b[i])))
             continue;
-        v = b[i].score + (s32)(all < 0x10000u ? (both << 16) / all : both / (all >> 8) << 8) * 2;
+        v = b[i].score + find_part(&s->box, &b[i]) * (s->locked ? 16 : 2);
         if (best == n || v > most) {
             most = v;
             best = i;
         }
     }
-    for (i = 0; i < n && best == n; i++) {
-        s32 dx = b[i].x - s->box.x, dy = b[i].y - s->box.y, w = find_high(b[i].w, s->box.w), t = find_high(b[i].h, s->box.h);
+    if (best < n)
+        return best;
+    for (i = 0; i < n; i++) {
+        s32 dx = b[i].x - s->box.x, dy = b[i].y - s->box.y, w = find_high(b[i].w, s->box.w), t = find_high(b[i].h, s->box.h), v;
 
         w += w * (s32)s->lost / 8;
         t += t * (s32)s->lost / 8;
-        if (find_alike(b[i].w, s->box.w) && find_alike(b[i].h, s->box.h) && find_high(dx, -dx) * 2 < w && find_high(dy, -dy) * 2 < t)
+        if (!find_alike(b[i].w, s->box.w) || !find_alike(b[i].h, s->box.h) || find_high(dx, -dx) * 2 >= w || find_high(dy, -dy) * 2 >= t)
+            continue;
+        if (!s->locked)
+            return i;
+        v = find_high(dx, -dx) + find_high(dy, -dy);
+        if (!find_theirs(s, &b[i]) && (best == n || v < most)) {
+            most = v;
             best = i;
+        }
     }
     return best;
 }
@@ -494,8 +625,96 @@ static inline int find_agreed(find_subject *s, const find_box *b, u32 passes)
     return s->want_n >= passes;
 }
 
+/* The photographer's lock: on the subject, or, without one, on the nearest of the others to where they point. 1 - locked */
+static inline int find_lock(find_subject *s, s32 fx, s32 fy)
+{
+    u32 i, k = 0;
+
+    if (!s->on) {
+        if (!s->others)
+            return 0;
+        for (i = 1; i < s->others; i++)
+            if (find_apart(&s->other[i], fx, fy) < find_apart(&s->other[k], fx, fy))
+                k = i;
+        s->box = s->other[k];
+        s->other[k] = s->other[--s->others];
+        s->on = 1;
+        s->lost = s->want_n = 0;
+    }
+    s->locked = 1;
+    return 1;
+}
+
+/* In the order of a dial: from the left, then from the top. down: from the top first, as Up and Down go */
+static inline int find_before(const find_box *a, const find_box *b, int down)
+{
+    s32 x = a->x - b->x, y = a->y - b->y;
+
+    return down ? y < 0 || (!y && x < 0) : x < 0 || (!x && y < 0);
+}
+
+/* The next subject to the right (up), or to the left, and round; it is locked. down: the next one below (up), or above. 1 -
+ * another one than before */
+static inline int find_step(find_subject *s, s32 fx, s32 fy, int up, int down)
+{
+    u32 i, next = FIND_BOXES, end = FIND_BOXES;
+    find_box was = s->box;
+
+    if (!s->on)
+        return find_lock(s, fx, fy);
+    s->locked = 1;
+    for (i = 0; i < s->others; i++) {
+        const find_box *b = &s->other[i];
+
+        if (end == FIND_BOXES || (up ? find_before(b, &s->other[end], down) : find_before(&s->other[end], b, down)))
+            end = i;                        /* where it goes on after the last one */
+        if ((up ? find_before(&was, b, down) : find_before(b, &was, down)) &&
+            (next == FIND_BOXES || (up ? find_before(b, &s->other[next], down) : find_before(&s->other[next], b, down))))
+            next = i;
+    }
+    if (next == FIND_BOXES)
+        next = end;
+    if (next == FIND_BOXES)
+        return 0;
+    s->box = s->other[next];
+    s->other[next] = was;
+    s->lost = s->want_n = 0;
+    return 1;
+}
+
+/* No pictures for a while (a photo is being taken): nothing stays but a locked subject, looked for further out afterwards */
+static inline void find_pause(find_subject *s)
+{
+    s->others = s->lasts = s->want_n = 0;
+    if (s->on && s->locked) {
+        if (s->lost < FIND_HELD_PASSES / 2)
+            s->lost = FIND_HELD_PASSES / 2;
+    } else {
+        s->on = s->locked = 0;
+    }
+}
+
+/* The boxes whose middle is in a photo of the shape w : h, which the camera cuts from the middle of the 512 x 384 picture at its
+ * full width or height. How many: they come first, in their order */
+static inline u32 find_in_crop(find_box *b, u32 n, u32 w, u32 h)
+{
+    s32 x = 256 * 16, y = 192 * 16, dx, dy;
+    u32 i, k = 0;
+
+    if (w * 3 >= h * 4)
+        y = (s32)(256 * 16 * h / w);
+    else
+        x = (s32)(192 * 16 * w / h);
+    for (i = 0; i < n; i++) {
+        dx = b[i].x - 256 * 16, dy = b[i].y - 192 * 16;
+        if (dx >= -x && dx <= x && dy >= -y && dy <= y)
+            b[k++] = b[i];
+    }
+    return k;
+}
+
 /* The subject after a pass. fx, fy: where the photographer points, 1/16 pixels; held: the camera focuses on it now, so it
- * stays the same one, and longer unseen; whole: a pass on the whole picture, which alone tells who else is there. 1 - seen
+ * stays the same one, and longer unseen, as a locked one always is; whole: a pass on the whole picture, which alone tells who else is there. 1 - seen
  * in this pass */
 static inline int find_follow(find_subject *s, const find_box *b, u32 n, s32 fx, s32 fy, int held, int whole)
 {
@@ -514,12 +733,13 @@ static inline int find_follow(find_subject *s, const find_box *b, u32 n, s32 fx,
             s->box.h = (s->box.h + b[same].h + 1) / 2;
             s->lost = 0;
             seen = 1;
-        } else if (++s->lost >= (held ? FIND_HELD_PASSES : FIND_LOST_PASSES)) {
-            s->on = 0;
+        } else if (++s->lost >= (held || s->locked ? FIND_HELD_PASSES : FIND_LOST_PASSES)) {
+            s->on = s->locked = 0;
         }
     }
     for (i = 0; i < n; i++) {               /* another: a better box of the same one, or, not while held, a better subject */
-        if (i == same || (s->on && held && !find_nested(&b[i], &s->box)))
+        if (i == same || (s->on && (held || s->locked) && !find_nested(&b[i], &s->box)) ||
+            (s->locked && !find_shares(&b[i], &s->box, 77)))
             continue;
         v = find_value(&b[i], fx, fy);
         if (v < FIND_START)
@@ -653,14 +873,52 @@ static inline find_frame find_to_frame(const find_box *b)
     return f;
 }
 
-/* The further frame round one, kept inside the picture */
-static inline find_frame find_around(const find_frame *f, s32 by)
-{
-    s32 x0 = find_high(f->x - f->w / 2 - by, 1), x1 = find_low(f->x + f->w / 2 + by, 638);
-    s32 y0 = find_high(f->y - f->h / 2 - by, 1), y1 = find_low(f->y + f->h / 2 + by, 478);
-    find_frame a = {(s16)((x0 + x1) / 2), (s16)((y0 + y1) / 2), (s16)(x1 - x0), (s16)(y1 - y0)};
+/* The heads of the other subjects, for their frames: one that is not found for a few whole pictures goes on with its body */
+#define FIND_HEAD_PASSES 10u
+typedef struct {
+    u32 n;
+    struct {
+        find_box body, head;
+        u32 on;                             /* passes it still stands for, 0 none */
+    } of[FIND_BOXES];
+} find_heads;
 
-    return a;
+static inline void find_other_heads(find_heads *h, const find_pool *p, const find_box *other, u32 n, int whole)
+{
+    find_heads was = *h;
+    const find_box *b;
+    u32 i, k;
+
+    h->n = n = n < FIND_BOXES ? n : FIND_BOXES;
+    for (i = 0; i < n; i++) {
+        h->of[i].body = other[i];
+        h->of[i].on = 0;
+        b = whole ? find_best_beak(p, &other[i]) : 0;
+        if (b) {
+            h->of[i].head = *b;
+            h->of[i].on = FIND_HEAD_PASSES;
+            continue;
+        }
+        for (k = 0; k < was.n && !(was.of[k].on && find_inside(&was.of[k].body, &other[i]) && find_inside(&other[i], &was.of[k].body)); k++)
+            ;
+        if (k == was.n)
+            continue;
+        h->of[i].head = was.of[k].head;
+        h->of[i].head.x += other[i].x - was.of[k].body.x, h->of[i].head.y += other[i].y - was.of[k].body.y;
+        h->of[i].on = was.of[k].on - (u32)(whole != 0);
+        was.of[k].on = 0;
+    }
+}
+
+/* The one of a subject that was among the others */
+static inline const find_box *find_known_head(const find_heads *h, const find_box *body)
+{
+    u32 i;
+
+    for (i = 0; i < h->n; i++)
+        if (h->of[i].on && find_inside(&h->of[i].body, body) && find_inside(body, &h->of[i].body))
+            return &h->of[i].head;
+    return 0;
 }
 
 /* The eye's own small frame: a sixth of the subject's, from 16 to 40 */

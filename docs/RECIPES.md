@@ -2,7 +2,8 @@
 
 > For the release after **v0.3.0-alpha1**.
 
-**In short:** a **recipe** is a named set of settings: colours, tone, white balance, grain and so on. All your recipes are in one
+**In short:** a **recipe** is a named set of settings: colours, tone, white balance, grain and so on. A **film** is what you start from; a
+**recipe** is what you make. All your recipes are in one
 file on the SD card, `OMKIT/CADCOLOR/RECIPES.TXT`. Studio on the camera and LookLab on your computer open the same file, and
 both save to it. To back up, copy that file.
 
@@ -21,13 +22,20 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 | You want to | Do this |
 |---|---|
 | Change a recipe | Choose it, press **Down**, edit. It saves by itself when you leave the tool or leave Studio. |
-| Keep the old one too | **Up**, **New recipe from this**, then edit the copy. |
-| Go back to how it was | **Undo changes**, before you leave Studio. |
+| Keep the old one too | **Up**, **New**, then edit the copy. |
+| Go back to how it was | **Undo**, the last on the row of tools, before you go back to the recipes. |
 | Change a film | Choose it in **Film**, press **Down**, edit. Your version is saved as a new recipe. |
 | Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono press **Up**, then **Add recipes**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
 
 You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
 changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card.
+
+A recipe can also hold its own **ISO** (the ISO tool) and a **border** (Effects, then Down).
+
+## Coming from v0.3.0-alpha1
+
+Recipes from that version do not come across, and it cannot read `RECIPES.TXT`. Copy your whole `OMKIT` folder to your computer before
+you update. [What to do](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1).
 
 ## On your computer
 
@@ -46,9 +54,10 @@ LookLab keeps your black and white recipes as they are; you edit those on the ca
 | | |
 |---|---|
 | **I copy a file from LookLab to the card** | It becomes your list, exactly as you saved it. |
-| **I changed recipes on the camera in the meantime** | Studio notices that they are not in the new file and asks once: **Add them** or **Leave out**. |
+| **I changed recipes on the camera in the meantime** | Studio notices that they are not in the new file and asks once: **Add them** or **Leave out**. If your list is too full for them it says so: delete some, and it asks again the next time. |
 | **I delete a recipe I am shooting with** | Your photos stay the same until you choose another one. |
 | **The card comes out during a save** | Studio keeps a safety copy beside the file, `RECIPES.BAK`, and uses it by itself. |
+| **I edited the file by hand and a line went wrong** | Studio says that `RECIPES.TXT` is damaged and shows the safety copy. Your file stays as it is until you save something in Studio; then it is first kept beside it as `DAMAGED1.TXT` (the next one `DAMAGED2.TXT`, up to 9). LookLab opens it with every recipe that can be read. |
 | **I update Caduceus** | Copy the new files into the `OMKIT` folder you have. They hold no recipe file, so yours stays. On a Mac, do not choose **Replace** for a folder: that deletes what is in it. |
 | **I use another SD card** | Copy `RECIPES.TXT` to the same folder there. |
 

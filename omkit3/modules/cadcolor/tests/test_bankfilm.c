@@ -34,7 +34,7 @@ static void both_flow(void)
     resolve(FIRST+31,&r);EQ(r.v[EV_BLACKS],-3);EQ(r.x[RX_CLARITY],2);CHECK(!film_id_get(r.x+RX_FILM));
     resolve(FILM(1),&r);EQ(r.v[EV_BLACKS],0);EQ(r.x[RX_CLARITY],0);CHECK(film_id_get(r.x+RX_FILM)==id);
     /* a recipe made from the film, and that look, whose name the film has: each with a name of its own */
-    open_visit();to_lists();film(1);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,1);CHECK(!strcmp(shelf_names[C(0)],"Portra 400 2"));
+    open_visit();to_lists();film(1);front(1);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,1);CHECK(!strcmp(shelf_names[C(0)],"Portra 400 2"));
     take(FIRST);EQ(library.count,2);CHECK(!strcmp(shelf_names[C(1)],"Portra 400 3"));
     EQ(held[0].index,C(1)+1);CHECK(!prof[0].film && prof[0].blacks==-3 && !film_on);
     look(C(0));steps(2);CHECK(as_film(0));K(OMK_KEY_OK);rest();steps(3);

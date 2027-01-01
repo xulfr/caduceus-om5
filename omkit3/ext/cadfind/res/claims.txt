@@ -40,5 +40,16 @@ word   0x610ee540  0x00001734                # the picture of a state, rear scre
 word   0x610f3ab4  0x00001734                # viewfinder
 word   0x610ee530  0x00001735                # the picture of a state, rear screen
 word   0x610f3aa4  0x00001735                # viewfinder
+word   0x60f68184  0x00000876                # what a button's setting does: Live GND's row, on no list of this camera
+word   0x60f68188  0x00000023                # its function
+word   0x60f6818c  0x00000c80                # the setting again
+word   0x60f6fc6c  0x60d054bc                # Face Selection's condition that Face & Eye Detection is on
+word   0x60bb70a8  0x608f5b7a                # the shooting object's selectFace
 jump   0x60cc24b0  dd c2 81 00 00 f0 18    # the display's task draws the AF frames, all green: call 0x60cca672,[d2,d3,a2,a3],24
+jump   0x606ddbda  dd 45 8e 96 ff f0 14    # the camera gives the display its own AF points: call 0x60046a1f,[d2,d3,a2,a3],20
+jump   0x606dd655  dd ca 93 96 ff f0 14    # and takes them away: the same call
+jump   0x60cc1e28  dd 4a 88 00 00 f0 18    # takes the frames drawn last away: the same call in colour 0
+jump   0x60d3c1d5  dd 5d 1d fc ff c0 0c    # a key's event on its way to the screens: call 0x60cfdf32,[d2,d3],12
+jump   0x60ebac74  4b 04 9c 58 08          # the shooting screen's Face & Eye sign, its setting just read
+word   0x610e840c  0x00002b66                # its picture that no value of the setting shows
 memory 65536                                 # image, bss, the module API's allocations

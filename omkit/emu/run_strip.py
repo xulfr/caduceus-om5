@@ -10,7 +10,7 @@ menu). Every case starts with Studio open from the control panel in Natural: Sto
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
 Every card has the RECIPES.TXT of look_file.cjs `card`: four colour recipes and six in black and white; "recipes": false leaves it out (Studio's starters), "newer": true adds a RECIPES.BAK with
-one more, saved since (D272).
+one more, saved since (D272), "damaged": true a RECIPES.BAK like it and spoils a line of the RECIPES.TXT (D333).
 "looks": "om3" or "ep7" adds LookLab's library as that camera's file in its own folder, OM3MOD or EP7MOD (D140); its looks are under Add.
 `item` is told by list: a recipe's place in Colour or Mono (0..), 1000 and up in Add, 1100 and up its black and white ones, below 0 as in liblist.h. `copies`: how many
 recipes there are more than at the opening.
@@ -87,7 +87,7 @@ def one(a, case):
     card = (a.build / case.get('card', 'card-studio')).resolve()
     shutil.copytree(card, a.out / 'cards' / name)
     card = (a.out / 'cards' / name).resolve()
-    for what in ['card'] * case.get('recipes', True) + ['newer'] * case.get('newer', False):
+    for what in ['card'] * case.get('recipes', True) + ['newer'] * case.get('newer', False) + ['damaged'] * case.get('damaged', False):
         (card / 'OMKIT/CADCOLOR').mkdir(parents=True, exist_ok=True)
         subprocess.run(['node', str(HERE / 'look_file.cjs'), what, str(card / 'OMKIT/CADCOLOR')], check=True)
     if case.get('films'):

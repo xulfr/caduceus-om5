@@ -98,8 +98,8 @@ static void test_claims(void)
         CHECK(sscanf(line, "%15s %x %x", kind, &a, &v) >= 2);
         if (!strcmp(kind, "memory"))
             continue;
-        if (!strcmp(kind, "jump")) {            /* main.c's: the frames' colours */
-            CHECK(a == 0x60cc24b0u);
+        if (!strcmp(kind, "jump")) {            /* main.c's: the frames; the arrow pad and the sign */
+            CHECK(a == 0x60cc24b0u || a == 0x60cc1e28u || a == 0x606ddbdau || a == 0x606dd655u || a == 0x60d3c1d5u || a == 0x60ebac74u);
             jumps++;
             continue;
         }
@@ -108,7 +108,7 @@ static void test_claims(void)
             CHECK(seen[i] != a);
         seen[words++] = a;
     }
-    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5 && jumps == 1);
+    CHECK(words == 4 + 2 * 8 + 5 + 3 * 5 + 5 + 1 && jumps == 6);
     if (f)
         fclose(f);
 }

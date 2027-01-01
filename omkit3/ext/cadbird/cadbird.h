@@ -1,4 +1,4 @@
-/* CADBIRD: a detected subject handed to the camera's own C-AF, OM-5 Mark II 1.1 (OMKIT\EXT\CADBIRD.OMX).
+/* CADBIRD: a detected subject handed to the camera's own autofocus, OM-5 Mark II 1.1 (OMKIT\EXT\CADBIRD.OMX).
  * The public side: the service "cadbird.subject". A detector offers what it found; the autofocus takes the body's centre
  * while the offer is fresh. Coordinates are the firmware's AF frame: 640 x 480 over the whole Live View picture, x and y
  * the centre of the box. Research: research/OM5II-BIRD-DETECT-2026-12-24.md. */
@@ -8,7 +8,7 @@
 #include "omk_api.h"
 
 #define CADBIRD_SVC "cadbird.subject"
-#define CADBIRD_SVC_VERSION 2
+#define CADBIRD_SVC_VERSION 3
 #define CADBIRD_KEEP_MAX_MS 1000            /* the longest an offer may stand */
 
 /* Where the C-AF takes a place (0x6072394a): outside it an offer does nothing */
@@ -28,6 +28,8 @@ typedef struct {
     int (*offer)(const cadbird_box *b);     /* CPU 0: 0; -1 a bad box */
     void (*clear)(void);                    /* CPU 0: no subject from now on */
     int (*running)(void);                   /* version 2: 1 - the C-AF is at work now */
+    int (*lent)(void);                      /* version 3: 1 - the camera's target is the subject's place, put there for an S-AF, and not
+                                             * the photographer's */
 } cadbird_subject;
 
 #endif
