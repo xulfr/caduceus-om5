@@ -552,6 +552,81 @@ static void m_open(struct display_list *d,int top,int v,int at)
     if(v==3)m_word(d,y-4,x,16,m_name(at),-1);
     q_views(d,471);
 }
+/* The tab and the words together (the owner, 1 January): what is picked stands in a white tab whose foot says where Down goes, and on
+ * the recipe's its top where Up goes; choices of a list or a view are the same tabs in a quiet line */
+static void w_part(struct display_list *d,int y,int x,int size,const char *t,int dir)
+{
+    int w=display_advance(size,t),k=dir<0?0:18,l=x-(w+k)/2;
+    su_txt(d,l,y+size*3/8,size,w+4,T_CREAM,t);if(dir>=0)st_tri(d,l+w+12,y,5,dir,T_CREAM);
+}
+static void w_tab(struct display_list *d,int y,int a,int b,int top,const char *up,const char *down,int size,int dir)
+{
+    int c=(a+b)/2;
+    su_box(d,a,top,b-a,y-top,8,T_BG,0xa0);
+    if(up){
+        int g=(display_advance(13,up)+18)/2+7,p[]={2,y,a,y,a,top+8,a+8,top,c-g,top},q[]={c+g,top,b-8,top,b,top+8,b,y,718,y};
+        st_polyline(d,p,5,7,T_CREAM);st_polyline(d,q,5,7,T_CREAM);w_part(d,top,c,13,up,0);
+    }else{int p[]={2,y,a,y,a,top+8,a+8,top,b-8,top,b,top+8,b,y,718,y};st_polyline(d,p,8,7,T_CREAM);}
+    if(down)w_part(d,y,c,size,down,dir);
+}
+#define T_QUIET 0x5a6580u
+static void w_lists(struct display_list *d,int y)          /* the quiet tabs; y their line */
+{
+    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Film","Add recipes"};
+    int x=70;
+    g_dial_sign(d,30,y-10,0,T_CREAM);
+    for(int i=0;i<lib_tab_count();i++){
+        const char *n=t[lib_tab_at(i)];int w=display_advance(15,n),on=lib_tab_at(i)==style.lib->tab;
+        su_txt(d,x,y-7,15,w+4,on?T_CREAM:T_MUTED,n);
+        if(on){int a=x-10,b=x+w+10,p[]={2,y,a,y,a,y-18,a+6,y-24,b-6,y-24,b,y-18,b,y,718,y};st_polyline(d,p,8,6,T_QUIET);}
+        x+=w+24;
+    }
+}
+static void w_views(struct display_list *d)                /* the same, hanging: the views are below the page */
+{
+    static const char *const v[2][3]={{"One","All","Wheel"},{"Wheels","Blend"}};
+    int g=style.ws_tool==WT_SPLIT,x=686,a=0,b=0,y=453;
+    for(int i=g?1:2;i>=0;i--){int w=display_advance(14,v[g][i]);su_txt(d,x-w,y+17,14,w+2,i?T_MUTED:T_CREAM,v[g][i]);if(!i){a=x-w-10;b=x+10;}x-=w+24;}
+    int p[]={2,y,a,y,a,y+17,a+6,y+23,b-6,y+23,b,y+17,b,y,718,y};st_polyline(d,p,8,6,T_QUIET);
+    int kw=display_advance(10,"INFO")+10;x=a-kw-8;su_box(d,x,y+4,kw,17,5,T_LINE,0xc0);su_mid(d,x+kw/2,y+16,10,kw,T_MUTED,"INFO");
+}
+static void w_list(struct display_list *d,const char *up)
+{
+    nscrim(d,262);w_lists(d,289);
+    m_under(d,434);noedge=1;w_tab(d,434,250,470,303,up,"Edit",15,2);vcards(d,-5);noedge=0;
+    m_row(d,461,-1,1);
+}
+static void w_tools(struct display_list *d,int at)
+{
+    const char *n=at<9?vshort[order[at]]:at==9?"Copy in":"Undo";
+    int h=(display_advance(20,n)+18)/2+15,t;if(h<36)h=36;t=m_clamp(MX(at),2*h);
+    nscrim(d,326);t_recipe(d,340);m_under(d,426);w_tab(d,426,t-h,t+h,354,0,n,20,at<10?2:-1);      /* Undo: OK alone, nothing opens */
+    for(int i=0;i<11;i++)if(i!=at){
+        int q=i<at?at<2?t-h-26:50+i*(t-h-76)/(at-1):at>8?t+h+24:670-(10-i)*(644-t-h)/(9-at);
+        m_sign(d,i,q,388,15,T_MUTED);if(i<9&&nused>>order[i]&1)st_dot(d,q+20,375,3,T_GOLD);
+    }
+    m_sign(d,at,t,384,22,T_CREAM);
+    if(at==9)su_mid(d,360,463,16,660,T_MUTED,"HSL, a curve or any tool from another recipe");
+}
+static void w_open(struct display_list *d,int top,int at)
+{
+    int y=top+12,x=MX(at),w=display_advance(15,su_title(&style,C(1)));
+    for(int i=0;i<8;i++)su_box(d,0,y-34+i*4,SU_W,4,0,T_BG,(unsigned)(i<4?24*(i+1):(8-i)*24));
+    su_txt(d,28,y-9,15,w+4,T_MUTED,su_title(&style,C(1)));
+    w_tab(d,y,x-24,x+24,y-32,0,0,0,0);m_sign(d,at,x,y-15,11,T_CREAM);w_views(d);
+}
+static void w_actions(struct display_list *d,int at)       /* two rows of four; the row in use comes down to the line */
+{
+    static const char *const an[8]={"New from this","Rename","Delete","Favourite","Recipe card","Photo","Add recipes","Settings"};
+    nscrim(d,328);m_under(d,424);
+    for(int i=0;i<8;i++){
+        int x=104+i%4*171,near=i/4==at/4,w=display_advance(18,an[i]);
+        if(i==at){w_tab(d,424,x-w/2-14,x+w/2+14,372,0,"OK",15,-1);su_mid(d,x,403,18,w+4,T_CREAM,an[i]);}
+        else su_mid(d,x,near?402:352,16,160,T_MUTED,an[i]);
+    }
+    int w=display_advance(15,su_title(&style,C(1)));
+    su_mid(d,352,461,15,300,T_MUTED,su_title(&style,C(1)));st_tri(d,352+w/2+14,456,5,2,T_MUTED);
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -585,6 +660,10 @@ static void shot(const char *name,int what,int a,int b)
     if(what==28)m_actions(&d,a);
     if(what==29)m_tools(&d,a,b);
     if(what==30)m_open(&d,178,a,b);
+    if(what==31)w_list(&d,a?"New from this":"New, rename");
+    if(what==32)w_tools(&d,a);
+    if(what==33)w_open(&d,a==5?178:276,a);
+    if(what==34)w_actions(&d,a);
     if(what==24)h_list(&d);
     if(what==25)h_tools(&d,a);
     if(what==26){h_name(&d);q_more(&d,466);q_views(&d,471);}
@@ -657,6 +736,9 @@ int main(void){
         snprintf(q,12,"m%d_list",v);shot(q,27,v,0);snprintf(q,12,"m%d_act",v);shot(q,28,v,0);snprintf(q,12,"m%d_r5",v);shot(q,30,v,5);
         for(int k=3;k<10;k++){snprintf(q,12,"m%d_t%d",v,k);shot(q,29,v,k);}
     }
-    film(1);nused=0;shot("v_film",7,0,0);nused=u;
+    shot("w_list",31,0,0);for(int i=0;i<8;i++){char q[8];snprintf(q,8,"w_a%d",i);shot(q,34,i,0);}
+    for(int i=0;i<11;i++){char q[8];snprintf(q,8,"w_t%d",i);shot(q,32,i,0);}
+    style.ws_tool=WT_COLOUR;shot("w_r3",33,3,0);style.ws_tool=WT_SPLIT;shot("w_r5",33,5,0);
+    film(1);nused=0;shot("w_film",31,1,0);shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }

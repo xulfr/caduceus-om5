@@ -142,3 +142,18 @@ recipe's own actions reached from the recipes, without passing the tools. In all
 1. `line-1-two-lines.jpg`: a line above with a notch up to the actions, one below with a notch down to the tools.
 2. `line-2-tab.jpg`, recommended: the line rises round what is picked, as a folder's tab. Short names in the tab ("Grade").
 3. `line-3-words.jpg`: the words stand in the line with a small arrow, and there is no notch.
+
+## The tab and the words together (1 January)
+
+The owner likes line 2's tab and line 3's words for the next step, and wants the lists (Colour, Film, Mono, Camera, Art) in the same
+language. One design: `tabs-1-recipes.jpg` and `tabs-2-tools.jpg`. The keys and press counts are those of the notched line above.
+
+- **White tab: what is picked.** Its foot, on the line, says where Down goes: "Edit" on a recipe, the tool's own name on a tool. The
+  recipe's tab has Up's word in its top edge ("New, rename"; on a film "New from this", as a film cannot be renamed), so it costs no line.
+- **Quiet tabs: which list or view.** The lists stand on a thin grey line; Wheels / Blend and One / All / Wheel hang from one.
+- **The recipe's actions**: two rows of four. The picked one stands in the white tab with OK at its foot; Up brings the second row down
+  to the line, so the tab always sits on it.
+- A tool is named once: the heading that peeks out leaves the name to the tab, and on the open page the tab holds only the icon.
+- Undo opens nothing, so it has no arrow and takes OK alone.
+
+Picture covered, today / this: recipes 44 / 45 %, Colour grade open 63 / about 65 %, HSL open 43 / about 45 %. New: tools 32 %, actions 32 %.
