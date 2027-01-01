@@ -12,11 +12,11 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 12               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 13               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: omk_prof_fx border;
                                                9: iso_get, iso_set; 10: no crop_set, crop_state (the
                                                camera's own Image Aspect has the crops); 11: OMK_KEY_REC;
-                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY) */
+                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY); 13: touch there */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -186,7 +186,9 @@ typedef struct omk_prof_fx {
  * ui_draw then draws over the preview, the whole screen only, in place of the camera's Yes / No and heading, and every key
  * and dial comes here as KEY (`steps`: + is to the right for both dials), none to the camera. visit_end brings the Yes / No
  * back as it was. The preview is made again only where a handler gave a look (raw_look) during the event. busy: the one before is
- * still being made, raw_look is refused. A half-press, sleep or power-off ends such a visit as any other (CLOSE comes too) */
+ * still being made, raw_look is refused. A half-press, sleep or power-off ends such a visit as any other (CLOSE comes too).
+ * Service version 13: during a visit a finger comes as KEY too, `key` OMK_KEY_TOUCH, `steps` the gesture, x and y as omk_ev_pm_key;
+ * of a slide's points only the newest. Without a visit a tap on the photo comes so (x, y 0), as INFO does */
 #define OMK_RAW_OPEN 1
 #define OMK_RAW_DIAL 2
 #define OMK_RAW_CLOSE 3
@@ -196,6 +198,7 @@ typedef struct {
     u32 key;                                /* DIAL: OMK_KEY_DIAL_FRONT or _REAR; KEY: OMK_KEY_*; else 0 */
     s32 steps;                              /* as omk_ev_pm_key */
     u32 busy;                               /* 1 - a preview is being made */
+    u32 x, y;                               /* OMK_KEY_TOUCH only, else 0 */
 } omk_ev_raw_edit;
 /* A look for a RAW edit: a Colour or Monochrome Profile's shot with these values in place of the profile's own cells,
  * which are not touched. Values as the cells hold them (prof_write) */

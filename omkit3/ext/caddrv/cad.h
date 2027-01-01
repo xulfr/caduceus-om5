@@ -83,6 +83,9 @@ void cad_stack_gui(void);
 int cad_draw_install(void);
 int cad_touch_reserve(void);
 void cad_touch_service(void);
+int cad_touch_next(u32 *gesture, u32 *tx, u32 *ty);
+void cad_touch_flush(void);
+#define RAW_TOUCH_EVENT 0x9013              /* the record button's release: raw.c TOUCH_WORD */
 void cad_draw_off(u32 screen);              /* OMK_UI_* */
 int cad_draw_go(void);                      /* GUI task: 1 - the RAW edit's screen may ask for its background now */
 int cad_full_up(void);
@@ -126,6 +129,9 @@ void cad_sleep(u32 ms);
 void cad_tramp_raw_key(void);
 void cad_tramp_raw_press(void);
 void cad_tramp_raw_rec(void);
+void cad_tramp_raw_touch(void);
+int cad_raw_tap(u32 tx);                    /* draw.c's touch task: 1 - a tap there is offered to the modules */
+void cad_gui_post(u32 event, u32 data);     /* thunks.s: any task */
 void cad_tramp_raw_end(void);
 void cad_tramp_raw_start(void);
 void cad_tramp_raw_shot(void);

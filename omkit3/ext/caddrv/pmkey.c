@@ -11,8 +11,6 @@ int cad_full_ending(void);
 void cad_settle_key(void);
 int cad_full_up(void);
 int cad_touch_route(void);
-int cad_touch_next(u32 *gesture, u32 *x, u32 *y);
-void cad_touch_flush(void);
 u32 cad_pm_timeout_ms(void);                /* visit.c */
 
 #define TOUCH_POLL_MS 40                    /* a whole-screen visit's turn for the touch (touch_deliver) */

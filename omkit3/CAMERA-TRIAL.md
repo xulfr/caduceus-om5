@@ -1,6 +1,6 @@
 # One card, one list (1 January 2027)
 
-Card `0088-4fddb3fc-raw-studio`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0088-fa09e763-raw-studio`. It takes the place of every earlier card, and this list of every earlier list.
 **New since `0087-f66eac63-photo-update`**: Studio on a RAW in Play (test R), nothing else.
 **New since `0087-26f44182-raw-animals`**: choosing and editing a saved photo in Studio (test A).
 **New since `0085-b183a23e`** (your bird walk): OM-3 style frames and a sign on the live view (test 1), the arrow pad between birds (test 2), detection that gets in the way of C-AF less (test 3),
@@ -23,6 +23,7 @@ number of the test. If that happens with Birds on, do not choose Birds again.
 R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Current**. When Yes / No shows, turn the **front dial**: Studio comes up over the photo.
    - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. **How many seconds?** Do it for three recipes, one Film and one Mono.
    - **Down** for the tools: change the tone curve or a colour, press red. Does the photo follow? OK, then **Yes**. Is there a new JPEG that looks like the preview?
+   - **By touch:** on Yes / No tap the photo: Studio opens. Tap a recipe beside the middle one, Update preview, a tool, drag a slider, and Use this look. Does each do what it says, and does the camera's own screen stay out of it?
    - Studio over Live View afterwards: that recipe is **not** changed.
    - Once more, and with Studio up over the photo **half-press**: the camera is ready to shoot, and its screens look as always. Once more, and switch **off** there.
    - If the screen stays wrong (Yes / No missing, Studio's strip left behind), stop and send the log.

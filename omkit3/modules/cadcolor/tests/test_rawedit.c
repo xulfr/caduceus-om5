@@ -117,6 +117,18 @@ static void studio_over(void){
     sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_FILM);RED;CHECK(!strncmp(got_title,"Film: ",6));
     sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);RED;CHECK(!strncmp(got_title,"Mono: ",6)&&OMK_PROF_IS_MONO(got.prof));steps(3);CHECK(!last_block_on);
     sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);sk(OMK_KEY_DIAL_REAR,-2);EQ(lib.tab,LT_COLOUR);      /* the last: no camera's modes, no Art */
+    /* a finger: a tap is the recipe, the list, the sign, the tool; a slider follows it; Use this look is OK */
+#define FN(X,Y,G) {omk_ev_raw_edit d={.what=OMK_RAW_KEY,.key=OMK_KEY_TOUCH,.steps=G,.x=X,.y=Y};on_raw(0,&d,0);}
+#define TAP(X,Y) {FN(X,Y,OMK_TOUCH_PRESS)FN(X,Y,OMK_TOUCH_TAP)}
+    if(SK.fold)TAP(300,150);
+    CHECK(!SK.fold);n=gives;{int to=lib.row[lib_find(&lib,sk_item())+1];TAP(560,320);EQ(sk_item(),to);}TAP(140,243);EQ(lib.tab,LT_FILM);TAP(80,243);EQ(lib.tab,LT_COLOUR);EQ(gives,n);
+    TAP(580,24);EQ(gives,n+1);CHECK(SK.fold);TAP(300,150);CHECK(!SK.fold);
+    TAP(230,440);CHECK(!sk_lib()&&sk_tool()==WT_COLOUR&&!wsd.dirty);FN(385,334,OMK_TOUCH_PRESS)FN(450,334,OMK_TOUCH_SLIDE)FN(520,334,OMK_TOUCH_SLIDE)
+    CHECK(wsd.dirty&&style.photo_sign==2);EQ(gives,n+1);
+    while(!sk_lib())sk(OMK_KEY_MENU,0);
+    TAP(630,240);CHECK(!rs_on&&raw_on&&!over_up);FN(0,0,OMK_TOUCH_TAP)CHECK(rs_on);       /* on the photo: Studio again */
+    while(!sk_lib())sk(OMK_KEY_MENU,0);
+    sk(OMK_KEY_DIAL_FRONT,1);
     /* refused: said, the sign stays red; MENU keeps the look of the preview */
     refuse=1;RED;CHECK(rs_on&&style.photo_sign==2&&!raw_gen);refuse=0;
     sk(OMK_KEY_MENU,0);if(rs_on)sk(OMK_KEY_MENU,0);CHECK(!rs_on);

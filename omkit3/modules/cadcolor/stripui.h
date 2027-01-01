@@ -372,6 +372,12 @@ static int su_ok(struct display_list *d,int y,const char *w)     /* the OK cap a
     su_box(d,692-k-36,y-16,28,21,5,T_LINE,255);su_mid(d,692-k-22,y-2,10,28,T_CREAM,"OK");
     return 692-k-40;
 }
+/* Over a RAW in Play: OK's sign, which a finger may press too: it only goes back to the camera's Yes / No */
+static void su_use(struct display_list *d,int y)
+{
+    int x=su_ok(d,y,"Use this look");
+    hit_add(x-16,y-34,720-x+16,y>440?50:42,HIT_KEY,OMK_KEY_OK,-1,-1,0,0,0);
+}
 /* The first line: the tool, what the rear dial has picked (white; solo: nothing to pick), the front dial's number (the
  * accent), and between them a message or a note */
 static void su_head(struct display_list *d,const struct studio_style *s,int y,const char *tool,const char *pick,int solo,const char *val)
@@ -619,7 +625,7 @@ static void su_tabs(struct display_list *d,const struct studio_style *s,int y)
         if(!add)hit_add(x-8,y-32,w+15,38,HIT_VIEW,i,-1,-1,0,0,0);
         x+=w+15;
     }
-    if(u->raw){su_ok(d,y-7,"Use this look");return;}
+    if(u->raw){su_use(d,y-7);return;}
     g_dial_sign(d,SU_ACT-44,y-6,1,T_CREAM);
     for(int i=0;i<SO_COUNT;i++){
         int cx=SU_ACT+i*44,ok=u->can>>so_item[i]&1,fav=i+SP_NEW==SP_FAV&&s->starred;
@@ -652,7 +658,7 @@ static const struct su_key su_card_keys[3]={{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_I
 static void su_list_fold(struct display_list *d,const char *name,unsigned c,const char *ok)
 {
     su_scrim_fold(d);
-    st_tri(d,34,458,6,3,T_CREAM);su_txt(d,48,464,Z_PICK,380,c,name);st_tri(d,62+su_adv(Z_PICK,name,380),458,6,1,T_CREAM);su_ok(d,464,ok);
+    st_tri(d,34,458,6,3,T_CREAM);su_txt(d,48,464,Z_PICK,380,c,name);st_tri(d,62+su_adv(Z_PICK,name,380),458,6,1,T_CREAM);if(ok)su_ok(d,464,ok);else su_use(d,464);
 }
 /* The tab round the one shown, and under it the tools: its foot says what Down does */
 static void su_pick_tab(struct display_list *d,const struct studio_style *s,int a,int b,const char *down)
@@ -668,7 +674,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     const struct lib_list *l=s->lib;
     int it=s->lib_item,at=l?lib_find(l,it):-1,new=it==LR_NEW||it==LR_NEW_MONO,mono=s->strip.kind==SK_MONO;
     if(at<0)return;
-    if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM,s->strip.raw?"Use this look":"Shoot");return;}
+    if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM,s->strip.raw?0:"Shoot");return;}
     unsigned used=d->used;int hits=st_nhits;
     su_list_top(d,s,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
     su_pick_tab(d,s,250,470,new?"Start":"Edit");

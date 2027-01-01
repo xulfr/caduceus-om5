@@ -1012,7 +1012,8 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
     case HIT_KEY:                           /* a key's sign at the foot: that key */
         if(h.idx==OMK_KEY_UP||h.idx==OMK_KEY_DOWN)sk_updown(h.idx==OMK_KEY_UP?-1:1);
         else if(h.idx==OMK_KEY_INFO)sk_info();
-        else if(h.idx==OMK_KEY_REC)ph_update();
+        else if(h.idx==OMK_KEY_REC){if(rs_on)rs_update();else ph_update();}
+        else if(h.idx==OMK_KEY_OK&&rs_on)rs_use();
         else if(h.idx==OMK_KEY_MENU&&SK.sub!=SB_BRING&&(SK.sub||style.sheet||sk_place())){u32 was=tail;sk_menu(d);tail=was;}     /* a step back, never out */
         return;
     case HIT_ACT:                           /* tapped once it is picked and named, again it is done */
