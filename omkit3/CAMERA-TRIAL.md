@@ -1,6 +1,7 @@
 # One card, one list (1 January 2027)
 
-Card `0087-26f44182-raw-animals`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0087-f66eac63-photo-update`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0087-26f44182-raw-animals`**: choosing and editing a saved photo in Studio (test A), nothing else.
 **New since `0085-b183a23e`** (your bird walk): OM-3 style frames and a sign on the live view (test 1), the arrow pad between birds (test 2), detection that gets in the way of C-AF less (test 3),
 Birds no longer switching itself off, and its icons there sooner (test 4), names for the three crops (test 5). **And switched on at your word**: in Studio, a saved photo is developed from its own RAW (test 6). Nothing else changed.
 **Since `0086-7bbb5b19-raw`**: one fault fixed. A saved photo in Studio, seen from its JPEG, came out too light and did not follow Highlights, Midtones and Shadows (test 6). And a first **Animals** detector in the same list as Birds (test 7).
@@ -14,9 +15,13 @@ Birds no longer switching itself off, and its icons there sooner (test 4), names
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
+**Short of time? Do A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
 
 ## New on this card
+
+A. **A saved photo in Studio.** Studio, front dial to the picture sign (Photo), OK. Go through your photos with the front dial, Left / Right or a swipe: is it like Play, and quick enough? OK, then Down and change
+   something: the sign at the top right turns red. Press the **red record button**. How long until the photo changes, from a JPEG alone and with a RAW beside it (`RAW` shows at the top left)? MENU out, half-press, shoot:
+   the red button is the camera's own again.
 
 Real birds if you can: a monitor's fine stripes hide them. **OK** for the control panel, Subject Detection, **Birds**.
 
@@ -61,7 +66,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
    (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
 11. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
-12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: go through your photos with the front dial, Left / Right or a swipe, as in Play. OK, Down: change the recipe, then press the **red record button**: how long until the photo changes? With a RAW beside it, how long until `RAW` shows at the top left? Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: see test A. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
    preview. How many seconds does a preview take?
 
 ## Once, when it suits you
