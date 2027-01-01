@@ -3,6 +3,7 @@
  * RECIPES.BAK. docs/FORMATS.md "RECIPES.TXT" has the lines:
  *
  *   # Caduceus recipes 1, save 41          the format, and the number of the camera's last save in it
+ *   # Film Teal look: <code>             a film that recipes here are made on, its tables and slider values (film.h film_carry)
  *   41* Caduceus Portra 400: <code>        a colour recipe: the save it was last changed in, * a favourite; then the line
  *                                          of photonote.h, with nothing left out
  *   + <code>                               what the recipe above was mixed from (studioarchive.h), which only Studio reads
@@ -22,7 +23,8 @@
 
 #define RF_FILE "RECIPES.TXT"
 #define RF_BAK "RECIPES.BAK"
-#define RF_FORMAT 1                         /* a file of a later one is read, and left alone */
+#define RF_FORMAT 2                         /* a file of a later one is read, and left alone. 1: no film in it, and written so,
+                                               for a card from before D410; such a card only reads a 2 (it would drop the films) */
 
 /* Both libraries from the card. 1 - they can be saved; 0 - read only (no whole copy, a later format, too many recipes: the
  * files stay as they are). No file at all: the starters, writable */

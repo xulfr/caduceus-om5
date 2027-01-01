@@ -92,6 +92,38 @@ static void apply_flow(void){
         state_put(&s);steps(2);CHECK(as_film(0) && held[0].index==FILM(1)+1);
     }
 }
+/* D341: parts of the film given up: those are the camera's own with the sliders, the others stay the film's to the byte */
+static int part_is(int f,int at,int n){return !memcmp(last_block+at,film_isp(f)+at,(size_t)n);}
+static void parts_to(struct cm_state *s,int parts,int sat){
+    signed char x[RX_COUNT];cm_x_get(s,x);x[RX_PARTS]=(signed char)parts;x[RX_SAT]=(signed char)sat;cm_x_set(s,x);state_put(s);steps(2);
+}
+static void parts_flow(void){
+    struct cm_state s,was;
+    u32 all=OMK_ISPB_P_MATRIX|OMK_ISPB_P_GAMMA|OMK_ISPB_P_TONE|OMK_ISPB_P_GAINS|OMK_ISPB_P_SECTORS;
+    int cb=(int)omk_ispb_u16(film_isp(0),OMK_ISPB_CB);
+    state_get(0,&s);was=s;mode_known=0;
+    parts_to(&s,0,-4);                      /* Saturation over the film's own gains: nothing else changes */
+    EQ(block_parts(),all);EQ(block16(OMK_ISPB_CB),(cb*16+10)/20);
+    CHECK(part_is(0,OMK_ISPB_MATRIX,18) && part_is(0,OMK_ISPB_GAMMA,OMK_ISPB_SIZE-OMK_ISPB_GAMMA));
+    parts_to(&s,FILM_P_SAT,0);              /* given up, at 0: the camera's */
+    EQ(block_parts(),all&~(u32)OMK_ISPB_P_GAINS);CHECK(!shown_partial && part_is(0,OMK_ISPB_MATRIX,18) && part_is(0,OMK_ISPB_GAMMA,OMK_ISPB_SIZE-OMK_ISPB_GAMMA));
+    parts_to(&s,FILM_P_SAT,4);              /* over the camera's gains: once they are known */
+    EQ(block_parts(),all&~(u32)OMK_ISPB_P_GAINS);CHECK(shown_partial);
+    mode_known=1;steps(2);EQ(block_parts(),all);EQ(block16(OMK_ISPB_CB),360);CHECK(!shown_partial);
+    s.v[EV_HUE+2]=3;s.v[EV_MIX+1]=2;
+    parts_to(&s,FILM_P_SHIFTS|FILM_P_COLOUR,0);
+    EQ(block_parts(),OMK_ISPB_P_MATRIX|OMK_ISPB_P_GAMMA|OMK_ISPB_P_TONE|OMK_ISPB_P_GAINS|OMK_ISPB_P_SHIFTS);
+    CHECK(part_is(0,OMK_ISPB_CB,4) && part_is(0,OMK_ISPB_GAMMA,OMK_ISPB_SECTOR_MASK-OMK_ISPB_GAMMA) && !part_is(0,OMK_ISPB_MATRIX,18));
+    {u8 want[OMK_ISPB_SIZE]={0};signed char h[12]={0},l[12]={0};h[2]=3;col_put_hsl(want,h,l);col_put_mix_wb_k(want,(const signed char *)s.v+EV_MIX,0,0,128,128);
+     CHECK(!memcmp(want+OMK_ISPB_SECTORS,last_block+OMK_ISPB_SECTORS,12*OMK_ISPB_REC_SIZE) && !memcmp(want+OMK_ISPB_MATRIX,last_block+OMK_ISPB_MATRIX,18));}
+    tone_known=1;s.curve=(struct rx_curve){2,{0,20,255,255}};
+    parts_to(&s,FILM_P_TONE,0);             /* the curve over the camera's tone, not the film's */
+    EQ(block_parts(),all&~(u32)OMK_ISPB_P_GAMMA);CHECK(!part_is(0,OMK_ISPB_TONE,512) && part_is(0,OMK_ISPB_CB,4));
+    {u16 cam[256],want[256];u32 id;camera_tone_fake(0,0,cam,&id);rc_nodes(&s.curve,cam,want);EQ(block16(OMK_ISPB_TONE+2*100),want[100]);}
+    parts_to(&s,FILM_P_ALL,0);              /* nothing of it left */
+    EQ(block_parts(),OMK_ISPB_P_MATRIX|OMK_ISPB_P_TONE|OMK_ISPB_P_SHIFTS);
+    state_put(&was);steps(2);CHECK(as_film(0));tone_known=mode_known=0;
+}
 static void edit_flow(void){
     int id=(int)films[1].id;
     open_visit();to_lists();film(1);
@@ -200,7 +232,7 @@ int FILM_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     empty_card();CHECK(studio_on && SK.on && archive_writable);
     block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    tabs_flow();apply_flow();edit_flow();mono_film_flow();film_base_flow();card_flow();absent_flow();
+    tabs_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();card_flow();absent_flow();
     free(film_tables);
     if(failed)return 1;
     puts("ok");return 0;

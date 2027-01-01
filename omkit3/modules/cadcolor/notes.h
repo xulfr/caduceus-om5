@@ -51,7 +51,7 @@ static int note_make(u32 wanted, const prof_t *p, const char *name, char out[PN_
         n.grade[i] = p->grade[i];
     for (i = 0; i < FILM_CELLS; i++)
         n.cells[i] = p->cells[i];
-    if (p->film && p->film != film_bad && film_find(films, films_n, p->film) >= 0)
+    if (p->film && p->film != film_bad && (film_carried_find(p->film) || film_find(films, films_n, p->film) >= 0))
         n.film = p->film;                   /* else the tables have none of it either */
     if (p->curve.n && !rc_check(&p->curve))
         n.curve = p->curve;

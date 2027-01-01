@@ -468,6 +468,45 @@ static void new_card(void)                  /* "test_archive starters": the file
     none();again(1);lib=back;mlib=mback;
     CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
 }
+/* Films in the file (D410): kept with every save, whole or not at all; a file without them stays one that older cards take */
+#include "film_lines.h"
+static u32 carried_count(void){const u8 *b;u32 n,k=0;while(film_carried(k,&b,&n))k++;return k;}
+static void films_in_it(void)
+{
+    static char t[140000];
+    char more[4000];
+    none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
+    CHECK(recipes_write(&api,NULL,&lib,&mlib) && !carried_count() && !memcmp(files[TXT].data,"# Caduceus recipes 1,",21));
+    snprintf(t,sizeof(t),"# Caduceus recipes 2, save 1\r\n%s\r\n%s\r\n%s\r\n# End: 1 recipes\r\n",film_line,stock_line,film_recipes[0].line);
+    text(TXT,t);again(1);CHECK(back.count==1 && carried_count()==2);
+    u32 id=film_id_get(back.copies[0].x+RX_FILM);CHECK(id && film_carried_find(id) && !strcmp(film_carried_find(id)->name,"Made up"));
+    lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    CHECK(!memcmp(files[TXT].data,"# Caduceus recipes 2, save 2\r\n",30) && strstr((char *)files[TXT].data,film_line) && strstr((char *)files[TXT].data,stock_line));
+    CHECK(files[TXT].len==files[BAK].len && !memcmp(files[TXT].data,files[BAK].data,files[TXT].len));
+    film_carry_none();again(1);CHECK(same(&lib,&mlib,&back,&mback) && carried_count()==2);
+    /* a later save without films from a computer: the camera's newer recipe brings its film back with it */
+    any_copy(&lib.copies[1],"On it");film_id_put(lib.copies[1].x+RX_FILM,id);lib.copies[1].saved=recipes_next();lib.count=2;
+    CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    snprintf(t,sizeof(t),"# Caduceus recipes 1, save 2\r\n%s\r\n# End: 1 recipes\r\n",film_recipes[1].line);text(TXT,t);
+    again(1);CHECK(!carried_count());
+    CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1 && !carried_count());
+    CHECK(recipes_newer(&api,NULL,&back,&mback,1)==1 && film_carried_find(id));
+    CHECK(recipes_write(&api,NULL,&back,&mback));lib=back;mlib=mback;again(1);CHECK(same(&lib,&mlib,&back,&mback) && film_carried_find(id));
+    /* a damaged film is a damaged file: the safety copy, films and all */
+    char *at=strstr((char *)files[TXT].data,"# Film ");CHECK(at!=NULL);if(at)at[300]=at[300]=='a'?'b':'a';
+    again(1);CHECK(recipes_damaged()==1 && same(&lib,&mlib,&back,&mback) && film_carried_find(id));
+    /* more than the camera has room for: read only, as with too many recipes */
+    for(char *c=t+sprintf(t,"# Caduceus recipes 2, save 1\r\n"),k=0;;k++){
+        u8 code[2+FILM_PACKED+4]={0};const char *z=strrchr(film_line,' ')+1;u32 n=pn_unz85(z,(u32)strlen(z),code,sizeof(code)),sum;
+        code[7]=(u8)k;sum=pn_sum("F",1,code,n);code[0]=(u8)(sum>>8);code[1]=(u8)sum;more[pn_z85(code,n,more)]=0;
+        c+=sprintf(c,"# Film F: %s\r\n",more);
+        if(k==FILM_CARRY){sprintf(c,"%s\r\n# End: 1 recipes\r\n",film_recipes[1].line);break;}
+    }
+    none();text(TXT,t);again(0);
+    /* the largest file there can be still has its place in memory */
+    CHECK(strlen(t)<sizeof(files[0].data));
+}
+
 static int taken(const char *n,void *ctx){for(const char **t=ctx;*t;t++)if(!strcmp(*t,n))return 1;return 0;}
 int main(int argc,char **argv)
 {
@@ -481,7 +520,7 @@ int main(int argc,char **argv)
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));
-    first();full();cut();foreign();computer();far_mix();damaged();unanswered();lab();
+    first();full();cut();foreign();computer();far_mix();damaged();unanswered();lab();films_in_it();
     if(!failed)puts("ok");
     return failed;
 }

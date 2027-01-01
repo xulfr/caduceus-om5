@@ -2,6 +2,7 @@
 #include "workspace.h"
 #include "effects.h"
 #include "colmap.h"
+#include "filmfit.h"
 
 #define R_LOOK(f) ((short)__builtin_offsetof(struct recipe, look.f))
 #define R_V(i) ((short)(__builtin_offsetof(struct recipe, v) + (i)))
@@ -21,6 +22,10 @@ static short ws_at(int p)
         return (short)R_V(EV_TINTS + p - WP_TINT);
     if (p == WP_BORDER)
         return R_X(RX_BORDER);
+    if (p == WP_CSAT)
+        return R_X(RX_SAT);
+    if (p == WP_PARTS)
+        return R_X(RX_PARTS);
     if (p == WP_ISO)                        /* the film's fields stand between it and the rest */
         return R_X(RX_ISO);
     if (p >= WP_RGB)
@@ -82,7 +87,7 @@ static int is_strength(int p)
 static int is_choice(int p)
 {
     return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2 || p == WP_ART ||
-           p == WP_ISO;
+           p == WP_ISO || p == WP_PARTS;
 }
 
 const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Shade top/bottom",
@@ -128,6 +133,10 @@ const char *ws_effect_note(int e)
 
 int ws_lo(int p)
 {
+    if (p == WP_CSAT)
+        return RX_SAT_MIN;
+    if (p == WP_PARTS)
+        return 0;
     if (p == WP_BORDER)
         return -RX_BORDER_MAX;
     if (p == WP_PINHOLE || p == WP_WEDGE || p == WP_ART || p == WP_EFFECT || p == WP_ISO)
@@ -155,6 +164,10 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p == WP_CSAT)
+        return RX_SAT_MAX;
+    if (p == WP_PARTS)
+        return FILM_P_ALL;
     if (p == WP_BORDER)
         return RX_BORDER_MAX;
     if (p == WP_PINHOLE || p == WP_WEDGE)
@@ -315,6 +328,99 @@ void ws_step(struct ws_draft *d, int p, int steps)
     ws_set(d, p, ws_get(&v, p) + (p == WP_GHUE ? -steps : steps));   /* the global hue: as a zone's */
 }
 
+static int memcmp_u8(const u8 *a, const u8 *b, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (a[i] != b[i])
+            return 1;
+    return 0;
+}
+
+/* The draft's values become r's: only what differs is an adjustment */
+static void ws_become(struct ws_draft *d, const struct recipe *r)
+{
+    struct recipe now;
+
+    ws_value(d, &now);
+    for (int p = 0; p < WP_COUNT; p++)
+        if (ws_get(&now, p) != ws_get(r, p))
+            ws_set(d, p, ws_get(r, p));
+    if (now.curve.n != r->curve.n || memcmp_u8(now.curve.pt, r->curve.pt, 2 * r->curve.n)) {
+        d->curve = r->curve;
+        d->curve_own = 1;
+        d->dirty = 1;
+    }
+}
+
+void ws_shown(const struct ws_draft *d, struct recipe *out)
+{
+    struct recipe v;
+
+    ws_value(d, &v);
+    ff_shown(&v, out);
+}
+
+int ws_part(int p)
+{
+    return p == WP_CSAT ? FILM_P_SAT : p < WP_MIX ? FILM_P_SHIFTS : p < WP_TINT ? FILM_P_COLOUR :
+           p == WP_BLACKS || p == WP_WHITES || (p >= WP_RGB && p < WP_GRADE) ? FILM_P_TONE : 0;
+}
+
+int ws_part_open(struct ws_draft *d, int parts)
+{
+    struct recipe v;
+
+    ws_value(d, &v);
+    parts = ff_open(&v, parts);
+    if (parts)
+        ws_become(d, &v);
+    return parts;
+}
+
+void ws_edit(struct ws_draft *d, int p, int steps)
+{
+    if (ws_part(p) && steps)
+        ws_part_open(d, ws_part(p));
+    ws_step(d, p, steps);
+}
+
+void ws_part_close(struct ws_draft *d, int parts)
+{
+    struct recipe s, v;
+
+    ws_start(d, &s);
+    ws_value(d, &v);
+    parts &= FILM_P_ALL;
+    for (int p = 0; p < WP_COUNT; p++)
+        if (ws_part(p) & parts)
+            ws_set(d, p, ws_get(&s, p));
+    ws_set(d, WP_PARTS, (v.x[RX_PARTS] & ~parts) | (s.x[RX_PARTS] & parts));
+    if (parts & FILM_P_TONE)
+        d->curve_own = 0;
+}
+
+int ws_part_take(struct ws_draft *d, const struct recipe *from, int part)
+{
+    struct recipe v;
+    u32 was, id;
+
+    ws_value(d, &v);
+    was = film_id_get(v.x + RX_FILM);
+    if (!ff_take(&v, from, part))
+        return 0;
+    id = film_id_get(v.x + RX_FILM);
+    if (id != was) {                        /* the film is no adjustment: it is where the draft starts from */
+        struct recipe s;
+
+        ws_start(d, &s);
+        d->base = s;                        /* what the blend gave, as one recipe */
+        d->blend = WS_OFF;
+        film_id_put(d->base.x + RX_FILM, id);
+    }
+    ws_become(d, &v);
+    return 1;
+}
+
 void ws_reset(struct ws_draft *d, int p)
 {
     if (p == WP_EFFECT) {                   /* the effect the recipe opened with */
@@ -326,20 +432,23 @@ void ws_reset(struct ws_draft *d, int p)
     }
     if (p < 0 || p >= WP_COUNT)
         return;
+    if (ws_part(p)) {                       /* of a film's part opened since: what the film does there, not the camera's 0 */
+        struct recipe s, v;
+
+        ws_value(d, &v);
+        ws_start(d, &s);
+        if (film_id_get(s.x + RX_FILM) == film_id_get(v.x + RX_FILM) && (v.x[RX_PARTS] & ~s.x[RX_PARTS] & ws_part(p)) &&
+            ff_open(&s, ws_part(p))) {
+            ws_set(d, p, ws_get(&s, p));
+            return;
+        }
+    }
     if (is_tint_colour(p))                  /* a zone's hue: between its colour's too */
         ws_reset(d, WP_GFINE + (p - WP_TINT) / 2);
     if (!d->adj[p])
         return;
     d->adj[p] = 0;
     d->dirty = 1;
-}
-
-static int memcmp_u8(const u8 *a, const u8 *b, int n)
-{
-    for (int i = 0; i < n; i++)
-        if (a[i] != b[i])
-            return 1;
-    return 0;
 }
 
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
@@ -521,6 +630,8 @@ static const char *ws_num(int v, char buf[16])
     int n = 0, a = v < 0 ? -v : v;
     if (v)
         buf[n++] = v < 0 ? '-' : '+';
+    if (a >= 100)
+        buf[n++] = (char)('0' + a / 100 % 10);
     if (a >= 10)
         buf[n++] = (char)('0' + a / 10 % 10);
     buf[n++] = (char)('0' + a % 10);
@@ -594,6 +705,15 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
     }
     if (p == WP_BORDER)
         return ws_border_text(x, buf);
+    if (p == WP_CSAT) {                     /* "+15 %", "0" */
+        char t[16];
+        int n = 0;
+        buf[0] = 0;
+        ws_cat(buf, &n, ws_num(5 * x, t));
+        if (x)
+            ws_cat(buf, &n, " %");
+        return buf;
+    }
     if (p == WP_GND) {                      /* "Top 2", "Bottom 1": the side darkened and its stops */
         int n = 0, a = x < 0 ? -x : x;
         if (!x)

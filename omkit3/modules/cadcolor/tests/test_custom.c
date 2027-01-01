@@ -271,7 +271,7 @@ static void base_file(void)
     {
         static u8 v10[8 + 2 * sizeof(struct cm_state)];
         u32 k = cm_pack_n(a, 2, CM_KIND_CURRENT, v10);
-        CHECK(k == sizeof(v10) && v10[4] == 10 && cm_parse_n(v10, k, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(a, b, sizeof(b)));
+        CHECK(k == 8 + 2 * CM_STATE_V10 && v10[4] == 10 && cm_parse_n(v10, k, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(a, b, sizeof(b)));
         cm_x_get(&b[0], x);
         CHECK(x[RX_BORDER] == -4 && film_id_get(x + RX_FILM) == 0x89abcdefu);
         v10[8 + offsetof(struct cm_state, x_end) + RX_BORDER - CM_X_END] = 6;
@@ -303,10 +303,22 @@ static void base_file(void)
     CHECK(cm_parse_n(iso_file, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_ISO] == RX_ISO_MAX && film_id_get(x + RX_FILM) == 0x89abcdefu);
-    iso_file[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_end) + RX_ISO - CM_X_END] = RX_ISO_MAX + 1;
+    iso_file[8 + CM_STATE_V10 + offsetof(struct cm_state, x_end) + RX_ISO - CM_X_END] = RX_ISO_MAX + 1;
     CHECK(cm_parse_n(iso_file, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_ISO] && x[RX_WHITE_EDGE] == 5);
+    /* D341: Saturation and a film's parts: version 11, only where one is set; out of range, none */
+    x[RX_SAT] = -20;
+    x[RX_PARTS] = 5;
+    cm_x_set(&a[1], x);
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, iso_file);
+    CHECK(iso_file[4] == 11 && n == sizeof(iso_file) && cm_parse_n(iso_file, n, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(a, b, sizeof(b)));
+    iso_file[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_end) + RX_SAT - CM_X_END] = 11;
+    iso_file[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_end) + RX_PARTS - CM_X_END] = 16;
+    CHECK(cm_parse_n(iso_file, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(!x[RX_SAT] && !x[RX_PARTS]);
+    cm_x_set(&a[1], x);
     {
         static u8 v9[8 + 2 * CM_STATE_V9];
         memcpy(v9, iso_file, 8);

@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "../recipemix.c"
+#include "../colmap.c"
+#include "../looks.c"
+#include "../film.c"
+#include "../filmfit.c"
 #include "../workspace.c"
 
 static int failed;
@@ -77,7 +81,7 @@ static void tools(void)
         }
     for (int p = 0; p < WP_COUNT; p++)
         CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3) ||
-              (p >= WP_GND && p <= WP_GND_TILT) || p == WP_BORDER);   /* the border: the strip's only (D223); a zone's fine hue:
+              (p >= WP_GND && p <= WP_GND_TILT) || p == WP_BORDER || p >= WP_CSAT);   /* the border: the strip's only (D223); a zone's fine hue:
                                                         its Hue's steps (ws_step) */   /* every setting a recipe holds has a control, but the grain's
                                                         colour (round 22: film grain only; kept in the format) */
     ws_channel = 2;

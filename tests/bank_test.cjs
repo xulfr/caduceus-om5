@@ -133,7 +133,7 @@ assert.equal(readBank(Buffer.from('OM5F')), null);
   // damaged, cut short, later, empty, and typed by hand
   assert.match(open(cam.replace('Portra 400: ', 'Portra 400: x')).note, /1 damaged line is left out/); assert.match(open(cam.slice(0, cam.indexOf('# End'))).note, /missing/);
   assert.match(open(cam.split('\r\n').filter((_, i) => i !== 4).join('\r\n')).note, /missing/);
-  assert.throws(() => open(cam.replace('recipes 1', 'recipes 2')), /newer/); assert.throws(() => open('# notes\n'), /no recipes/);
+  assert.throws(() => open(cam.replace('recipes 1', 'recipes 3')), /newer/); assert.throws(() => open('# notes\n'), /no recipes/);
   const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[1].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
   // LookLab's ten starters are Studio's
   const studio = [...fs.readFileSync(path.join(header, '../../starters.h'), 'latin1').matchAll(/"(Caduceus (?!-BW).*?: .*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));

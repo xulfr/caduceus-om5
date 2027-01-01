@@ -28,7 +28,7 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 | Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono press **Up**, then **Add recipes**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
 
 You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
-changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card.
+changes to them stay in the camera. A recipe made on one of OM Kit's films needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card. One made from a LUT needs no file.
 
 A recipe can also hold its own **ISO** (the ISO tool) and a **border** (Effects, then Down).
 
@@ -47,7 +47,32 @@ you update. [What to do](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha
 In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
 the card, and make sure that it is called `RECIPES.TXT`.
 
-LookLab keeps your black and white recipes as they are; you edit those on the camera.
+**Add a recipe** lists everything you can start from: LookLab's own recipes, OM Kit's films, and the LUTs you brought in. They all become recipes, and you
+edit them with the same sliders, in LookLab and in Studio.
+
+A recipe made on a film or a LUT looks exactly like it until you change something. Its sliders and curves already show what the film does. When you
+move one, that part of the film (each colour, saturation, colour mix or tone curve) becomes sliders. That is close to the film, but not exactly it; the
+other parts stay exact. **Back to the film** undoes it. Solarised has no slider values, and some black and white films have them for the tone only.
+
+LookLab keeps the black and white recipes you made in Studio as they are; you edit those on the camera.
+
+## Bring in a LUT
+
+LookLab can turn a LUT (a `.cube` file) into a recipe for the OM-5. Open the **LUTs and mixes** page in LookLab.
+
+1. Drop in the file. With more than one, they go over each other in order, each at its own strength. You can also choose one of your recipes here, to
+   mix it with a LUT or with another recipe.
+2. Check **What the first LUT is made for**: a finished picture, or a log format such as V-Log. Many files say so themselves.
+3. Compare the two halves of the picture: the LUT on one side, the OM-5's version on the other. LookLab also says how close it is.
+4. Give it a name and press **Add to your recipes**. Then save `RECIPES.TXT` as usual. The colours are in it, so there is no other file to copy.
+
+If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone, saturation, white balance, grain and sharpness. They are
+all in the one recipe.
+
+An `.ISP` film file opens in LookLab too, with **Open a file**. The card has room for about 20 films of your own.
+
+The camera cannot copy every LUT exactly, because it has a few curves and twelve colour ranges where a LUT has thousands of points. The
+numbers are calculated, not measured from photos.
 
 ## What happens to my recipes if...
 

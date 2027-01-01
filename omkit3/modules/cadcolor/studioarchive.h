@@ -15,7 +15,7 @@ struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX
 /* A recipe saved from a blend (MIGRATION.md step 9, spec 10 decision 7): what it was made of, as values, so editing or
  * deleting A or B never changes it. base and b carry the names the workspace showed. adj: the workspace's adjustments
  * (enum ws_param, STUDIO_ADJ of them) */
-#define STUDIO_ADJ 108
+#define STUDIO_ADJ 110
 struct studio_blend {
     struct studio_copy base, b;
     signed char adj[STUDIO_ADJ];

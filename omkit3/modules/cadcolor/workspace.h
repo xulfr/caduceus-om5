@@ -33,6 +33,8 @@ enum ws_param {
     WP_ART,                                             /* the ART filters' effect (RX_ART): chosen, as the WB mode */
     WP_BORDER,                                          /* the border (RX_BORDER): - black, + white */
     WP_ISO,                                             /* D230: the recipe's ISO (RX_ISO): chosen, as the WB mode */
+    WP_CSAT,                                            /* D341: the whole picture's saturation (RX_SAT) */
+    WP_PARTS,                                           /* D341: the film's parts given up (RX_PARTS): no control, ws_part_open's */
     WP_COUNT
 };
 /* The Effects page's one choice (owner 2026-12-14: one effect at a time): not an adjustment of its own - it reads the
@@ -86,6 +88,17 @@ void ws_value(const struct ws_draft *d, struct recipe *out);
 /* Setting p to v (held in range; a tint colour wraps): the adjustment follows */
 void ws_set(struct ws_draft *d, int p, int v);
 void ws_step(struct ws_draft *d, int p, int steps);
+/* D341: a film taken apart (filmfit.h). ws_shown: the draft's recipe as its sliders and curves should show it, a film's parts at
+ * what the film does. ws_part: the part (enum film_part) of a film that setting p is of, 0 none. ws_part_open: these parts as sliders
+ * from now on - the draft's values become those shown; the parts opened. ws_edit: ws_step on what is shown: the part of p is
+ * opened first. One that cannot be opened stays the film's with the step over it, as ws_step alone. ws_part_close: these
+ * parts as the draft's start has them again (the film's own). ws_part_take: a part from another recipe (ff_take): 1, or 0 not possible */
+void ws_shown(const struct ws_draft *d, struct recipe *out);
+int ws_part(int p);
+int ws_part_open(struct ws_draft *d, int parts);
+void ws_edit(struct ws_draft *d, int p, int steps);
+void ws_part_close(struct ws_draft *d, int parts);
+int ws_part_take(struct ws_draft *d, const struct recipe *from, int part);
 /* The adjustment of p dropped: the value is the base's (and blend's) again */
 void ws_reset(struct ws_draft *d, int p);
 

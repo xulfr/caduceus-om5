@@ -18,6 +18,22 @@ class OtherCamerasTests(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout.strip()), (0, 'ok'), out.stderr)
 
 
+class LutTests(unittest.TestCase):
+    """looklab/isp.js, fit.js, lut.js: .cube LUTs into the camera's colour tables"""
+
+    def test_luts(self):
+        out = subprocess.run(['node', str(ROOT / 'tests/lut_test.cjs')], text=True, capture_output=True)
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, 'ok'), out.stderr)
+
+
+class FilmTests(unittest.TestCase):
+    """looklab/filmpack.js, tables.js, sliders.js, films.js, preview.js: a recipe that carries its film, as sliders and back"""
+
+    def test_films(self):
+        out = subprocess.run(['node', str(ROOT / 'tests/film_test.cjs')], text=True, capture_output=True)
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, 'ok'), out.stderr)
+
+
 class LegacyLooksTests(unittest.TestCase):
     """card/mklooks.py writes the look file of the releases up to v0.3.0-alpha1 (their build and return tools use it)"""
     def test_starter(self):

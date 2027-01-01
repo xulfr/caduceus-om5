@@ -1,0 +1,21 @@
+{"name": "carried-film", "about": "D410: a recipe whose film is in RECIPES.TXT: used with its film in force, a tool of it changed and saved, and its film still there", "carried": true,
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "item": 0, "film": 0}],
+  ["right", {"item": 1}],
+  ["right", {}],
+  ["right", {}],
+  ["right", {"kind": 0, "item": 4}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108", "film": "!0"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2, "kind": 0, "item": 4, "copies": 0, "film": "!0"}],
+  ["main+1", {"sub": 6, "grid": 0, "can": 1017}],
+  ["down", {"sub": 0, "rail": 0}],
+  ["on:rail,4", {"rail": 0, "dirty": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["wait:3000", {}],
+  ["menu", {"place": 0}],
+  ["wait:3000", {}],
+  ["info", {"copies": 0, "kind": 0, "item": 4, "job": 0, "film": "!0"}]
+ ]}

@@ -119,6 +119,10 @@ int film_list(const char (*names)[FILM_FILE_NAME], u32 n, struct film *out)
 int film_is_mono(u32 id)
 {
     static u32 ids[KNOWN_FILMS];            /* 0 a colour film */
+    const struct film *own = film_carried_find(id);
+
+    if (own)
+        return own->mono;
 
     for (u32 k = 0; k < KNOWN_FILMS && id; k++) {
         u32 len = 0;
@@ -376,6 +380,35 @@ void film_sectors(u8 *block, const signed char hue[12], const signed char light[
     }
 }
 
+/* Where each part is in the block, and its bits */
+static const struct { u8 part; u16 bits, at, end; } part_at[] = {
+    {FILM_P_COLOUR, OMK_ISPB_P_MATRIX, OMK_ISPB_MATRIX, OMK_ISPB_MATRIX + 18},
+    {FILM_P_SAT, OMK_ISPB_P_GAINS, OMK_ISPB_CB, OMK_ISPB_CR + 2},
+    {FILM_P_TONE, OMK_ISPB_P_GAMMA | OMK_ISPB_P_TONE, OMK_ISPB_GAMMA, OMK_ISPB_TONE + 512},
+    {FILM_P_SHIFTS, OMK_ISPB_P_SECTORS, OMK_ISPB_SECTOR_MASK, OMK_ISPB_SIZE},
+};
+
+void film_drop(u8 *block, int parts)
+{
+    u32 present = isp_u16(block + OMK_ISPB_PRESENT);
+
+    for (u32 k = 0; k < 4; k++)
+        if (parts & part_at[k].part) {
+            present &= ~(u32)part_at[k].bits;
+            for (u32 i = part_at[k].at; i < part_at[k].end; i++)
+                block[i] = 0;
+        }
+    isp_put16(block + OMK_ISPB_PRESENT, (s32)present);
+}
+
+void film_keep(u8 *to, const u8 *film, int parts)
+{
+    for (u32 k = 0; k < 4; k++)
+        if (!(parts & part_at[k].part))
+            for (u32 i = part_at[k].at; i < part_at[k].end; i++)
+                to[i] = film[i];
+}
+
 void film_gamma_get(const u8 *block, u16 *gamma)
 {
     for (u32 i = 0; i < 3 * 256; i++)
@@ -386,4 +419,205 @@ void film_tone_get(const u8 *block, u16 *tone)
 {
     for (u32 i = 0; i < 256; i++)
         tone[i] = (u16)isp_u16(block + OMK_ISPB_TONE + 2 * i);
+}
+
+/* ---- films that recipes bring with them ---- */
+static struct carried {
+    struct film f;
+    struct film_values v;
+    u32 at, n;                              /* in the pool */
+} carried[FILM_CARRY];
+static u8 pool[FILM_POOL];
+static u32 carried_n, pool_n;
+
+struct bag {
+    const u8 *b;
+    u32 at, end;                            /* in bits; past the end: 0, and `bad` */
+    int bad;
+    s16 last[256];                          /* the row before */
+    u32 last_n;
+};
+
+static u32 bag_get(struct bag *g, u32 n)
+{
+    u32 v = 0;
+
+    while (n--) {
+        if (g->at >= g->end)
+            g->bad = 1;
+        else
+            v = v << 1 | ((g->b[g->at >> 3] >> (7 - (g->at & 7))) & 1);
+        g->at++;
+    }
+    return v;
+}
+
+/* The next row of n values: differences of differences, in unary with k plain bits; or the row before again */
+static const s16 *bag_row(struct bag *g, u32 n)
+{
+    u32 order = bag_get(g, 2), k, i;
+
+    if (order == 3) {
+        g->bad |= g->last_n != n;
+        return g->last;
+    }
+    k = bag_get(g, 4);
+    g->last_n = n;
+    for (i = 0; i < n; i++) {
+        u32 q = 0, z;
+
+        while (q < 15 && bag_get(g, 1))
+            q++;
+        z = q == 15 ? bag_get(g, 17) : q << k | bag_get(g, k);
+        g->last[i] = (s16)(z & 1 ? -(s32)(z >> 1) - 1 : (s32)(z >> 1));
+    }
+    for (; order; order--)
+        for (i = 1; i < n; i++)
+            g->last[i] = (s16)(g->last[i] + g->last[i - 1]);
+    return g->last;
+}
+
+#define BAG_VERSION 1
+/* The film's head: its id, its colour, black and white or not, the slider values. 1 - read, g stands before the tables */
+static int bag_head(struct bag *g, const u8 *b, u32 n, struct film *f, struct film_values *v)
+{
+    static const u8 rows[8] = {2, 6, 12, 12, 12, 2, 15, 8};
+    signed char *to = (signed char *)v;
+    u32 has;
+
+    g->b = b;
+    g->at = g->last_n = 0;
+    g->end = 8 * n;
+    g->bad = 0;
+    for (u32 i = 0; i < sizeof(*v); i++)
+        ((u8 *)v)[i] = 0;
+    if (bag_get(g, 4) != BAG_VERSION)
+        return 0;
+    f->mono = (u8)bag_get(g, 1);
+    has = bag_get(g, 1);
+    f->rgb = bag_get(g, 24);
+    f->id = bag_get(g, 32);
+    for (u32 r = 0; r < 8 && has; r++) {
+        const s16 *x = bag_row(g, rows[r]);
+
+        for (u32 i = 0; i < rows[r]; i++)
+            *to++ = (signed char)x[i];
+    }
+    if (v->parts > FILM_P_ALL || v->sat < -20 || v->sat > 10)
+        return 0;
+    for (u32 i = 1; i < 8; i++)             /* a curve never falls */
+        if (v->curve[i] < v->curve[i - 1])
+            return 0;
+    return !g->bad && f->id;
+}
+
+static void bag_words(struct bag *g, u8 *block, u32 at, u32 n, u32 step, u32 scale)
+{
+    const s16 *x = bag_row(g, n);
+
+    for (u32 i = 0; i < n; i++)
+        isp_put16(block + 2 * (at + i * step), x[i] * (s32)scale);
+}
+
+/* The tables, as 16-bit words: the head, the matrix and the gains; the sectors' mask; gamma and tone; each field of the twelve
+ * sectors; the weights, those over the hue first (the three are often one) */
+static int bag_tables(struct bag *g, u8 *block)
+{
+    u32 scale = bag_get(g, 1) ? 256 : 1, i, s;
+
+    bag_words(g, block, 0, 4, 1, 1);
+    bag_words(g, block, 4, 12, 1, 1);
+    bag_words(g, block, 1040, 4, 1, 1);
+    for (i = 0; i < 4; i++)
+        bag_words(g, block, 16 + 256 * i, 256, 1, 1);
+    for (i = 0; i < 12; i++)
+        bag_words(g, block, 1044 + i, 12, 12, 1);
+    for (s = 0; s < 12; s++)
+        for (i = 0; i < 3; i++)
+            bag_words(g, block, 1188 + 112 * s + 32 * i, 16, 1, scale);
+    for (i = 0; i < 3; i++)
+        for (s = 0; s < 12; s++)
+            bag_words(g, block, 1204 + 112 * s + 32 * i, 16, 1, scale);
+    for (s = 0; s < 12; s++)
+        bag_words(g, block, 1284 + 112 * s, 16, 1, scale);
+    return !g->bad;
+}
+
+static struct bag bag;                      /* static: the core task's stack */
+
+void film_carry_none(void)
+{
+    carried_n = pool_n = 0;
+}
+
+int film_carry(const char *name, u32 len, const u8 *packed, u32 n)
+{
+    struct carried *c = carried + carried_n;
+    struct carried t;
+    u32 i;
+
+    for (i = 0; i < sizeof(t); i++)
+        ((u8 *)&t)[i] = 0;
+    if (!len || len > LOOK_NAME || n > FILM_PACKED || !bag_head(&bag, packed, n, &t.f, &t.v))
+        return 0;
+    if (film_carried_find(t.f.id))
+        return 1;
+    if (carried_n >= FILM_CARRY || n > FILM_POOL - pool_n)
+        return -1;
+    for (i = 0; i < len; i++)               /* as film_list: no '@' in a name */
+        t.f.name[i] = t.f.stem[i] = name[i] < 32 || name[i] > 126 || name[i] == '@' ? '_' : name[i];
+    t.at = pool_n;
+    t.n = n;
+    for (i = 0; i < n; i++)
+        pool[pool_n + i] = packed[i];
+    pool_n += n;
+    *c = t;
+    carried_n++;
+    return 1;
+}
+
+const struct film *film_carried(u32 k, const u8 **packed, u32 *n)
+{
+    if (k >= carried_n)
+        return 0;
+    *packed = pool + carried[k].at;
+    *n = carried[k].n;
+    return &carried[k].f;
+}
+
+static const struct carried *carried_of(u32 id)
+{
+    for (u32 k = 0; k < carried_n && id; k++)
+        if (carried[k].f.id == id)
+            return carried + k;
+    return 0;
+}
+
+const struct film *film_carried_find(u32 id)
+{
+    const struct carried *c = carried_of(id);
+
+    return c ? &c->f : 0;
+}
+
+const struct film_values *film_carried_values(u32 id)
+{
+    const struct carried *c = carried_of(id);
+
+    return c && c->v.parts ? &c->v : 0;
+}
+
+int film_carried_block(u32 id, u8 *block)
+{
+    const struct carried *c = carried_of(id);
+    struct film f;
+    struct film_values v;
+    u32 i;
+
+    if (!c)
+        return 0;
+    for (i = 0; i < OMK_ISPB_SIZE; i++)
+        block[i] = 0;
+    return bag_head(&bag, pool + c->at, c->n, &f, &v) && bag_tables(&bag, block) && looks_crc32(block, OMK_ISPB_SIZE) == id &&
+           isp_u16(block + OMK_ISPB_LAYOUT) == 1 && (isp_u16(block + OMK_ISPB_PRESENT) & ISP_PARTS) == ISP_PARTS;
 }

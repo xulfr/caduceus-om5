@@ -114,6 +114,8 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 
 - A note from before D240 (cards 0057-`0b9c9c59` to 0072) ends after the Tone curve: Studio and LookLab read it, but sharpness, white balance mode and effects are not in it,
   and the camera's settings only on a film.
+- Since 0.85 (D342), behind the WB shift 0/0: Saturation (5 bits, -20 to 10 x 5 %), the film's parts the recipe has given up (4 bits: 1 colour mix, 2 Saturation, 4 tone, 8 the
+  twelve colours; there the settings lie over the camera's own tables), and one bit for "cut": the settings from white balance mode to ISO had no room. With all four parts given up the film's name can be gone too.
 - Too long for the 108 characters (many settings at once, on a film with a long Tone curve): the camera's settings go first, then all of the rest.
 - Black and white recipes write no note. Another picture mode's photo has the line of the recipe in the profile, so a reader that can should compare the mode.
 - Apps and sites that write a photo again often drop the comment.
@@ -123,7 +125,8 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 Every recipe of the photographer's, colour and black and white, in one text file in `OMKIT\CADCOLOR` that Studio and LookLab both read and write
 (CADCOLOR 0.78, D270; not camera-tested). Beside it Studio keeps its own safety copy, `RECIPES.BAK`, in the same format.
 
-    # Caduceus recipes 1, save 41
+    # Caduceus recipes 2, save 41
+    # Film Teal look: <code>
     41* Caduceus Portra 400: <code>
     + <code>
     Caduceus-BW Red Filter: <code>
@@ -131,7 +134,8 @@ Every recipe of the photographer's, colour and black and white, in one text file
 
 | Line | What |
 |---|---|
-| `# Caduceus recipes F, save N` | F: the format, 1. N: the number of the camera's last save in this file; a program that writes the file keeps it |
+| `# Caduceus recipes F, save N` | F: the format, 2 when a film is in the file, else 1. N: the number of the camera's last save in this file; a program that writes the file keeps it |
+| `# Film NAME: CODE` | a film that recipes below are made on, from a LUT or an `.ISP` file: [below](#a-film-in-the-file) |
 | `Caduceus NAME: CODE` | a colour recipe: the line [a photo has](#the-recipe-in-a-photo), up to 128 characters, so nothing is left out for room. White balance shift 0/0 that is set, not absent, has a group of its own at the end |
 | `Caduceus-BW NAME: CODE` | a black and white recipe: in the same characters, the same check of two bytes as in a photo's line, then a signed byte for each value (`enum mono_control` in `mono.h`) |
 | `+ CODE` | what Studio mixed the colour recipe above from. Studio's alone: keep it as it is, drop it when the recipe changes |
@@ -140,6 +144,28 @@ Every recipe of the photographer's, colour and black and white, in one text file
 
 Lines end in CR LF (LF is read too). A byte order mark, empty lines and other `#` lines are passed over. Order is the list's order. Up to 100 of
 each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.
+
+#### A film in the file
+
+A recipe names its film by a number. For OM Kit's own films that is the CRC-32 of the file's name in `OMKIT\FILMLOOK`; for a film in this file it is the
+CRC-32 of its tables, so the same LUT is the same film on every card (CADCOLOR 0.86, D410; not camera-tested). The line has the name (up to 12 characters) and, in
+the same characters and with the same check of two bytes as a recipe, these bits, the highest first:
+
+| Bits | What |
+|---|---|
+| 4 | 1, the version |
+| 1, 1 | black and white; slider values follow |
+| 24, 32 | the colour it is shown with, 0xRRGGBB; its number |
+| rows of 2, 6, 12, 12, 12, 2, 15, 8 | the slider values, if any: the parts that have some with Saturation, Colour Mix, hue, lightness and saturation of the twelve colours, Blacks and Whites, the R G B curves, the tone curve at 0, 16, 40, 72, 112, 160, 208, 255 |
+| 1 | the rows of weights are in units of 256 |
+| rows | the 5064 bytes of the ISP block (`omk_ispb.h`) as 16-bit words, in the order of `bag_tables` in `film.c` |
+
+A row: 2 bits, how many times differences were taken (3: the row before again); 4 bits, k; then each number, folded to 0, -1, 1, -2..: its upper part as that many ones and
+a zero, then its k low bits; fifteen ones: 17 plain bits. One film is 0.9 to 1.5 KB. `looklab/filmpack.js` writes it, `film.c` reads it, and a film whose tables do not
+give its number is not used. Up to 24 films and 28 KB of them; with more the recipes are read only.
+
+Studio keeps every film of the file when it saves. LookLab keeps those that its recipes use, and the file's others while there is room, since Studio's custom modes may use
+them. A Studio from before this only reads a file of format 2, and shows its recipes without the film.
 
 **Reading.** A file that is whole (every line good, none missing) is used. Else the safety copy, if that is whole. If neither is, or if the format is a later one or
 there are too many recipes, what can be read is shown and nothing is ever written over it.

@@ -29,9 +29,10 @@ const REST = [
   [['art', [0, 1], 0, 5, 3], ['art', [2], 0, 7, 3]],
   [['border', [0], -5, 5, 4]], [['iso', [0], 0, 24, 5]],
   [['zero', [0], 0, 1, 1]],                                  // a white balance shift is set, to 0 and 0
+  [['csat', [0], -20, 10, 5], ['parts', [0], 0, 15, 4], ['cut', [0], 0, 1, 1]],   // Saturation x 5 %, the film's parts given up; the rest left out of a photo
 ];
 const NONE = { slot: 1, whole: true, later: false, hue: 12, light: 12, mix: 6, tints: 6, balance: 1, bw: 2, shift: 2, base: 3, rgb: 15, grade: 10, cells: 16,
-  wb: 2, sharp: 1, optics: 6, grain: 3, effect: 2, gnd: 4, art: 3, border: 1, iso: 1, zero: 1, film: 0, curve: [] };
+  wb: 2, sharp: 1, optics: 6, grain: 3, effect: 2, gnd: 4, art: 3, border: 1, iso: 1, zero: 1, csat: 1, parts: 1, cut: 1, film: 0, curve: [] };
 const empty = () => ({ name: '', ...Object.fromEntries(Object.entries(NONE).map(([k, v]) => [k, typeof v === 'number' && !['slot', 'film'].includes(k) ? Array(v).fill(0) : Array.isArray(v) ? [] : v])) });
 
 function crc32(bytes) {
@@ -44,13 +45,20 @@ function sum(name, bytes) {
   const c = (Math.imul(crc32(chars(name)), 31) + crc32(bytes.slice(2))) >>> 0;
   return (c ^ (c >>> 16)) & 0xffff;
 }
-const curveOk = (c) => !c.length || (c.length >= 2 && c.length <= 8 && c.every((p, i) => !i || p[0] > c[i - 1][0]));
-
-// One line, from "Caduceus" on: the note, or null where it is not a whole one of ours
-function readNote(line) {
-  const m = new RegExp(`^${TAG} (?:(.{1,${NAME_MAX}}))?: ([^ ]+) *$`).exec(line) || new RegExp(`^${TAG}(): ([^ ]+) *$`).exec(line);
-  if (!m) return null;
-  const name = m[1] || '', code = m[2], b = [];
+// "Name: code" around some bytes, with their check sum in front; and back
+function sealed(name, bytes) {
+  const b = [0, 0, ...bytes], s = sum(name, b); b[0] = s >> 8; b[1] = s & 255;
+  let code = '';
+  for (let i = 0; i < b.length; i += 4) {
+    const m = Math.min(4, b.length - i); let v = 0, g = '';
+    for (let k = 0; k < 4; k++) v = v * 256 + (b[i + k] || 0);
+    for (let k = 0; k < 5; k++) { g = DIGITS[v % 85] + g; v = Math.floor(v / 85); }
+    code += g.slice(0, m + 1);
+  }
+  return `${name}: ${code}`;
+}
+function opened(name, code, most) {                          // the bytes with the sum's two in front, or null
+  const b = [];
   for (let at = 0; at < code.length; at += 5) {
     const g = code.slice(at, at + 5); let v = 0;
     if (g.length < 2) return null;
@@ -58,7 +66,19 @@ function readNote(line) {
     if (v > 0xffffffff) return null;
     for (let k = 0; k + 1 < g.length; k++) b.push(Math.floor(v / 2 ** (24 - 8 * k)) & 255);
   }
-  if (b.length < 3 || b.length > READ_BYTES || sum(name, b) !== b[0] * 256 + b[1]) return null;
+  return b.length < 3 || b.length > most || sum(name, b) !== b[0] * 256 + b[1] ? null : b;
+}
+function unsealed(text, most) {                              // { name, bytes } or null
+  const m = new RegExp(`^(.{1,${NAME_MAX}}): ([^ ]+) *$`).exec(text), b = m && opened(m[1], m[2], most);
+  return b && { name: m[1], bytes: Uint8Array.from(b.slice(2)) };
+}
+const curveOk = (c) => !c.length || (c.length >= 2 && c.length <= 8 && c.every((p, i) => !i || p[0] > c[i - 1][0]));
+
+// One line, from "Caduceus" on: the note, or null where it is not a whole one of ours
+function readNote(line) {
+  const m = new RegExp(`^${TAG} (?:(.{1,${NAME_MAX}}))?: ([^ ]+) *$`).exec(line) || new RegExp(`^${TAG}(): ([^ ]+) *$`).exec(line);
+  if (!m) return null;
+  const name = m[1] || '', b = opened(name, m[2], READ_BYTES); if (!b) return null;
   let at = 16; const end = 8 * b.length;
   const get = (n) => { let v = 0; for (; n--; at++) v = v * 2 + (at < end ? (b[at >> 3] >> (7 - (at & 7))) & 1 : 0); return v; };
   const n = empty(); n.name = name;
@@ -70,7 +90,7 @@ function readNote(line) {
   if (get(1)) { const c = get(3) + 1; n.curve = Array.from({ length: c }, () => [get(8), get(8)]); }
   if (at > end || !curveOk(n.curve)) return null;
   n.whole = get(1) === 1; n.hasCells = !n.whole && (n.film !== 0 || n.slot === 0);
-  if (n.whole) { n.hasCells = get(1) === 0; if (!groups(REST)) return null; }
+  if (n.whole) { n.hasCells = get(1) === 0; if (!groups(REST)) return null; if (n.cut[0]) { n.cut[0] = 0; n.whole = false; } }
   while (at < end) if (get(1)) n.later = true;               // a later firmware's settings
   return n;
 }
@@ -92,15 +112,7 @@ function writeNote(n) {
   put(n.curve.length ? 1 : 0, 1); if (n.curve.length) { put(n.curve.length - 1, 3); n.curve.flat().forEach((v) => put(v, 8)); }
   put(1, 1); put(0, 1); groups(REST);
   const b = [0, 0]; for (let i = 0; i < bits.length; i += 8) b.push(Array.from({ length: 8 }, (_, k) => bits[i + k] || 0).reduce((v, x) => v * 2 + x, 0));
-  const s = sum(n.name, b); b[0] = s >> 8; b[1] = s & 255;
-  let code = '';
-  for (let i = 0; i < b.length; i += 4) {
-    const m = Math.min(4, b.length - i); let v = 0, g = '';
-    for (let k = 0; k < 4; k++) v = v * 256 + (b[i + k] || 0);
-    for (let k = 0; k < 5; k++) { g = DIGITS[v % 85] + g; v = Math.floor(v / 85); }
-    code += g.slice(0, m + 1);
-  }
-  return `${TAG}${n.name ? ' ' + n.name : ''}: ${code}`;
+  return `${TAG}${n.name ? ' ' : ''}${sealed(n.name, b.slice(2))}`;
 }
 
 // ---------------------------------------------------------------- a note as a look of LookLab's, and back
@@ -108,21 +120,22 @@ const half = (v) => (v < 0 ? -Math.floor(-v / 2 + 0.5) : Math.floor(v / 2 + 0.5)
 function settings(n) {
   const c = n.cells, f = { hue: [...n.hue], light: [...n.light], sat: c.slice(0, 12), wb: n.shift.some(Boolean) || n.zero[0] ? [...n.shift] : null, contrast: c[12], sharpness: n.sharp[0], shading: n.effect[1],
     shadows: c[15], midtones: c[14], highlights: c[13], wb_mode: WB[n.wb[0]], blacks: n.bw[0], whites: n.bw[1], balance: n.balance[0], glow: n.optics[3], clarity: n.effect[0], halation: n.optics[0],
-    grain: n.grain[0], split: [n.tints[0], n.tints[1], n.tints[4], n.tints[5]], rgb: n.rgb.map(half), mix: [...n.mix], border: n.border[0],
+    grain: n.grain[0], split: [n.tints[0], n.tints[1], n.tints[4], n.tints[5]], rgb: n.rgb.map(half), mix: [...n.mix], border: n.border[0], csat: n.csat[0],
     iso: n.iso[0] ? BANK.ISO_LIST[n.iso[0] - 1] : 0 };          // the camera's L64, its first, is the L80 of the list
   if (f.wb_mode === 'kelvin') f.kelvin = BANK.KELVINS[n.wb[1] + KELVIN_0];
   return f;
 }
+const copy = (v) => JSON.parse(JSON.stringify(v));
 const look = (n) => ({ name: n.name.replace(/@/g, '?').trim() || 'From a photo', ...settings(n), from: { om5: n } });
 
 function note(f) {
-  const base = f.from && f.from.om5, n = base ? JSON.parse(JSON.stringify(base)) : empty(), was = base ? settings(base) : {};
+  const base = f.from && f.from.om5, n = base ? copy(base) : empty(), was = base ? settings(base) : {};
   f = { ...BANK.MORE, wb_mode: 'daylight', ...f };
   const set = (key, to) => { if (!base || JSON.stringify(was[key]) !== JSON.stringify(f[key])) to(f[key]); };   // a setting nobody changed stays as it was
   n.name = f.name; n.slot = 1; n.whole = true; n.hasCells = true; n.later = false;
   n.hue = [...f.hue]; n.light = [...f.light]; n.cells = [...f.sat, f.contrast, f.highlights, f.midtones, f.shadows]; n.shift = f.wb ? [...f.wb] : [0, 0]; n.zero = [f.wb && !f.wb.some(Boolean) ? 1 : 0];
   n.sharp = [f.sharpness]; n.effect = [f.clarity, f.shading]; n.bw = [f.blacks, f.whites]; n.balance = [f.balance]; n.mix = [...f.mix]; n.grain[0] = f.grain;
-  n.border = [f.border]; set('iso', (v) => { n.iso = [Math.min(24, BANK.ISO_LIST.indexOf(v) + 1)]; });
+  n.border = [f.border]; n.csat = [f.csat]; set('iso', (v) => { n.iso = [Math.min(24, BANK.ISO_LIST.indexOf(v) + 1)]; });
   n.optics[0] = f.halation; n.optics[3] = f.glow;
   set('split', (s) => { n.tints[0] = s[1] ? s[0] : 0; n.tints[1] = s[1]; n.tints[4] = s[3] ? s[2] : 0; n.tints[5] = s[3]; });
   set('rgb', (v) => { n.rgb = v.map((x) => Math.max(-10, Math.min(10, 2 * x))); });                             // as lookbank.c: the OM-3's step is two of ours
@@ -135,20 +148,21 @@ function note(f) {
 const line = (f) => writeNote(note(f));
 
 // ---------------------------------------------------------------- RECIPES.TXT, the camera's own file (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
-//     # Caduceus recipes 1, save 41          the format, the camera's last save
+//     # Caduceus recipes 1, save 41          the format (2 with films in it), the camera's last save
+//     # Film Teal look: <code>             the tables a recipe below is made on (filmpack.js)
 //     41* Caduceus Portra 400: <code>        the save it was changed in, * a favourite
 //     + <code>                               what Studio mixed the recipe above from
 //     Caduceus-BW Red Filter: <code>         black and white: Studio's alone, kept as it is
 //     # End: 3 recipes
 // A recipe nobody changed goes back as the line it came as, so the camera sees what is its own
-const FORMAT = 1, RECIPES_MAX = 100;
+const FORMAT = 2, RECIPES_MAX = 100, FILM_TAG = '# Film ';
 function readRecipes(text) {
-  const out = { save: 0, looks: [], mono: [], bad: 0 }; let format = 0, end = -1, last = null, m;
+  const out = { save: 0, looks: [], mono: [], films: [], bad: 0 }; let format = 0, end = -1, last = null, m;
   for (const raw of text.replace(/^\ufeff/, '').split(/[\r\n]+/)) {
     const s = raw.trimEnd();
     if (!s) continue;
     if (s[0] === '#') {
-      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]);
+      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]); else if (s.startsWith(FILM_TAG)) out.films.push(s);
       continue;
     }
     if (s[0] === '+') { if (last) last.mix = s; continue; }
@@ -162,10 +176,11 @@ function readRecipes(text) {
   out.cut = format > 0 && out.looks.length + out.mono.length + out.bad < end || (format > 0 && end < 0);
   return out;
 }
-function recipesTxt(looks, { save = 0, mono = [] } = {}) {
+// films: the lines of the films that the recipes are made on
+function recipesTxt(looks, { save = 0, mono = [] } = {}, films = []) {
   if (looks.length > RECIPES_MAX || mono.length > RECIPES_MAX) throw new Error(`The camera holds ${RECIPES_MAX} colour and ${RECIPES_MAX} black and white recipes.`);
   if (!looks.length && !mono.length) throw new Error('There are no recipes to save.');
-  const mark = (saved, fav) => (saved || fav ? `${saved || ''}${fav ? '*' : ''} ` : ''), out = [`# Caduceus recipes ${FORMAT}, save ${save}`];
+  const mark = (saved, fav) => (saved || fav ? `${saved || ''}${fav ? '*' : ''} ` : ''), out = [`# Caduceus recipes ${films.length ? FORMAT : 1}, save ${save}`, ...films];
   for (const f of looks) {
     const own = f.file, text = line(f), same = own && own.key === text;
     out.push(mark(same ? own.saved : 0, own && own.fav) + (same ? own.text : text));
@@ -201,6 +216,6 @@ const FILMS = Object.fromEntries((
   'SFX200=SFX 200;SUPERIA=Superia 200;TRIX=Tri-X 400;TRIXHC=Tri-X HC;TRIXSHC=Tri-X SHC;ULTRAMAX=UltraMax 400;VIS3200T=Vision3 200T;' +
   'VIS3250D=Vision3 250D;XTRA400=X-Tra 400;XTRA400EXP=X-Tra Exp;XTRA400SCAN=X-Tra Scan').split(';').map((s) => s.split('=')).map(([file, name]) => [crc32(chars(file)), name]));
 
-root.PhotoCode = { readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
+root.PhotoCode = { empty, copy, sealed, unsealed, readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
 if (typeof module !== 'undefined') module.exports = root.PhotoCode;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

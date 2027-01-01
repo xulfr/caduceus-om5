@@ -2,10 +2,13 @@
 #include "recfile.h"
 #include "photonote.h"
 #include "lookbank.h"
+#include "film.h"
 
 #define RF_LINE (10 + 3 + PN_LINE + 2)      /* the save, the mark, the line, CR LF */
 #define RF_MIX (2 + PN_Z85(MIX_BYTES + 2) + 2)
-#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE)
+#define FILM_TAG "# Film "
+#define RF_FILMS (FILM_CARRY * (7 + LOOK_NAME + 2 + 2 + 8) + FILM_POOL / 4 * 5)
+#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS)
 static u32 rec_buf32[(RF_MAX + 3) / 4];
 u8 *const rec_buf = (u8 *)rec_buf32;
 const u32 REC_BUF_SIZE = sizeof(rec_buf32);
@@ -223,6 +226,7 @@ struct rf_scan {
     int head, format, end;                  /* the first line is ours; its format; the last line's number, -1 none */
     u32 save;
     int good, bad, bare;                    /* bare: recipes whose + line could not be read */
+    int films, over;                        /* 1 - the films in it are taken over; those that found no room */
 };
 
 static int rf_word(const u8 **p, const u8 *e, const char *w)
@@ -272,6 +276,23 @@ static int bw_read(const u8 *p, const u8 *e, struct mono_look *l)
     return mono_valid(l);
 }
 
+/* "Name: code" of a film (after FILM_TAG): film_carry's answer */
+static int film_read(const u8 *p, const u8 *e)
+{
+    static u8 code[2 + FILM_PACKED];
+    const u8 *c = e;
+    u32 len, size;
+
+    while (c > p && c[-1] != ' ')
+        c--;
+    if (c < p + 3 || c[-2] != ':' || (len = (u32)(c - 2 - p)) > LOOK_NAME)
+        return 0;
+    size = pn_unz85((const char *)c, (u32)(e - c), code, sizeof(code));
+    if (size < 3 || pn_sum((const char *)p, len, code, size) != ((u32)code[0] << 8 | code[1]))
+        return 0;
+    return film_carry((const char *)p, len, code + 2, size - 2);
+}
+
 /* The next recipe, with its + line: 1; 0 - the end */
 static int rf_next(struct rf_scan *s, struct rf_item *t)
 {
@@ -309,6 +330,12 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
                     rf_num(&p, e, &s->save);
             } else if (rf_word(&p, e, "# End: ") && rf_num(&p, e, &v))
                 s->end = (int)v;
+            else if (s->films && rf_word(&p, e, FILM_TAG)) {
+                int got = film_read(p, e);
+
+                s->bad += !got;
+                s->over += got < 0;
+            }
             continue;
         }
         if (*p == '+') {
@@ -415,10 +442,12 @@ static int rf_take(struct rf_scan *s, u32 n, struct studio_archive *colour, stru
     int over = 0;
 
     rf_clear(colour, mono);
+    film_carry_none();
     rf_scan_of(s, rec_buf, n);
+    s->films = 1;
     while (rf_next(s, &item))
         over += !rf_add(&item, colour, mono);
-    return over;
+    return over + s->over;
 }
 
 static void rf_starters(struct studio_archive *colour, struct mono_archive *mono)
@@ -426,6 +455,7 @@ static void rf_starters(struct studio_archive *colour, struct mono_archive *mono
     static struct recipe r;
 
     rf_clear(colour, mono);
+    film_carry_none();
     for (int i = 0; i < BANK_STARTERS && i < STUDIO_COPIES; i++) {
         bank_starter(i, &r);
         copy_of(&colour->copies[colour->count++], &r);
@@ -546,13 +576,32 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
     static struct recipe r;
     static u8 mix[MIX_BYTES + 2 + 4];
     char t[PN_LINE + 1];
-    u32 at = 0;
+    const u8 *bytes;
+    const struct film *f;
+    u32 at = 0, len;
 
     rf_put(&at, "# Caduceus recipes ");
-    rf_putn(&at, RF_FORMAT);
+    rf_putn(&at, film_carried(0, &bytes, &len) ? RF_FORMAT : 1);
     rf_put(&at, ", save ");
     rf_putn(&at, save);
     rf_put(&at, "\r\n");
+    for (u32 i = 0; (f = film_carried(i, &bytes, &len)) != 0; i++) {     /* all of them: the recipe in use may be no longer listed */
+        static u8 code[2 + FILM_PACKED + 4];
+        u32 name = 0, sum;
+
+        while (name < LOOK_NAME && f->name[name])
+            name++;
+        for (u32 k = 0; k < sizeof(code); k++)
+            code[k] = k >= 2 && k < 2 + len ? bytes[k - 2] : 0;
+        sum = pn_sum(f->name, name, code, 2 + len);
+        code[0] = (u8)(sum >> 8);
+        code[1] = (u8)sum;
+        rf_put(&at, FILM_TAG);
+        rf_put(&at, f->name);
+        rf_put(&at, ": ");
+        at += pn_z85(code, 2 + len, (char *)rec_buf + at);
+        rf_put(&at, "\r\n");
+    }
     for (u32 i = 0; i < colour->count; i++) {
         const struct studio_copy *c = &colour->copies[i];
 
@@ -671,6 +720,7 @@ int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour,
     if (!rf.replaced || (n = rec_load(api, m, RF_BAK, rec_buf, REC_BUF)) <= 0)
         return rf.owed ? -2 : 0;
     rf_scan_of(&s, rec_buf, (u32)n);
+    s.films = answer;                       /* what they are made on comes with them */
     while (rf_next(&s, &item)) {
         u32 saved = item.kind == 1 ? item.c.saved : item.l.saved;
 
@@ -680,6 +730,8 @@ int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour,
             return -1;
         found++;
     }
+    if (s.over)
+        return -1;
     if (answer) {
         rf.top = s.save;                    /* the numbers go on from the later of the two */
         rf.answer = 1;
