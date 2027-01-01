@@ -3,7 +3,7 @@
 //
 //   OM_FW_DIR=DIR_OF_THE_FIRMWARE_FILE node omkit/emu/aspect.mjs OM_EMU BUILD CARD OUT
 //
-// Checked: the camera's own setting holds the stock base after every choice. To look at in OUT: the names, the sizes, that
+// Checked: the camera's own setting holds the stock base after every choice; the bar has a sign for each shape. To look at in OUT: the names, the sizes, that
 // xpan, 21-9, 16-9 and 4-3 each have lines of their own (rows 106/373, 85/394, 37/442, columns 40/680).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,9 +37,25 @@ const bar = (keys, name, value) => {        // the bar from Live View, a choice,
   go(`ok wait:600 ok wait:600 ${keys} wait:300 shot:${name}-bar.png ok wait:800 shot:${name}.png`);
   base(name, value);
 };
+// The bar's signs: the shapes' list in the table the camera reads now (CADFIND gives it a copy with an entry more), each row's
+// picture one the camera's picture table has
+const word = (addr) => {
+  const r = s.step(`read:0x${addr.toString(16)}:4`);
+  return Buffer.from((r.read ?? r).hex.replace(/\s/g, ''), 'hex').readUInt32LE(0);
+};
+const signs = () => {
+  const entry = word(0x611b3f08) + 11 * 44, list = word(entry + 4), n = word(entry + 8), got = [];
+  for (let i = 0; i < Math.min(n, 8); i++) {
+    if (word(0xa3435ccc + 4 * (word(list + 12 * i + 4) >>> 16)) !== 0xa3435cb8) got.push(word(list + 12 * i));
+  }
+  const ok = word(entry) === 0x11 && got.join() === '1,3,2,9,4,5,7,6';
+  bad += !ok;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} bar: signs for the shapes ${got.join()} of ${n}`);
+};
 go(START.join(' '));
 go('ok wait:800 down down right right main_dial:-1 wait:300 shot:cell.png');     // from 4:3 back: XPan
 base('cell', 3);
+signs();
 go('ok wait:600 shot:xpan-bar.png ok wait:800 shot:xpan.png');
 bar('left', '21-9', 3);
 bar('left', '5-4', 1);
