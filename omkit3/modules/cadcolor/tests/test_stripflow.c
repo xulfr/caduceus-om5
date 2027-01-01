@@ -658,6 +658,7 @@ static void touch_strip_flow(void){
     tap(HIT_KEY,OMK_KEY_DOWN,-1);CHECK(SK.rail && !sk_lib() && wsd.src==C(1));
     tap(HIT_RAIL,1+WT_TONE,-1);CHECK(!SK.rail && sk_tool()==WT_TONE);tap(HIT_KEY,OMK_KEY_MENU,-1);CHECK(SK.rail);tap(HIT_KEY,OMK_KEY_UP,-1);CHECK(sk_lib() && visit);
     tap(HIT_RAIL,1+WT_SPLIT,-1);CHECK(!sk_lib() && !SK.rail && sk_tool()==WT_SPLIT && wsd.src==C(1));to_lists();      /* a sign under the recipes opens it */
+    tap(HIT_RAIL,WT_COUNT+1,-1);CHECK(!sk_lib() && SK.sub==SB_COPY && !SK.rail);tap(HIT_KEY,OMK_KEY_MENU,-1);CHECK(SK.rail && SK.more==1);to_lists();     /* Copy a tool in too */
     K(OMK_KEY_DOWN);
     open_tap(WT_COLOUR);CHECK(!SK.rail && !sk_lib() && sk_tool()==WT_COLOUR && wsd.src==C(1));
     tap(HIT_SECTOR,7,-1);CHECK(sk_at()==7);tap(HIT_CTL,2,-1);CHECK(sk_row()==2);

@@ -241,7 +241,9 @@ static int sk_edit(int to)                  /* to: on that place, 0 the usual on
     if(!to)to=mode||sk_item()<0?1:1+SK_FIRST(mono_visit);
     if(!mode)sk_fresh();
     SK.sub=SB_NONE;SK.fold=0;
-    return sk_go(to)&&(SK.rail=1);
+    if(!sk_go(to))return 0;
+    if(!mode)SK.can|=(unsigned)(mono_visit||nlooks>0)<<SI_COPY;     /* the last frame was the lists', which cannot copy: a tap on its sign there opens it */
+    return SK.rail=1;
 }
 /* The keys are the lists': the recipes under the front dial, the lists under the rear one */
 static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub||SK.sub==SB_CARD);}

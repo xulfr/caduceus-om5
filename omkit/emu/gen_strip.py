@@ -1305,8 +1305,7 @@ def longer():
     c('wait:3000', copies=0)
     c('tool:4', place=4, value=2, item=0)
     c('wait:100', copies=0, dirty=0)
-    c('main+1', value=3)                              # along the rail
-    c('up', rail=0)
+    c('main+1', value=3)                              # Up
     c('up', rail=1)
     c('up', place=0)
     c('wait:3000', copies=0)
@@ -1331,8 +1330,7 @@ def longer():
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
     c('ok', state='0x418', visit=3)
-    c('wait:900', copies=0)
-    c('tool:4', value=6, copies=0, dirty=0)
+    c('wait:900', place=4, rail=0, value=6, copies=0, dirty=0)      # back in the tool it was left in
     c('menu', rail=1)
     c('menu', place=0, copies=0)
     c('tool:3', place=3)                           # seen, not changed
