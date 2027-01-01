@@ -18,14 +18,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CAD = 'omkit3/modules/cadcolor/'
 SMOKE = 'looks-tabs apply saves'
-WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-shooting first-tool gen-options gen-more-grid gen-wb'
+WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-shooting first-tool gen-options gen-row-ends gen-wb'
                 ' gen-detail gen-base gen-fast')
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'note_\w+|own_(shift|of)|shift_of|rest_from|look_wb_of|pn_\w+|PN_\w+|enum pn_whole|tables_refused|base_set', 'apply gen-photo'),    # D130: the recipe in the photo; its own runs are raw_edit.py's
     (r'sk_(ended|is_saving|jobs|waits?)|strip_(wake_in|key_end)', 'save-by-touch saves gen-photo'),     # D150: a write's end, with no key
-    (r'sk_add\w*|add_strayed|so_item|SO_COUNT', 'gen-add gen-options gen-options-mono look-folder-om3'),    # D290: Add recipes, from the options
+    (r'sk_add\w*|add_strayed|so_item|SO_(COUNT|LINE)', 'gen-add gen-options gen-options-mono look-folder-om3'),    # D290: Add recipes, from the actions
     (r'colour_(bw|named|first)|mono_lib_sync', 'films gen-add saves gen-looks-mono'),    # D290, D292
     (r'dial_lists|tab_order|art_tab|tab_item', 'gen-lists unticked-modes'),
     (r'\w*film\w*|bank_n|own_cells', 'films films-look-file'),             # D111: the Film list, the films' tables
@@ -47,18 +47,19 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_mono\w*|sk_mono_\w+|mono_(fx_\w+|range|step|dial|reset_tool|effect\w*|filter_place|strength_control)',
      'mono-tools gen-mono-tone gen-mono-filter gen-fx-mono'),
     (r'su_(stock_ed)|sk_se_\w+|se_\w+|stock_edit\w*', 'stock-settings gen-stock-vivid gen-stock-popart'),
+    (r'su_(tab|way|grey_tab|views)|SU_LISTS', 'looks-tabs touch-more gen-row-ends gen-tone-rgb'),       # D321: the white tab, the grey ones
     (r'su_(modes|scene\w*|graded|fill)|stock_\w+|art_(scan|seen)|lib_(stock|mode|family|no_art)\w*|mode_\w+', 'gen-looks-stock stock-settings gen-stock-none unticked-modes'),
-    (r'su_(looks|look|tabs|count|list_fold|colour_tile|shape|title|item_words)|sk_(recipes|tab|listing|lib|item)|lib_\w+|colour_favs?',
+    (r'su_(looks|look|tabs|tell|pick_tab|pick_hits|list_fold|colour_tile|shape|title|item_words)|sk_(recipes|tab|listing|lib|item)|lib_\w+|colour_favs?',
      'gen-lists gen-looks-colour gen-looks-mono'),
-    (r'su_(options|explain)|sk_(new_from|new|do)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-more-grid'),
-    (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-more-grid'),
-    (r'su_more|sk_more', 'gen-more-grid touch-more'),
+    (r'su_(options|explain|of)|sk_(new_from|new|do)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-row-ends'),
+    (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-row-ends'),
+    (r'sk_more', 'gen-row-ends stock-settings'),
     (r'su_name|sk_(save_name|name_from|same)|take_name|name_open', 'gen-more-name gen-more-name-touch'),
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),
     (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),
     (r'su_settings|home\w*|palette_\w+|studio_palette\w*', 'gen-more-settings'),
-    (r'su_(rail|railed|used|place|home)|sk_(go|to_rail|enter|back|places?)', 'gen-ok-rail mono-tools gen-more-grid'),
-    (r'su_(icon|sign)|#define RAIL_.*', 'gen-ok-rail mono-tools gen-more-copy touch-more'),     # D320: the tools' signs, on the rail and in Copy
+    (r'su_(places|shorts|used|place|count_of|tools|below|mark|row_at|keep|over|lower|moved)|sk_(go|to_rail|enter|back|places?)', 'gen-ok-rail gen-row-ends gen-row-under mono-tools first-tool'),
+    (r'su_(icon|sign|sized)|#define RAIL_.*', 'gen-ok-rail mono-tools gen-more-copy touch-more'),     # D320: the tools' signs
     # stripkeys.h, the keys; cadcolor.c, what they do
     (r'sk_(menu|leave|over|to_looks)', 'menu-shooting gen-saves-each-way'),
     (r'sk_(edit|fresh)|SK_FIRST', 'first-tool gen-options gen-options-mono'),

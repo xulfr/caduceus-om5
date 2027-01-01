@@ -1,18 +1,18 @@
 # One card, one list (1 January 2027)
 
-This card takes the place of every earlier one, `0084-ee7ba2fa` too, and this list of every earlier list.
-**New since `0084-ee7ba2fa`**: S-AF focuses on the bird, a button that locks one bird, bigger tool icons in Studio, and four recipe faults fixed.
+This card takes the place of every earlier one, `0085-06953373` too, and this list of every earlier list.
+**New since `0085-06953373`**: moving around Studio (test 5). **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
 **Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
 
 **Put it on**
 1. Move the `OMKIT` folder from your present card to your computer: it is your way back. Put this card's `OMKIT` folder on in its place.
-2. To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-` and `0084-` have that file.)
+2. To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-`, `0084-` and `0085-` have that file.)
 3. After a copy over USB: lever off, wait 10 seconds, on, twice. P mode, RAW+JPEG, Image Aspect 4:3.
 
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do 1 to 5.** What you have already seen work on an earlier card need not be done again.
+**Short of time? Do 1 to 5; for Studio alone, 5.** What you have already seen work on an earlier card need not be done again.
 
 ## Birds
 
@@ -28,20 +28,25 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 
 ## Studio and photos
 
-5. **Studio.** Off and on, open Studio at once: it opens and stays open. The bigger icons are easy to read, and a tap on each opens that tool. Give a recipe grain, glow, **ISO 320** and a **white border**
-   (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
+5. **Moving around Studio, new.** Off and on, open Studio at once: it opens and stays open.
+   - On a recipe press **Down** (the tools), turn each dial along them, **OK** on one: it opens. **Up** from its first row: the tools; **Up**: the recipes; **Up**: New from this, Rename... **Up** again: the second row.
+   - Is it always clear what is picked and what the next press does? Is there enough room between a name and the word under it ("Edit", "OK")? Is everything easy to read over a bright and a dark scene?
+   - Rename a recipe, undo a change (the last tool), copy a tool in. The same on Mono, a film, and a camera mode. Then by touch: the icons under the recipes, the tabs, the words "Edit" and "New, rename".
+   - Note what you reach for and do not find, or what takes one press too many.
+6. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
+   (Effects, OK, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
-6. **Crops.** On Aspect in the control panel turn the dial: after 3:4 come 5:4, 21:9 and XPan. The lines in Live View change each time. In XPan take a photo (the JPEG is 5184 x 1920, the RAW whole); a
+7. **Crops.** On Aspect in the control panel turn the dial: after 3:4 come 5:4, 21:9 and XPan. The lines in Live View change each time. In XPan take a photo (the JPEG is 5184 x 1920, the RAW whole); a
    bird above or below the lines gets no frame. Off and on: still XPan. Then 4:3.
-7. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it: your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
-8. **Photos you have taken.** Studio, Up, See it on a photo: the recipe shows on it. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+8. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down, OK): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
+9. **Photos you have taken.** Studio, Up, Up, Photo: the recipe shows on it. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
    preview. How many seconds does a preview take?
 
 ## Once, when it suits you
 
-9. **LookLab.** Copy `RECIPES.TXT` from the card to your computer as a spare. Open it in `looklab-next-alpha.html`, change a recipe, Save, put it back on the card: Studio shows the change. Make a new recipe
-   on the camera, then put the spare back: Studio asks "Add 1 newer recipe?", and Add brings it back. Recipe from a photo with one of your new JPEGs shows its recipe.
-10. **Night and tripod.** Star Light 5 on a white and a warm lamp: thin rays in each lamp's colour. Clarity -5 alone: no pink round the white lamp. Focus stacking, 5 shots, with a lens that could not do it
+10. **LookLab.** Copy `RECIPES.TXT` from the card to your computer as a spare. Open it in `looklab-next-alpha.html`, change a recipe, Save, put it back on the card: Studio shows the change. Make a new recipe
+    on the camera, then put the spare back: Studio asks "Add 1 newer recipe?", and Add brings it back. Recipe from a photo with one of your new JPEGs shows its recipe.
+11. **Night and tripod.** Star Light 5 on a white and a warm lamp: thin rays in each lamp's colour. Clarity -5 alone: no pink round the white lamp. Focus stacking, 5 shots, with a lens that could not do it
     before: are the edges soft or doubled?
 
 At the end send `OMKIT/LOG/CORE.LOG`.

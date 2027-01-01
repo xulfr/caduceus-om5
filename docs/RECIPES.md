@@ -22,10 +22,10 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 | You want to | Do this |
 |---|---|
 | Change a recipe | Choose it, press **Down**, edit. It saves by itself when you leave the tool or leave Studio. |
-| Keep the old one too | **Up**, **New recipe from this**, then edit the copy. |
-| Go back to how it was | **Undo changes**, before you leave Studio. |
+| Keep the old one too | **Up**, **New from this**, then edit the copy. |
+| Go back to how it was | **Undo**, the last on the row of tools, before you go back to the recipes. |
 | Change a film | Choose it in **Film**, press **Down**, edit. Your version is saved as a new recipe. |
-| Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono press **Up**, then **Add recipes**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
+| Get a starter back, or a recipe from an OM-3 or E-P7 card | In Colour or Mono press **Up** twice, then **Add recipes**. **OK** puts the one you choose in your list and uses it. **MENU** goes back. |
 
 You can have 100 colour and 100 black and white recipes. **Camera** and **Art** are the camera's own picture modes, not recipes;
 changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the `OMKIT/FILMLOOK` folder on the card.

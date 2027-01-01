@@ -82,7 +82,7 @@ static void apply_flow(void){
     CHECK(wb_mode==rx_wb_camera(RXW_DAYLIGHT));
     open_visit();EQ(lib.tab,LT_FILM);EQ(style.lib_item,FILM(1));EQ(style.applied_item,FILM(1));K(OMK_KEY_MENU);
     /* opened for editing and left as it is: the same */
-    open_visit();K(OMK_KEY_DOWN);CHECK(!sk_lib());K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);EQ(library.count,0);CHECK(as_film(0) && held[0].index==FILM(1)+1);
+    open_visit();K(OMK_KEY_DOWN);CHECK(!sk_lib());K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);EQ(library.count,0);CHECK(as_film(0) && held[0].index==FILM(1)+1);
     /* a C1-C4 recall or a power-off: the state gives the film back, at another place of the list too */
     struct cm_state s;state_get(0,&s);
     for(int k=0;k<2;k++){

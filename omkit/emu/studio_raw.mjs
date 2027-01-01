@@ -108,7 +108,7 @@ const TOLD = { layout: [1, 1, 0], take: 1, images: 3536, files: false };       /
 // all of it back, and the layout the picture modes' own again (0x6031a179's): asked for, in force at the next use of the heap
 const FREE = { layout: [2, 1, 0], take: 0, images: 4096, files: true };
 // Studio open, the look list, its second recipe, the newest photo (the rear dial: past Mono and Film)
-const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 up wait:300 main_dial:+4 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:1000 main_dial:+1 wait:1000 up wait:300 main_dial:+4 wait:300 ok wait:1000';
+const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:1000 main_dial:+1 wait:1000 up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:1000';
 const load = (name) => {
   const m = wait(0, name), b = read(m.arg, 12), node = read(b.readUInt32LE(0), 0x60);
   check(`${name}: a RAW, whole`, [b.readUInt32LE(4), node.readUInt16LE(38), node.readUInt32LE(64)], [6, 2, orf.length]);

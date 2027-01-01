@@ -60,6 +60,9 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 
 ## Changed
 
+- **Moving around Studio is new.** Recipes, tools and a tool's page are layers: **Down** goes deeper, **Up** goes back, and a white
+  tab shows what is picked and what comes next. **Up** from a recipe has what you can do with it, such as **New from this** and
+  **Rename**. The tool icons are larger, and **OK** on a tool now opens it. To shoot, press **OK** on a recipe or in a tool.
 - Five starter recipes that had the names of films have new names: **Soft Warm**, **Soft Natural**, **Golden Hour**,
   **Bold Colour** and **Cool Pastel**.
 - LookLab asks which camera you have. For the OM-5 it saves `RECIPES.TXT`, and it no longer makes `STUDIO.BIN`.
@@ -71,7 +74,6 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 ## Fixed or improved
 
 - Studio responds faster.
-- The tool icons along the bottom of Studio are larger, and cover no more of the picture.
 - A recipe changed while the camera is still writing photos is now saved afterwards. "Saving to card" no longer stays on
   the screen.
 - Star Light keeps the colour of each lamp, with thinner rays.

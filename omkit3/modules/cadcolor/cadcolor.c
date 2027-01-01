@@ -947,7 +947,7 @@ static void custom_write(void *arg)
         api->log(self, OMK_LOG_WARN, "custom: %s not written (%u of %u bytes)", CM_FILE, w, n);
 }
 
-/* What is chosen for Studio in the camera (More > Settings): STYLE.DAT, "CSP2", the palette (over OMKIT.INI's), the home
+/* What is chosen for Studio in the camera (Settings, Up from a recipe): STYLE.DAT, "CSP2", the palette (over OMKIT.INI's), the home
  * Colour and Monochrome Profile 0..2. Written by the core task once the visit is over (a write during a visit could refuse
  * the photographer's own save) */
 static int style_dirty;
@@ -1789,7 +1789,7 @@ static void live_done(u32 k, const struct recipe *r)
 
 /* The home Colour and Monochrome Profile (owner, 2026-12-12: Profile 1 of each kind, the recipes on a Colour Profile -
  * the camera's own colour, Natural's weights with the profile's saturations - not on Color Creator, whose hue and
- * vividness tint everything; was Profile 2). STYLE.DAT keeps them (More > Settings), written once the visit is over */
+ * vividness tint everything; was Profile 2). STYLE.DAT keeps them (Settings, Up from a recipe), written once the visit is over */
 #define HOME_DEFAULT 0
 static int home_of(int stored){return stored>=0 && stored<PROFILES?stored:HOME_DEFAULT;}
 static void homes_persist(void)
@@ -1989,7 +1989,7 @@ static int mono_draw(void)
     if(ms.page==ST_LIBRARY || ms.strip.on)applied=library_status(&ms);
     ms.no_dest=no_dest;
     ms.home[1]=style.home[1];
-    if(ms.strip.on){                        /* More's Settings */
+    if(ms.strip.on){                        /* Settings */
         slots_fill();ms.home[0]=style.home[0];
         for(int i=0;i<SLOTS;i++)ms.slot_text[i]=style.slot_text[i];
     }
@@ -2056,7 +2056,7 @@ static void mono_collect(void)
         old = mono_lib;
         mono_lib = mono_pending;
         mono_commit(&mono_job_ui, &old, &mono_lib, mono_applied, mono_gone);
-        if(mono_stay){                      /* the strip: still in its tools, renamed from More or a copy just made */
+        if(mono_stay){                      /* the strip: still in its tools, renamed or a copy just made */
             const char *said=mono_job_ui.op==MO_COPY?mono_said:0;
             mono_job_ui.page=MP_EDITOR;
             if(said){
@@ -4515,7 +4515,7 @@ static int lib_move(int row,int delta)
 }
 /* The library's keys (R5-16, the filmstrip; round 20 the dials swapped): Left/Right or the front dial along the looks,
  * the rear dial the tab,
- * Down edits, Up its More, INFO the recipe card, OK shoots (the caller's, on a look). Stock: the D-pad round its list.
+ * Down edits, INFO the recipe card, OK shoots (the caller's, on a look). Stock: the D-pad round its list.
  * 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a look, MENU) */
 static int library_key(omk_ev_pm_key *d)
 {

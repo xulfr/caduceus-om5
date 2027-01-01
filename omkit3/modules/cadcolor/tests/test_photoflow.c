@@ -101,7 +101,7 @@ static int near_to(u32 p,int r,int g,int b){
 static void browse_flow(void){
     open_visit();look(C(1));
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
-    K(OMK_KEY_UP);front(4);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
+    act(SI_PHOTO);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
     CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
     no_work=1;K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
     front(1);turns();EQ(ph_why(),PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());EQ(works,3);
@@ -132,7 +132,7 @@ static void tuned_flow(void){
     /* the picture is turned as the EXIF says: stored red top left, it is top right, and bars are beside it */
     look(C(0));turns();
     K(OMK_KEY_DOWN);turns();CHECK(!sk_lib());
-    if(sk_tool()!=WT_COLOUR)tool(WT_COLOUR);
+    tool(WT_COLOUR);
     was=pixel(256+70,100);CHECK(!(pixel(20,200)>>8)&&!(pixel(500,200)>>8)&&(was>>24)>120);
     /* a saturation in the tools: on the photo within its turns, on the other texture; the camera is not asked for a picture */
     {const void *t=layer->pixels;n=shows;
@@ -148,20 +148,20 @@ static void tuned_flow(void){
     rear(-3);EQ(lib.tab,LT_COLOUR);
 }
 static void more_photo_flow(void){
-    /* from More, and Live View again: at once, and the same photo back without reading it */
+    /* from a recipe that was in the tools, and Live View again: at once, and the same photo back without reading it */
     look(C(1));K(OMK_KEY_DOWN);turns();
-    more_at(SI_PHOTO);snapshot("more_photo");K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO);turns();snapshot("photo_tools");
+    act(SI_PHOTO);snapshot("more_photo");K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO);turns();snapshot("photo_tools");
     rear(-1);CHECK(!ph.on);if(queued)flush_job();CHECK(!layer);
     int n=finds;rear(1);turns();CHECK(layer&&finds==n);
     tap(HIT_ITEM,0,-1);if(queued)flush_job();CHECK(!layer&&!ph.on);tap(HIT_ITEM,1,-1);turns();CHECK(layer);
     u32 num=ph.num;CHECK(!style.photo_close);tap(HIT_ITEM,2,-1);turns();CHECK(ph.on&&!pr.close);     /* no close-up of a JPEG */
     tap(HIT_ITEM,4,-1);turns();CHECK(ph.num!=num);tap(HIT_ITEM,3,-1);turns();EQ(ph.num,num);
-    K(OMK_KEY_OK);CHECK(!SK.sub&&SK.more&&visit&&layer);
+    K(OMK_KEY_OK);CHECK(!SK.sub&&sk_lib()&&visit&&layer);K(OMK_KEY_DOWN);tool(WT_COLOUR);turns();CHECK(layer);snapshot("photo_hsl");      /* the tools on it */
     /* the visit over: the photo off within a step, and the next visit is on Live View */
     to_lists();K(OMK_KEY_MENU);CHECK(!visit);step(0);CHECK(!layer&&!photo_file_open);waited=0;
     open_visit();CHECK(!ph.on&&!layer);step(0);CHECK(!layer);
     /* closed while a photo is read: its file too */
-    K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    act(SI_PHOTO);K(OMK_KEY_OK);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     ph_since(0);ph.state=PH_FIND;ph_open();CHECK(photo_file_open);K(OMK_KEY_MENU);CHECK(!visit);queued=0;ph.job=0;waited=0;
     step(0);CHECK(!layer&&!photo_file_open);
 }
@@ -176,7 +176,7 @@ static void noted_flow(void){
     static struct recipe r;
     char t[PN_FIELD+1];
     u32 plain,same;
-    open_visit();look(C(1));K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    open_visit();look(C(1));act(SI_PHOTO);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     /* taken with the look the strip is on: that look gives the photo as it is, whatever its settings are */
     CHECK(sk_item()>=0&&sk_item()<nlooks);resolve(sk_item(),&r);
     memset(&n,0,sizeof(n));n.slot=1;strcpy(n.name,"Old one");
@@ -222,11 +222,11 @@ static void undo_flow(void){
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;
     ph.have=ph.loaded=0;
-    open_visit();K(OMK_KEY_UP);front(4);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
+    open_visit();act(SI_PHOTO);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
     front(1);turns();EQ(ph_why(),PHF_CARD);
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
     photo=0;                                /* a core without the service */
-    open_visit();K(OMK_KEY_UP);front(4);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");
+    open_visit();act(SI_PHOTO);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);
 }
 static int comment_kept(omk_mod *m,const char *t){(void)m;strcpy(photos_note,t?t:"");return 0;}

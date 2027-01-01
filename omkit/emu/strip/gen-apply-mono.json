@@ -7,7 +7,7 @@
   ["ok", {"state": "0x403"}],
   ["ok", {"state": "0x418", "visit": 2}],
   ["wait:900", {"kind": 1, "item": 2, "place": 0}],
-  ["down", {}],
+  ["down", {"rail": 1}],
   ["on:rail,2", {"place": 2}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}]

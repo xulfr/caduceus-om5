@@ -19,7 +19,15 @@
   ["sub-1", {"kind": 1, "item": 2, "sub": 7}],
   ["sub-1", {"kind": 2, "item": -19, "sub": 0}],
   ["info", {"sub": 0}],
-  ["up", {"sub": 0, "message": "No options for a camera mode"}],
+  ["up", {"sub": 6, "grid": 5}],
+  ["ok", {"sub": 8}],
+  ["menu", {"sub": 6}],
+  ["right", {"grid": 6}],
+  ["ok", {"sub": 6}],
+  ["right", {"grid": 7}],
+  ["ok", {"sub": 3}],
+  ["menu", {"sub": 6, "grid": 7}],
+  ["down", {"sub": 0, "place": 0}],
   ["menu", {"visit": 0}],
   ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

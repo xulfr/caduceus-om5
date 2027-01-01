@@ -1,5 +1,6 @@
 /* The strip's drawing (D81): part of studioui.c, included at its end - its palette, signs and touch areas. The picture
- * is the camera's own on top; at the foot one strip holds the screen, and under it the rail: Looks, the tools, More.
+ * is the camera's own on top; at the foot is one section at a time (D321): a recipe's actions, the recipes, the tools, a
+ * tool's page. What is picked stands in a white tab that says what the next key does; lists and views are tabs in grey.
  * White is what the rear dial picks, the accent the number the front dial changes, the same on every screen. The
  * design's screens: studio-redesign/round2 (its measures are kept). Every point stays on the 720 x 480 surface: one
  * outside loses the whole frame (display.c) */
@@ -100,7 +101,7 @@ static int su_rgt(struct display_list *d,int x,int y,int cap,unsigned c,const ch
 /* A message's colour: the accent of warnings for one the person must act on, plain for work done */
 static unsigned su_said(const char *m)
 {
-    static const char *const good[]={"Copy ","Copied","Your copy","Renamed","Deleted","OK starts","No options","Favourite","Changes saved","Recipes added","Left out","As it was","Reset","Saving","Home saved"};
+    static const char *const good[]={"Copy ","Copied","Your copy","Renamed","Deleted","OK starts","Favourite","Changes saved","Recipes added","Left out","As it was","Reset","Saving","Home saved"};
     for(u32 i=0;i<sizeof(good)/sizeof(good[0]);i++){
         int j=0;
         while(good[i][j]&&good[i][j]==m[j])j++;
@@ -157,12 +158,16 @@ static void su_icon(struct display_list *d,int t,int x,int y,unsigned c)
     default:su_edge(d,x-14,y-6,19,19,4,c,10);su_edge(d,x-5,y-12,19,19,4,c,10);
     }
 }
-enum { SP_LOOKS=20, SP_MORE, SP_FILTER, SP_TONING, SP_SET };   /* the rail's signs beside the colour tools' (WT_*) */
+enum { SP_COPY=20, SP_UNDO, SP_FILTER, SP_TONING, SP_SET };    /* the tool row's signs beside the colour tools' (WT_*) */
 static void su_sign(struct display_list *d,int t,int x,int y,unsigned c)
 {
     switch(t){
-    case SP_LOOKS:su_box(d,x-6,y-14,12,28,3,c,255);su_box(d,x-16,y-9,6,18,2,c,255);su_box(d,x+10,y-9,6,18,2,c,255);break;
-    case SP_MORE:for(int k=-1;k<2;k++)st_dot(d,x+k*12,y,4,c);break;
+    case SP_COPY:{                          /* an arrow into a tray */
+        int a[]={x-11,y+4,x-11,y+11,x+11,y+11,x+11,y+4},b[]={x,y-11,x,y+4},h[]={x-5,y-2,x,y+4,x+5,y-2};
+        st_polyline(d,a,4,10,c);st_polyline(d,b,2,10,c);st_polyline(d,h,3,10,c);break;}
+    case SP_UNDO:{                          /* an arrow that turns back */
+        int a[]={x-11,y-4,x+4,y-4,x+8,y-1,x+11,y+4,x+8,y+8,x+4,y+11,x-4,y+11},h[]={x-5,y-10,x-11,y-4,x-5,y+2};
+        st_polyline(d,a,7,10,c);st_polyline(d,h,3,10,c);break;}
     case SP_FILTER:st_circle(d,x,y,15,c<<8|255u,10);su_box(d,x-1,y-14,3,28,0,c,255);su_box(d,x,y-9,12,18,4,c,255);break;
     case SP_TONING:st_dot(d,x,y+5,9,c);st_tri(d,x,y-8,8,0,c);break;
     case SP_SET:for(int k=0;k<3;k++){su_box(d,x-15,y-12+k*11,30,3,0,c,255);st_dot(d,x-6+(k*11)%17,y-11+k*11,4,c);}break;
@@ -170,7 +175,7 @@ static void su_sign(struct display_list *d,int t,int x,int y,unsigned c)
     }
 }
 
-/* A key's sign and what the key does there: at the foot of the lists, and on the rail. A finger on it is the key */
+/* A key's sign and what the key does there, at the foot of a question, a photo or the recipe card. A finger on it is the key */
 struct su_key { int key; const char *cap, *does; int tri; };
 static int su_key_w(const struct su_key *k){return (k->cap?display_advance(10,k->cap)+12:24)+8+display_advance(14,k->does);}
 static void su_key(struct display_list *d,int *x,const struct su_key *k)
@@ -189,34 +194,51 @@ static void su_foot(struct display_list *d,const struct su_key *k,int n)     /* 
     for(int i=0;i<n;i++){if(k[i].key==OMK_KEY_OK)x=692-su_key_w(k+i);su_key(d,&x,k+i);}
 }
 
-/* ---- the rail ---- */
-static const signed char su_places[3][11]={{SP_LOOKS,WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,WT_ISO,SP_MORE},
-    {SP_LOOKS,WT_BASE,SP_FILTER,SP_TONING,WT_TONE,WT_DETAIL,WT_FX,WT_ISO,SP_MORE,-1,-1},{SP_LOOKS,SP_SET,SP_MORE,-1,-1,-1,-1,-1,-1,-1,-1}};
-/* The place shown: 0 Looks, the tools, then More */
+/* The points drawn since used: pct of their way from cx, cy, then dx, dy on (the list counts quarters, up from the foot) */
+static void su_moved(struct display_list *d,unsigned used,int cx,int cy,int pct,int dx,int dy)
+{
+    while(used+16<=d->used&&!d->failed){
+        unsigned char *p=d->data+used;
+        unsigned ns=p[12]|(unsigned)p[13]<<8,np=p[14]|(unsigned)p[15]<<8,at=16+((ns+3)&~3u);
+        for(unsigned i=0;i<2*np;i++){
+            unsigned char *q=p+at+2*i;
+            int c=i&1?4*(480-cy):4*cx,v=c+((q[0]|q[1]<<8)-c)*pct/100+4*(i&1?dy:dx);
+            if(v<0)v=0;
+            q[0]=(unsigned char)v;q[1]=(unsigned char)(v>>8);
+        }
+        used+=at+4*np;
+    }
+}
+static void su_sized(struct display_list *d,int t,int x,int y,int pct,unsigned c){unsigned u=d->used;su_sign(d,t,x,y,c);su_moved(d,u,x,y,pct,0,0);}
+/* ---- the tools' row ---- */
+static const signed char su_places[3][11]={{WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,WT_ISO,SP_COPY,SP_UNDO},
+    {WT_BASE,SP_FILTER,SP_TONING,WT_TONE,WT_DETAIL,WT_FX,WT_ISO,SP_COPY,SP_UNDO,-1,-1},{SP_SET,SP_UNDO,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
+static const char *const su_shorts[3][11]={{"Base","WB","Tone","HSL","Mix","Grade","Detail","Effects","ISO","Copy in","Undo"},
+    {"Base","Filter","Toning","Tone","Detail","Effects","ISO","Copy in","Undo"},{"Settings","Undo"}};
+static int su_count_of(int kind){int n=0;while(n<11&&su_places[kind][n]>=0)n++;return n;}
+/* The place shown, from 0 along the row: the tools, Copy a tool in, Undo changes */
 static int su_place(const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    if(u->kind==SK_STOCK)return u->stk;
-    if(s->page==ST_LIBRARY)return 0;
-    if(u->more)return u->kind==SK_MONO?MT_COUNT+1:WT_COUNT+1;
-    return 1+(u->kind==SK_MONO&&s->mono_ui?s->mono_ui->tool:s->ws_tool);
+    if(u->kind==SK_STOCK)return u->stk==2;
+    if(u->more)return su_count_of(u->kind)-3+u->more;
+    return u->kind==SK_MONO&&s->mono_ui?s->mono_ui->tool:s->ws_tool;
 }
-/* The tools the recipe uses, a bit each: a dot on the rail */
-static unsigned su_used(const struct studio_style *s,const struct recipe *v)
+/* The tools the recipe uses, a bit each: a dot on the row. l: a mono one; blend: Base mixes two */
+static unsigned su_used(const struct recipe *v,const struct mono_look *l,int blend)
 {
-    unsigned u=0;
-    if(s->strip.kind==SK_STOCK||s->page==ST_LIBRARY)return 0;
-    if(s->strip.kind==SK_MONO){
-        const struct mono_look *l=&s->mono_ui->draft;
-        u|=(unsigned)(s->mono_ui->mixb>=0)<<MT_BASE|(unsigned)(l->v[MC_FILTER]!=0)<<MT_FILTER|(unsigned)(l->v[MC_TONING]!=0)<<MT_TONING;
+    unsigned u=(unsigned)(blend!=0)<<WT_BASE;
+    if(l){
+        u|=(unsigned)(l->v[MC_FILTER]!=0)<<MT_FILTER|(unsigned)(l->v[MC_TONING]!=0)<<MT_TONING;
         u|=(unsigned)((l->v[MC_SHADOW]|l->v[MC_MID]|l->v[MC_HIGH]|l->v[MC_CONTRAST])!=0)<<MT_TONE;
         u|=(unsigned)((l->v[MC_SHARP]|l->v[MC_GRAIN]|(mono_effects_on?l->v[MC_HALATION]|l->v[MC_GLOW]|l->v[MC_CLARITY]:0))!=0)<<MT_DETAIL;
         return u|(unsigned)(mono_effect(l)!=WE_NONE||l->v[MC_BORDER])<<MT_FX|(unsigned)(l->v[MC_ISO]!=0)<<MT_ISO;
     }
+    if(!v)return 0;
     int k=0;
     for(int i=0;i<12;i++)k|=v->look.sat[i]|v->v[EV_HUE+i]|v->v[EV_LIGHT+i];
     u|=(unsigned)(k!=0)<<WT_COLOUR;
-    u|=(unsigned)((s->ws&&s->ws->blend!=WS_OFF)||v->x[RX_BASE]||v->x[RX_BASE_MIX])<<WT_BASE;
+    u|=(unsigned)(v->x[RX_BASE]||v->x[RX_BASE_MIX])<<WT_BASE;
     u|=(unsigned)(v->x[RX_WB]!=RXW_CAMERA||v->look.wb_ab||v->look.wb_gm)<<WT_WB;
     k=v->v[EV_BLACKS]|v->v[EV_WHITES]|v->look.shadows|v->look.midtones|v->look.highlights|v->look.contrast;
     for(int c=1;c<WS_CHANNELS;c++)k|=rgb_any(v,c);
@@ -229,53 +251,80 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
     u|=(unsigned)(k!=0)<<WT_DETAIL;
     return u|(unsigned)(ws_effect(v)!=WE_NONE||v->x[RX_BORDER])<<WT_FX|(unsigned)(v->x[RX_ISO]!=0)<<WT_ISO;
 }
-/* Eleven places of 46 px, and right of them 156 px for the views or the keys */
-#define RAIL_PITCH 46
-#define RAIL_AT(i) (50+(i)*RAIL_PITCH)
-static void su_rail(struct display_list *d,const struct studio_style *s,unsigned used)
+/* ---- the tabs (D321) ---- */
+/* A word and the arrow of its key, centred on x, y: dir 0 Up, 2 Down, -1 none */
+static void su_way(struct display_list *d,int x,int y,int cap,const char *t,int dir)
+{
+    int w=display_advance(cap,t),l=x-(w+(dir<0?0:18))/2;
+    su_txt(d,l,y+cap*3/8,cap,w+4,T_CREAM,t);if(dir>=0)st_tri(d,l+w+12,y,5,dir,T_CREAM);
+}
+/* The white line at y, risen round what is picked: a..b, up to top. up: in its top edge, where Up goes; its foot is open, for su_way */
+static void su_tab(struct display_list *d,int y,int a,int b,int top,const char *up)
+{
+    int c=(a+b)/2;
+    su_box(d,a,top,b-a,y-top,8,T_BG,0xa0);
+    if(up){
+        int g=(display_advance(13,up)+18)/2+7,p[]={2,y,a,y,a,top+8,a+8,top,c-g,top},q[]={c+g,top,b-8,top,b,top+8,b,y,718,y};
+        st_polyline(d,p,5,7,T_CREAM);st_polyline(d,q,5,7,T_CREAM);su_way(d,c,top,13,up,0);
+    }else{int p[]={2,y,a,y,a,top+8,a+8,top,b-8,top,b,top+8,b,y,718,y};st_polyline(d,p,8,7,T_CREAM);}
+}
+static void su_grey_tab(struct display_list *d,int y,int a,int b,int h)     /* the same in grey, for a list or a view; h below 0: it hangs */
+{
+    int k=h<0?-6:6,p[]={2,y,a,y,a,y-h+k,a+6,y-h,b-6,y-h,b,y-h+k,b,y,718,y};
+    st_polyline(d,p,8,6,mixc(T_LINE,T_MUTED,500));
+}
+static int su_keep(int x,int w){return x-w/2<20?20+w/2:x+w/2>700?700-w/2:x;}     /* the middle of a tab w wide, held on the screen */
+static int su_row_at(int n,int i)           /* place i of n */
+{
+    int pitch=n>1?600/(n-1):0;
+    if(pitch>73)pitch=73;
+    return 360-pitch*(n-1)/2+i*pitch;
+}
+static void su_mark(struct display_list *d,int kind,int i,int x,int y,unsigned used,unsigned c)
+{
+    su_sized(d,su_places[kind][i],x,y,88,c);
+    if(kind!=SK_STOCK&&used>>i&1)st_dot(d,x+20,y-13,3,T_GOLD);
+}
+/* Under the recipes: the tools of the one shown, a dot on those it uses. A finger opens one */
+static void su_below(struct display_list *d,int kind,unsigned used)
+{
+    int n=su_count_of(kind),w=n>1?su_row_at(n,1)-su_row_at(n,0):60;
+    for(int i=0;i<n;i++){
+        int x=su_row_at(n,i);
+        su_mark(d,kind,i,x,460,used,T_MUTED);
+        hit_add(x-w/2,442,w,38,HIT_RAIL,i+1,-1,-1,0,0,0);
+    }
+}
+static void su_views(struct display_list *d,const struct studio_style *s)       /* INFO's, under a tool's page */
 {
     static const char *const names[2][STRIP_TOOLS][3]={
         {[WT_BASE]={"Recipes","Camera"},[WT_WB]={"Sliders","Grid"},[WT_TONE]={"Curve","Sliders"},[WT_COLOUR]={"One","All","Wheel"},
          [WT_SPLIT]={"Wheels","Blend"}},
         {[MT_TONE]={"Curve","Sliders"}}};
-    const signed char *set=su_places[s->strip.kind];
-    int focus=s->strip.rail,at=focus&&s->strip.home?0:su_place(s);
-    su_box(d,28,436,664,1,0,T_LINE,255);
-    for(int i=0;i<11&&set[i]>=0;i++){
-        int x=RAIL_AT(i),on=i==at;
-        if(on&&focus){su_box(d,x-23,438,46,40,8,T_RAISED,255);su_edge(d,x-23,438,46,40,8,T_CREAM,10);}
-        su_sign(d,set[i],x,459,on?T_CREAM:T_MUTED);
-        if(on&&!focus)su_box(d,x-14,476,28,3,1,T_CREAM,255);
-        if(i&&i<=STRIP_TOOLS&&used>>(i-1)&1)st_dot(d,x+17,441,3,T_GOLD);
-        hit_add(x-23,438,RAIL_PITCH,42,HIT_RAIL,i,-1,-1,0,0,0);
-    }
-    if(focus){                              /* what Up and MENU do, where the views stand in a tool: the key over its word */
-        static const struct su_key k[2]={{OMK_KEY_UP,0,"Open",0},{OMK_KEY_MENU,"MENU","Back",-1}};
-        for(int i=0;i<2;i++){
-            int x=584+i*76,w=k[i].cap?display_advance(10,k[i].cap)+12:28;
-            su_box(d,x-w/2,440,w,17,5,T_LINE,255);
-            if(k[i].cap)su_mid(d,x,452,10,w,T_CREAM,k[i].cap);else st_tri(d,x,448,5,k[i].tri,T_CREAM);
-            su_mid(d,x,472,14,70,T_MUTED,k[i].does);
-            hit_add(x-38,438,76,42,HIT_KEY,k[i].key,-1,-1,0,0,0);
-        }
-        return;
-    }
-    const char *const *v=0;int n=0,sel=0,x=692;
-    if(at&&s->strip.kind!=SK_STOCK&&!s->strip.more){
-        int m=s->strip.kind==SK_MONO;
-        v=names[m][at-1];n=strip_views(m,at-1);sel=su.view;
-        if(n<2)return;
-    }
-    if(!n)return;
+    int m=s->strip.kind==SK_MONO,t=su_place(s),n,x=686,a=0,b=0;
+    if(s->strip.kind==SK_STOCK||s->strip.more||(n=strip_views(m,t))<2)return;
     for(int i=n-1;i>=0;i--){
-        int w=display_advance(13,v[i]);
-        su_txt(d,x-w,472,13,w+2,i==sel?T_CREAM:T_MUTED,v[i]);
-        if(i==sel)su_box(d,x-w,477,w,2,0,T_CREAM,255);
-        hit_add(x-w-7,438,w+14,42,HIT_VIEW,i,-1,-1,0,0,0);
-        x-=w+14;
+        const char *v=names[m][t][i];int w=display_advance(14,v);
+        su_txt(d,x-w,470,14,w+2,i==su.view?T_CREAM:T_MUTED,v);
+        if(i==su.view){a=x-w-10;b=x+10;}
+        hit_add(x-w-12,446,w+24,34,HIT_VIEW,i,-1,-1,0,0,0);
+        x-=w+24;
     }
-    int kw=display_advance(10,"INFO")+12;
-    su_box(d,692-kw,440,kw,17,5,T_LINE,255);su_mid(d,692-kw/2,452,10,kw,T_CREAM,"INFO");    /* over the views it goes through */
+    su_grey_tab(d,453,a,b,-23);
+    int kw=display_advance(10,"INFO")+10;
+    su_box(d,x+2-kw,457,kw,17,5,T_LINE,255);su_mid(d,x+2-kw/2,469,10,kw,T_CREAM,"INFO");
+}
+/* What was drawn since (bytes, hits) goes dy lower: a tool's page is laid out as it was over the old rail, which is gone. What
+ * would leave the foot of the screen - the scrim - ends there */
+static void su_lower(struct display_list *d,unsigned used,int hits,int dy)
+{
+    su_moved(d,used,0,480,100,0,-dy);
+    for(int i=hits;i<st_nhits;i++){
+        struct st_hit *a=&st_hits[i].a;
+        if(a->kind==HIT_PICTURE){st_hits[i].h=(short)(st_hits[i].h+dy);continue;}
+        st_hits[i].y=(short)(st_hits[i].y+dy);
+        if(a->kind==HIT_BAR&&a->r<0)a->x+=dy;else a->y+=dy;     /* an upright slider keeps its top in x */
+    }
 }
 
 /* ---- the strip's parts ---- */
@@ -290,7 +339,7 @@ static int su_ok(struct display_list *d,int y,const char *w)     /* the OK cap a
 static void su_head(struct display_list *d,const struct studio_style *s,int y,const char *tool,const char *pick,int solo,const char *val)
 {
     int x=28,right=692;
-    if(!su.hot)return;                      /* on the rail: the tool's name stands here instead */
+    if(!su.hot)return;                      /* under the tools' row only the values (su_tools) */
     if(tool){su_txt(d,x,y,15,200,T_MUTED,tool);x+=su_adv(15,tool,200)+18;}
     if(val){int w=su_rgt(d,692,y,26,T_GOLD,val);g_dial_sign(d,692-w-34,y+1,1,T_GOLD);right=692-w-40;}
     if(pick){
@@ -514,72 +563,71 @@ static const char *su_item_words(const struct studio_style *s,int it)
     return b;
 }
 static const char *su_title(const struct studio_style *s,int it){return it==LR_NEW||it==LR_NEW_MONO?"New recipe":lib_name(s,it);}
-static void su_tabs(struct display_list *d,const struct studio_style *s,int y)      /* the lists: the rear dial's */
+static void su_tabs(struct display_list *d,const struct studio_style *s,int y)      /* the lists, the rear dial's: grey tabs on a line at y */
 {
     static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Film","Add recipes"};
-    int x=60;
-    g_dial_sign(d,28,y+1,0,T_CREAM);
-    if(s->lib->tab==LT_ADD){su_txt(d,x,y,15,220,T_CREAM,t[LT_ADD]);return;}      /* no list of the dial's: a turn goes back */
-    for(int i=0;i<lib_tab_count();i++){          /* by place */
-        const char *n=t[lib_tab_at(i)];
-        int w=display_advance(15,n),on=lib_tab_at(i)==s->lib->tab;
-        su_txt(d,x,y,15,w+4,on?T_CREAM:T_MUTED,n);if(on)su_box(d,x,y+7,w,2,0,T_CREAM,255);
-        hit_add(x-10,y-26,w+20,38,HIT_VIEW,i,-1,-1,0,0,0);
-        x+=w+20;
+    int x=70,add=s->lib->tab==LT_ADD;        /* Add: no list of the dial's, a turn goes back */
+    g_dial_sign(d,30,y-10,0,T_CREAM);
+    for(int i=0;i<(add?1:lib_tab_count());i++){         /* by place */
+        int k=add?LT_ADD:lib_tab_at(i),w=display_advance(15,t[k]),on=k==s->lib->tab;
+        su_txt(d,x,y-7,15,w+4,on?T_CREAM:T_MUTED,t[k]);if(on)su_grey_tab(d,y,x-10,x+w+10,24);
+        if(!add)hit_add(x-12,y-32,w+24,38,HIT_VIEW,i,-1,-1,0,0,0);
+        x+=w+24;
     }
 }
-/* How far along the list it is, the front dial's; a message takes its place. New recipe is not counted */
-static void su_count(struct display_list *d,const struct studio_style *s,int y,const char *say,unsigned c)
+/* Right of the lists: a message, or what is special about the one shown */
+static void su_tell(struct display_list *d,const struct studio_style *s,int y,const char *say,unsigned c)
 {
-    static char b[24];
-    int n=0,at=0,all=0,w;
     if(s->message){say=s->message;c=su_said(say);}
-    if(!say){
-        for(int r=0;r<s->lib->n;r++){
-            int it=s->lib->row[r];
-            if(it==LR_NEW||it==LR_NEW_MONO)continue;
-            all++;if(it==s->lib_item)at=all;
-        }
-        b[0]=0;ln_num(b,24,&n,at,0);ln_put(b,24,&n," of ");ln_num(b,24,&n,all,0);
-        say=b;c=T_MUTED;
-    }
-    w=su_adv(14,say,290);
-    su_txt(d,692-w,y,14,292,c,say);
-    g_dial_sign(d,692-w-30,y+1,1,T_CREAM);
+    if(say)su_txt(d,692-su_adv(14,say,236),y-7,14,238,c,say);
 }
-static const struct su_key su_start[2]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_OK,"OK","Start",-1}},su_mode_keys[2]={{OMK_KEY_DOWN,0,"Its settings",2},{OMK_KEY_OK,"OK","Shoot",-1}},
-    su_list_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Shoot",-1}},
-    su_add_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Add, shoot",-1}},
-    su_card_keys[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Close",-1},{OMK_KEY_OK,"OK","Shoot",-1}};
+static const struct su_key su_card_keys[4]={{OMK_KEY_UP,0,"More",0},{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Close",-1},{OMK_KEY_OK,"OK","Shoot",-1}},
+    su_back_key={OMK_KEY_MENU,"MENU","Back",-1};
 static void su_list_fold(struct display_list *d,const char *name,unsigned c)
 {
     su_scrim_fold(d);
     g_dial_sign(d,28,465,1,T_CREAM);
     su_txt(d,58,464,20,380,c,name);su_ok(d,464,"Shoot");
 }
+/* The tab round the one shown, and under it the tools: its foot says what Down does, its top what Up opens */
+#define SU_LISTS 285                        /* the line the lists stand on */
+static void su_pick_tab(struct display_list *d,const struct studio_style *s,int a,int b,const char *down)
+{
+    unsigned can=s->strip.can;
+    const char *up=can>>SI_RENAME&1?"New, rename":can>>SI_NEW&1?"New from this":can>>SI_ADD&1&&s->strip.kind!=SK_STOCK?"Add recipes":"More";
+    su_box(d,0,434,SU_W,46,0,T_BG,0x70);
+    su_tab(d,434,a,b,299,up);su_way(d,(a+b)/2,433,14,down,2);
+}
+static void su_pick_hits(int a,int b)       /* over the cards: the two words are their keys */
+{
+    hit_add(a,288,b-a,22,HIT_KEY,OMK_KEY_UP,-1,-1,0,0,0);hit_add(a,415,b-a,27,HIT_KEY,OMK_KEY_DOWN,-1,-1,0,0,0);
+}
 static void su_looks(struct display_list *d,const struct studio_style *s)
 {
     static const short px[5]={0,90,262,470,642},pw[5]={78,160,196,160,78};
+    static struct recipe r_;
     const struct lib_list *l=s->lib;
-    int it=s->lib_item,at=l?lib_find(l,it):-1,new=it==LR_NEW||it==LR_NEW_MONO;
+    int it=s->lib_item,at=l?lib_find(l,it):-1,new=it==LR_NEW||it==LR_NEW_MONO,mono=s->strip.kind==SK_MONO;
     if(at<0)return;
     if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM);return;}
-    su_scrim(d,270);
-    if(!s->strip.rail)su_tabs(d,s,293);
-    if(!s->strip.rail)su_count(d,s,293,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
+    su_scrim(d,258);
+    su_tabs(d,s,SU_LISTS);
+    su_tell(d,s,SU_LISTS,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
+    su_pick_tab(d,s,250,470,new?"Start":"Edit");
     for(int i=-2;i<=2;i++){
-        int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=on?318:326,bh=on?80:64;
+        int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=on?310:317,bh=on?72:60;
         if(r<0||r>=l->n)continue;
         su_box(d,bx,by,bw,bh,ST_R,on?T_RAISED:T_SURFACE,on?255:i==-2||i==2?0xb0:0xd0);
-        if(on)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
         if(i>=-1&&i<=1)su_look(d,s,l->row[r],bx,by,bw,bh,on);
         if(l->row[r]>=0&&l->row[r]==s->applied_item){st_dot(d,bx+bw-11,by+11,6,T_BG);st_dot(d,bx+bw-11,by+11,4,T_GOLD);}
-        if(on)su_mid(d,360,421,20,206,T_CREAM,su_title(s,it));
-        else if(i==-1||i==1)su_mid(d,bx+80,420,14,170,T_MUTED,su_title(s,l->row[r]));
-        hit_add(bx-4,by,bw+8,108,HIT_SECTOR,r,-1,-1,0,0,0);
+        if(on)su_mid(d,360,405,20,206,T_CREAM,su_title(s,it));
+        else if(i==-1||i==1)su_mid(d,bx+80,405,14,150,T_MUTED,su_title(s,l->row[r]));
+        hit_add(bx-4,by-6,bw+8,110,HIT_SECTOR,r,-1,-1,0,0,0);
     }
-    if(s->strip.rail)return;                /* behind the rail (su_home) */
-    if(new)su_foot(d,su_start,2);else su_foot(d,l->tab==LT_ADD?su_add_keys:su_list_keys,4);
+    su_pick_hits(250,470);
+    const struct mono_look *m=mono&&!new&&s->lib_mono?s->lib_mono(it-s->colour_count):0;
+    int got=!mono&&!new&&s->lib_recipe&&!s->lib_recipe(it,&r_);
+    su_below(d,s->strip.kind,su_used(got?&r_:0,m,0));
 }
 /* What each thing that can be done with a recipe does, or why it cannot be done now */
 static const char *su_explain(const struct studio_style *s,int g,const char *name)
@@ -599,7 +647,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     }
     switch(g){
     case SI_NEW:b[0]=0;ln_put(b,64,&n,"A copy to edit. ");ln_put(b,64,&n,name);ln_put(b,64,&n," is not changed.");return b;
-    case SI_COPY:return "Bring one tool, such as HSL, from another recipe.";
+    case SI_COPY:return "Bring one tool in from another recipe.";
     case SI_UNDO:return "Back to how it was when you opened it.";
     case SI_RECIPE:return "Its colours, curve and settings on one screen.";
     case SI_FAV:return s->starred?"Back to its place in the list.":"Favourites come first in the list.";
@@ -609,45 +657,52 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     default:return "The profiles recipes go to, and Studio's colours.";
     }
 }
-const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE,SI_PHOTO,SI_ADD};
-/* Up in a list (D96): the recipe, what can be done with it, and what the one picked does */
+const signed char so_item[SO_COUNT]={SI_NEW,SI_RENAME,SI_DELETE,SI_FAV,SI_RECIPE,SI_PHOTO,SI_ADD,SI_SETTINGS};
+static const char *su_edited(const struct studio_style *s);
+/* The name of what the lists are on, or what is in the tools */
+static const char *su_of(const struct studio_style *s)
+{
+    unsigned mode;int off;
+    if(s->strip.kind==SK_STOCK)return stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&off);
+    return s->page==ST_LIBRARY?su_title(s,s->lib_item):su_edited(s);
+}
+/* Up from the lists (D321): what can be done with the one shown, then what belongs to no recipe. Two rows of four, and the row
+ * in use is the lower, on the line */
 static void su_options(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename","Delete","See it on a photo","Add recipes"};
-    const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose","Open","Open"},*name=su_title(s,s->lib_item);
+    const char *n[SO_COUNT]={"New from this","Rename","Delete",s->starred?"Unfavourite":"Favourite","Recipe card","Photo","Add recipes","Settings"},*name=su_of(s);
     int o=strip_at(u->opt,SO_COUNT),can=u->can>>so_item[o]&1;
-    su_scrim(d,278);
-    su_box(d,28,300,196,88,ST_R,T_RAISED,255);su_edge(d,28,300,196,88,ST_R,T_CREAM,10);
-    su_look(d,s,s->lib_item,28,300,196,88,1);
-    su_mid(d,126,414,20,206,T_CREAM,name);
+    const char *say=s->message?s->message:can?0:su_explain(s,so_item[o],name);
+    su_scrim(d,320);su_box(d,0,426,SU_W,54,0,T_BG,0x70);
     for(int i=0;i<SO_COUNT;i++){
-        int x=252+(i&1)*224,y=288+(i>>1)*38;
-        su_chip(d,x,y,216,34,n[i],i==o,1,0,!(u->can>>so_item[i]&1));
-        hit_add(x-4,y-2,224,38,HIT_ITEM,i,-1,-1,0,0,0);
+        int x=104+i%SO_LINE*171,near=i/SO_LINE==o/SO_LINE,w=display_advance(18,n[i]),ok=u->can>>so_item[i]&1;
+        if(i==o){
+            su_tab(d,426,x-w/2-14,x+w/2+14,366,0);su_mid(d,x,394,18,w+4,ok?T_CREAM:T_MUTED,n[i]);
+            if(ok)su_way(d,x,425,14,"OK",-1);
+        }else su_mid(d,x,near?394:344,16,160,ok?T_MUTED:T_DIM,n[i]);
+        hit_add(x-84,near?364:322,168,near?66:42,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    su_txt(d,252,420,14,440,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,so_item[o],name));
-    su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK",does[o],-1}},can?2:1);
+    if(say)su_mid(d,360,462,15,664,s->message?su_said(say):T_MUTED,say);
+    else{int w=su_adv(15,name,300);su_mid(d,352,462,15,300,T_MUTED,name);st_tri(d,352+w/2+14,457,5,2,T_MUTED);}
+    hit_add(200,440,320,40,HIT_KEY,OMK_KEY_MENU,-1,-1,0,0,0);
 }
 
 /* A saved photo in place of Live View (D118): the two places the recipe can be seen on, and which photo */
-static void su_photo(struct display_list *d,const struct studio_style *s,int lib)
+static void su_photo(struct display_list *d,const struct studio_style *s)
 {
     static const char *const n[5]={"Live View","Photo","Close-up","Newer","Older"};
     const char *name=s->photo_name?s->photo_name:"";
     su_scrim(d,278);
-    if(su.hot){
-        su_txt(d,28,304,20,300,T_CREAM,name);
-        if(!lib)su_ok(d,303,"Done");
-        su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
-    }
+    su_txt(d,28,304,20,300,T_CREAM,name);
+    su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
     for(int i=0;i<5;i++){
         int x=i<3?28+i*132:446+(i-3)*124;
-        su_chip(d,x,354,i<3?126:118,40,n[i],i==s->photo_view,i<3&&su.hot,0,i>2?!s->photo_on:i==2&&!s->photo_close);
+        su_chip(d,x,354,i<3?126:118,40,n[i],i==s->photo_view,i<3,0,i>2?!s->photo_on:i==2&&!s->photo_close);
         hit_add(x-3,350,i<3?132:124,48,HIT_ITEM,i,-1,-1,0,0,0);
     }
     if(s->photo_on)g_dial_sign(d,431,380,1,T_MUTED);
-    if(lib)su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
+    su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
 }
 
 /* ---- the camera's own modes ---- */
@@ -714,7 +769,7 @@ static void su_scene(struct display_list *d,int x,int y,int w,int h,unsigned mod
 /* Camera and Art: one line each, an ART filter's variants one after another */
 static void su_modes(struct display_list *d,const struct studio_style *s)
 {
-    static const short px[5]={26,152,285,452,578};
+    static const short px[5]={18,144,285,460,586};
     const struct lib_list *l=s->lib;
     int at=l?lib_find(l,s->lib_item):-1,offered=1;
     unsigned mode;
@@ -722,22 +777,23 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     if(at<0)return;
     name=stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&offered);
     if(s->strip.fold){su_list_fold(d,name,offered?T_CREAM:T_DIM);return;}
-    su_scrim(d,270);
-    if(!s->strip.rail)su_tabs(d,s,293);
-    if(!s->strip.rail)su_count(d,s,293,offered?0:"Not in this shooting mode",T_ALERT);
+    su_scrim(d,258);
+    su_tabs(d,s,SU_LISTS);
+    su_tell(d,s,SU_LISTS,offered?0:"Not in this shooting mode",T_ALERT);
+    su_pick_tab(d,s,271,449,"Settings");
     for(int i=-2;i<=2;i++){
-        int r=at+i,on=!i,x=px[i+2],w=on?150:116,h=on?80:62,y=on?318:327,off;
+        int r=at+i,on=!i,x=px[i+2],w=on?150:116,h=on?72:58,y=on?312:319,off;
         if(r<0||r>=l->n)continue;
         name=stock_at(s,LR_MODE_INDEX(l->row[r]),&mode,&off);
         su_scene(d,x,y,w,h,mode);
-        if(on)su_edge(d,x-4,y-4,w+8,h+8,8,T_CREAM,12);
         if(!on||!off)su_box(d,x,y,w,h,0,T_BG,off?0x58:0xa8);
-        if(on)su_mid(d,360,422,18,164,off?T_CREAM:T_MUTED,name);else su_mid(d,x+w/2,421,13,114,off?T_MUTED:T_DIM,name);
-        hit_add(x-4,y-6,w+8,108,HIT_SECTOR,r,-1,-1,0,0,0);
+        if(on)su_mid(d,360,405,18,164,off?T_CREAM:T_MUTED,name);else su_mid(d,x+w/2,405,13,114,off?T_MUTED:T_DIM,name);
+        hit_add(x-4,y-6,w+8,102,HIT_SECTOR,r,-1,-1,0,0,0);
     }
-    if(at>2)st_tri(d,15,358,6,3,T_MUTED);
-    if(at+3<l->n)st_tri(d,705,358,6,1,T_MUTED);
-    if(!s->strip.rail)su_foot(d,su_mode_keys,2);
+    if(at>2)st_tri(d,9,348,5,3,T_MUTED);
+    if(at+3<l->n)st_tri(d,711,348,5,1,T_MUTED);
+    su_pick_hits(271,449);
+    su_below(d,SK_STOCK,0);
 }
 /* A stock mode's own settings: cards when it has sliders, else a row of choices each */
 static void su_stock_ed(struct display_list *d,const struct studio_style *s)
@@ -746,7 +802,7 @@ static void su_stock_ed(struct display_list *d,const struct studio_style *s)
     int slider=0,fold=s->strip.fold,y=fold?464:304;
     for(int i=0;i<e->n;i++)slider|=!e->steps[i];
     if(fold)su_scrim_fold(d);else su_scrim(d,278);
-    su_head(d,s,y,e->title,e->name[e->sel],!slider,slider?e->value[e->sel]:0);
+    su_head(d,s,y,fold?e->title:"Settings",e->name[e->sel],!slider,slider?e->value[e->sel]:0);
     if(!slider&&su.hot)su_rgt(d,692,y,20,T_CREAM,e->value[e->sel]);
     if(fold)return;
     if(slider){
@@ -1336,39 +1392,14 @@ static void su_mono(struct display_list *d,const struct studio_style *s)
     }
 }
 
-/* ---- More and what it opens ---- */
+/* ---- what the actions and the row open ---- */
 static const char *su_edited(const struct studio_style *s)      /* the recipe in the tools, by name */
 {
     if(s->strip.kind==SK_MONO)return s->mono_ui->source>=0&&s->mono_names?s->mono_names[s->mono_ui->source]:"New recipe";
     return s->ws_title;
 }
-static void su_more(struct display_list *d,const struct studio_style *s,const struct recipe *v)
-{
-    const struct strip_ui *u=&s->strip;
-    const char *n[SI_COUNT]={"New from this","Copy a tool in","Undo changes","Recipe card",s->starred?"Unfavourite":"Favourite","Rename",
-                             "Delete","Settings","Photo"},*name;
-    int g=strip_at(u->grid,SI_COUNT),can=u->can>>g&1;
-    su_scrim(d,258);
-    if(su.hot){                             /* what it is about, and what the item picked does to it */
-        unsigned mode;int off;
-        if(u->kind==SK_STOCK){name=stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&off);su_scene(d,28,274,96,52,mode);}
-        else{
-            name=su_edited(s);
-            su_box(d,28,274,120,54,ST_R,T_SURFACE,0xd0);
-            if(u->kind==SK_MONO)su_mono_tile(d,&s->mono_ui->draft,28,274,120,54,0);else su_colour_tile(d,s,v,0,28,274,120,54,0);
-        }
-        su_txt(d,162,296,20,300,T_CREAM,name);
-        su_txt(d,162,320,14,530,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,g,name));
-        if(can)su_ok(d,295,g==SI_NEW?"Make the copy":g==SI_UNDO?"Undo":g==SI_FAV?(s->starred?"Take off":"Add"):g==SI_DELETE?"Choose":"Open");
-    }
-    for(int i=0;i<SI_COUNT;i++){
-        int x=28+i%SI_LINE*134,y=338+i/SI_LINE*46;
-        su_chip(d,x,y,128,38,n[i],su.hot&&i==g,1,0,!(u->can>>i&1));
-        hit_add(x-3,y-4,134,46,HIT_ITEM,i,-1,0,0,0,0);
-    }
-}
 /* What a recipe is, on one screen (D96): its colours, its curve and a line for each other tool. INFO in a list, where the
- * front dial pages through them; and from More, the recipe being edited */
+ * front dial pages through them, or from its actions */
 static void su_and_border(char val[40],int *n,int border)       /* the effect's line: the border after it, or alone */
 {
     char b[8];
@@ -1472,7 +1503,7 @@ static void su_copy(struct display_list *d,const struct studio_style *s)
     for(int i=1;i<n;i++){
         int cx=176+(i-1)*52,on=i==t,hot=on&&su.hot&&!u->copy_row;
         if(on){su_box(d,cx-23,300,46,40,8,T_RAISED,255);su_edge(d,cx-23,300,46,40,8,hot?T_CREAM:T_MUTED,hot?10:5);}
-        su_sign(d,su_places[mono][i+1],cx,320,on?T_CREAM:T_MUTED);
+        su_sign(d,su_places[mono][i],cx,320,on?T_CREAM:T_MUTED);
         hit_add(cx-26,298,52,44,HIT_ITEM,i,-1,0,0,0,0);
     }
     su.row--;su_rows(d,rn+1,1,385,60);su.row++;
@@ -1555,48 +1586,11 @@ static void su_ask(struct display_list *d,const struct studio_style *s,const cha
         hit_add(24+i*(w+8),350,w+8,60,HIT_ITEM,i,-1,0,0,0,0);
     }
 }
-/* On the rail: what the tool holds, faded, its name and what it has set */
-static void su_railed(struct display_list *d,const struct studio_style *s,const struct recipe *v,int top)
-{
-    static const char *const cn[WT_COUNT+2]={"Recipes","Base","White balance","Tone curve","HSL","Channel mix","Colour grade","Detail","Effects","ISO","More"};
-    static char b[40],t2[16];
-    int at=su_place(s),n=0,k=0,t=at-1;
-    const char *name,*w=b;
-    b[0]=0;
-    if(s->strip.kind==SK_STOCK){
-        name=at==2?"More":"Its settings";w=at==2?"":s->stock_ed&&s->stock_ed->title?s->stock_ed->title:"";
-    }else if(s->strip.more){name="More";w="new from this, copy a tool in, settings";}
-    else if(s->strip.kind==SK_MONO){
-        const struct mono_look *l=&s->mono_ui->draft;char m[8];int q[6];
-        name=su_mono_tools[strip_at(t,MT_COUNT)];
-        if(t==MT_BASE)w=s->ws_base;
-        else if(t==MT_FILTER)w=l->v[MC_FILTER]?mono_text(MC_FILTER,l->v[MC_FILTER],m):"None";
-        else if(t==MT_TONING)w=mono_text(MC_TONING,l->v[MC_TONING],m);
-        else if(t==MT_TONE){mono_tone(l,q);w=curve_word(q);}
-        else if(t==MT_FX)w=l->v[MC_BORDER]&&!mono_effect(l)?"Border":ws_effect_names[mono_effect(l)];
-        else if(t==MT_ISO)w=l->v[MC_ISO]?rx_iso_name(l->v[MC_ISO]):"The camera's";
-        else{ln_put(b,40,&n,"Sharpness ");ln_num(b,40,&n,l->v[MC_SHARP],1);ln_put(b,40,&n,", grain ");ln_put(b,40,&n,mono_text(MC_GRAIN,l->v[MC_GRAIN],m));}
-    }else{
-        name=cn[strip_at(at,WT_COUNT+2)];
-        if(t==WT_BASE)w=s->ws_base;
-        else if(t==WT_COLOUR){
-            for(int i=0;i<12;i++)k+=v->look.sat[i]||v->v[EV_HUE+i]||v->v[EV_LIGHT+i];
-            if(k){ln_num(b,40,&n,k,0);ln_put(b,40,&n,k>1?" colours changed":" colour changed");}else w="Not changed";
-        }else{
-            const char *q=ws_summary(t,v,t2);
-            ln_put(b,40,&n,q[0]=='O'&&q[1]=='f'?(t==WT_WB?"The camera's":"Not changed"):t==WT_ISO&&!v->x[RX_ISO]?"The camera's":q);
-        }
-    }
-    /* from the strip's top down to the rail */
-    su_box(d,0,top,SU_W,435-top,0,T_BG,0xa0);
-    su_txt(d,28,top+28,24,340,T_CREAM,name);k=28+su_adv(24,name,340)+16;
-    su_txt(d,k,top+27,15,692-k,s->message?su_said(s->message):T_MUTED,s->message?s->message:w);
-}
-/* How far up each tool's strip reaches, for the fade above */
+/* How far up each page reaches */
 static int su_top(const struct studio_style *s)
 {
     int k=s->strip.kind,t;
-    if(s->strip.more||(k==SK_STOCK&&s->strip.stk==2))return 256;
+    if(s->strip.more)return 258;
     if(k==SK_STOCK)return 276;
     t=k==SK_MONO?s->mono_ui->tool:s->ws_tool;
     if(k==SK_MONO)return t==MT_TONE?(su.view?262:234):t==MT_FX?236:t==MT_DETAIL?246:276;
@@ -1650,21 +1644,51 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
     t2[0]=0;ln_put(t2,32,&n,w.tool);if(w.row){ln_put(t2,32,&n,"  ");ln_put(t2,32,&n,w.row);}
     su_head(d,s,464,t2,w.pick,solo,w.val);
 }
-/* Under a question or a name: the rail, or MENU's way back to the list it was asked from */
-static void su_under(struct display_list *d,const struct studio_style *s,int lib)
+/* The tools (D321): the picked one in the tab with its name, above it the recipe, and under the line the head of the page that
+ * Down or OK opens */
+static void su_tools(struct display_list *d,const struct studio_style *s,const struct recipe *v,unsigned used)
 {
-    if(lib)su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Back",-1},1);else su_rail(d,s,0);
+    int kind=s->strip.kind,n=su_count_of(kind),at=strip_at(su_place(s),n),sign=su_places[kind][at],undo=sign==SP_UNDO;
+    const char *name=su_shorts[kind][at],*say=s->message;
+    int h=(display_advance(20,name)+(undo?0:18))/2+15,t,a,b;
+    if(h<36)h=36;
+    t=su_keep(su_row_at(n,at),2*h);a=t-h;b=t+h;
+    su_scrim(d,320);su_mid(d,360,334,15,400,T_MUTED,su_of(s));
+    hit_add(200,312,320,34,HIT_KEY,OMK_KEY_UP,-1,-1,0,0,0);
+    su_box(d,0,426,SU_W,54,0,T_BG,0x70);
+    su_tab(d,426,a,b,348,0);su_way(d,t,426,20,name,undo?-1:2);
+    for(int i=0;i<n;i++){
+        int l=su_row_at(n,0)-10,r=su_row_at(n,n-1)+10,q=i<at?(at<2?a-26:l+i*(a-26-l)/(at-1)):at>n-3?b+24:r-(n-1-i)*(r-26-b)/(n-2-at);
+        int off=su_places[kind][i]==SP_UNDO&&!(s->strip.can>>SI_UNDO&1);
+        if(i==at)continue;
+        su_mark(d,kind,i,q,384,used,off?T_DIM:T_MUTED);
+        hit_add(q-28,350,56,74,HIT_RAIL,i+1,-1,-1,0,0,0);
+    }
+    su_sized(d,sign,t,380,130,undo&&!(s->strip.can>>SI_UNDO&1)?T_MUTED:T_CREAM);
+    if(kind!=SK_STOCK&&used>>at&1)st_dot(d,b-11,360,3,T_GOLD);
+    hit_add(a,346,b-a,134,HIT_RAIL,at+1,-1,-1,0,0,0);
+    if(!say&&(undo||sign==SP_COPY))say=su_explain(s,undo?SI_UNDO:SI_COPY,0);
+    if(!say&&kind==SK_STOCK&&!s->stock_ed)say="This mode has no settings of its own.";
+    if(say){su_mid(d,360,463,16,664,s->message?su_said(say):T_MUTED,say);return;}
+    struct su_words w={0};
+    int x=28,right=692;
+    if(kind!=SK_STOCK)su_say(s,v,&w);
+    else{w.pick=s->stock_ed->name[s->stock_ed->sel];w.val=s->stock_ed->value[s->stock_ed->sel];}
+    if(w.val){int k=su_rgt(d,692,464,22,mixc(T_BG,T_GOLD,600),w.val);right-=k+16;}
+    if(w.pick){su_txt(d,x,464,19,260,T_MUTED,w.pick);x+=su_adv(19,w.pick,260)+14;}
+    if(w.row&&right-x>40)su_txt(d,x,464,15,right-x,mixc(T_BG,T_MUTED,750),w.row);
 }
-/* The rail's first place: the list the recipe came from, faded as a tool is */
-static void su_home(struct display_list *d,const struct studio_style *s)
+/* Over a tool's page: the line, the tab of the tool that is open, and the recipe's name beside it */
+static void su_over(struct display_list *d,const struct studio_style *s,int top)
 {
-    if(!s->lib||lib_find(s->lib,s->lib_item)<0)su_scrim(d,270);     /* a new recipe, in no list yet */
-    else if(s->strip.kind==SK_STOCK)su_modes(d,s);else su_looks(d,s);
-    st_nhits=0;hit_add(0,0,SU_W,250,HIT_PICTURE,0,-1,-1,0,0,0);     /* a finger: the rail's places alone */
-    su_box(d,0,268,SU_W,435-268,0,T_BG,0xa0);
-    su_txt(d,28,298,24,340,T_CREAM,"Recipes");
-    su_txt(d,28+su_adv(24,"Recipes",340)+16,297,15,500,s->message?su_said(s->message):T_MUTED,s->message?s->message:"back to the lists");
-    su_rail(d,s,0);
+    int kind=s->strip.kind,n=su_count_of(kind),at=strip_at(su_place(s),n),x=su_row_at(n,at),y=top+12,w;
+    const char *name=su_of(s);
+    for(int i=0;i<8;i++)su_box(d,0,y-34+i*4,SU_W,4,0,T_BG,(unsigned)(i<4?24*(i+1):(8-i)*24));      /* readable on a bright sky */
+    w=su_adv(15,name,200);
+    su_txt(d,x-24<28+w+12?692-w:28,y-9,15,202,T_MUTED,name);
+    su_tab(d,y,x-24,x+24,y-32,0);
+    su_sized(d,su_places[kind][at],x,y-15,65,T_CREAM);
+    hit_add(x-30,y-36,60,38,HIT_KEY,OMK_KEY_MENU,-1,-1,0,0,0);
 }
 static void strip_frame(struct display_list *d,const struct studio_style *s)
 {
@@ -1683,7 +1707,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     if(!lib&&!mono&&s->ws)ws_value(s->ws,&v);
     if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
     if(s->photo_note){su_box(d,48,12,display_advance(12,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,28,12,300,T_CREAM,s->photo_note);}
-    if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_under(d,s,lib);return;}
+    if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_foot(d,&su_back_key,1);return;}
     if(u->sub==SB_BRING&&u->bring<0){
         static const char *const ok[1]={"OK"};
         static char say[96];
@@ -1701,29 +1725,29 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
         const char *name=mono?(s->mono_names?s->mono_names[strip_at(s->lib_item-s->colour_count,MONO_MAX)]:""):s->colour_names[strip_at(s->lib_item,s->colour_count)];
         q[0]=0;ln_put(q,40,&n,"Delete ");ln_put(q,40,&n,name);ln_put(q,40,&n,"?");
         su_ask(d,s,q,"A profile using it keeps its settings.",yes,2,u->choice,"Choose");
-        su_under(d,s,lib);return;
+        su_foot(d,&su_back_key,1);return;
     }
-    if(u->sub==SB_NAME){su_name(d,s);su_under(d,s,lib);return;}
-    if(u->sub==SB_SETTINGS){su_settings(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
-    if(u->sub==SB_PHOTO){su_photo(d,s,lib);if(u->rail)su_railed(d,s,&v,278);if(!lib||u->kind==SK_STOCK)su_rail(d,s,0);return;}
+    if(u->sub==SB_NAME){su_name(d,s);su_foot(d,&su_back_key,1);return;}
+    if(u->sub==SB_SETTINGS){su_settings(d,s);su_foot(d,&su_back_key,1);return;}
+    if(u->sub==SB_PHOTO){su_photo(d,s);return;}
     if((lib&&u->kind!=SK_STOCK)||(u->kind==SK_STOCK&&!u->stk)){
-        if(u->kind==SK_STOCK)su_modes(d,s);
-        else if(u->sub==SB_OPTIONS&&s->lib_item>=0)su_options(d,s);
+        if(u->sub==SB_OPTIONS)su_options(d,s);
+        else if(u->kind==SK_STOCK)su_modes(d,s);
         else if(u->sub==SB_CARD&&s->lib_item>=0)su_card(d,s,&v);
         else su_looks(d,s);
         return;
     }
-    if(u->rail&&u->home){su_home(d,s);return;}
-    unsigned used=su_used(s,&v);
-    int fold=u->fold&&!u->rail&&!u->more&&!(u->kind==SK_STOCK&&u->stk==2);
-    if(u->more||(u->kind==SK_STOCK&&u->stk==2)){
-        if(u->sub==SB_RECIPE&&u->kind!=SK_STOCK)su_card(d,s,&v);
-        else if(u->sub==SB_COPY&&u->kind!=SK_STOCK)su_copy(d,s);
-        else su_more(d,s,&v);
-    }else if(u->kind==SK_STOCK){
-        if(s->stock_ed)su_stock_ed(d,s);
-        else{su_scrim(d,278);su_head(d,s,304,"Its settings",0,1,0);su_txt(d,28,350,15,664,T_MUTED,"This mode has no settings of its own.");}
-    }else if(fold)su_folded(d,s,&v);
+    if(u->rail){
+        const struct mono_look *l=mono?&s->mono_ui->draft:0;
+        su_tools(d,s,&v,u->kind==SK_STOCK?0:su_used(l?0:&v,l,mono?s->mono_ui->mixb>=0:s->ws&&s->ws->blend!=WS_OFF));
+        return;
+    }
+    unsigned from=d->used;int hits=st_nhits;
+    if(u->sub==SB_COPY&&u->kind!=SK_STOCK)su_copy(d,s);
+    else if(u->kind==SK_STOCK){
+        if(!s->stock_ed)return;
+        su_stock_ed(d,s);
+    }else if(u->fold)su_folded(d,s,&v);
     else if(mono)su_mono(d,s);
     else switch(t){
     case WT_BASE:su_base(d,s,&v);break;
@@ -1736,6 +1760,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     case WT_ISO:su_iso(d,s,v.x[RX_ISO]);break;
     default:{static char b[16];su_effects(d,s,ws_effect(&v),v.x[RX_BORDER],su_text(&v,strip_colour_param(WT_FX,0,su.row,0,&v),b));}
     }
-    if(u->rail)su_railed(d,s,&v,su_top(s));
-    if(!fold)su_rail(d,s,used);
+    if(u->fold)return;
+    su_lower(d,from,hits,14);
+    su_over(d,s,su_top(s));su_views(d,s);
 }

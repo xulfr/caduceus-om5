@@ -12,14 +12,19 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 |---|---|
 | Front dial, Left / Right | choose a recipe |
 | Rear dial | Colour, Film, Mono, Camera, Art. Film has the film presets, which never change; Colour and Mono have your own recipes. Camera and Art hold the picture modes ticked in the camera's own menu |
-| Up | options: a new recipe from this one, favourite, rename, delete, see it on a photo, and Add recipes (the starters, and looks from an OM-3 or E-P7 card) |
-| Down | edit |
+| Up | what you can do with it: **New from this**, **Rename**, **Delete**, **Favourite**. Up again: **Recipe card**, **Photo**, **Add recipes** (the starters, and looks from an OM-3 or E-P7 card), **Settings**. OK does the one picked |
+| Down | edit: the tools |
 | INFO | recipe card |
 | OK | use it and shoot |
 | MENU, half-press | back to shooting |
 
-In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
-two numbers for one item, each dial has one. Everything also works by touch.
+Studio is in layers, and the white tab shows what is picked. **Down** goes deeper, **Up** and **MENU** go back: a recipe, the row of
+tools, a tool. On the row of tools the rear dial or Left / Right goes one along and the front dial three; the two ends join. **OK** or
+**Down** opens the tool. At the end of the row are **Copy in** (one tool's settings from another recipe) and **Undo** (everything since
+you opened the recipe). A gold dot marks the tools that a recipe uses.
+
+In a tool: **INFO** changes the view, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
+dial has one. Everything also works by touch.
 
 ## Films and recipes
 
@@ -74,7 +79,7 @@ changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a
 
 ## A saved photo instead of Live View
 
-In the recipe list press Up and choose **See it on a photo**, or in the tools open **More** and **Photo**. Studio shows the newest JPEG of
+In the recipe list press **Up** twice and choose **Photo**. Studio shows the newest JPEG of
 the card; the front dial goes to older ones, the rear dial between Live View and the photo. Press OK and choose or edit recipes: the photo
 follows. The file on the card is never changed. Next time Studio opens on Live View again.
 
@@ -90,7 +95,7 @@ All your recipes are in one file, `OMKIT/CADCOLOR/RECIPES.TXT`, which [LookLab](
 `[CADCOLOR] remember = off` in `OMKIT/OMKIT.INI` keeps recipes out of new photos.
 
 **An OM-3 or E-P7 card.** If the card also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, Studio lists the recipes there
-under **Add recipes** in the options. It never writes to those folders. Changes made on the other camera itself are not in its file
+under **Add recipes** (Up, from a recipe). It never writes to those folders. Changes made on the other camera itself are not in its file
 ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
 ## Known issues

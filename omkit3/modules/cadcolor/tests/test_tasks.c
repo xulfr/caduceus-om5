@@ -59,7 +59,7 @@ static void tables_flow(void){
     cut_in=to<0?one_less:one_more;front(to);step(0);CHECK(!cut_in);EQ(val(WP_HUE),v+2*to);
     CHECK(!memcmp(given,one,sizeof(one)));
     step(0);CHECK(!memcmp(given,want,sizeof(want)));
-    more_at(SI_UNDO);K(OMK_KEY_OK);rest();to_lists();rest();wipe();
+    undo();rest();to_lists();rest();wipe();
     /* ... and in a list, on the recipe after it */
     look(C(1));idle();memcpy(one,given,sizeof(one));look(C(2));idle();memcpy(want,given,sizeof(want));CHECK(memcmp(one,want,sizeof(want)));
     look(C(0));idle();cut_in=one_more;front(1);step(0);CHECK(!cut_in && style.lib_item==C(2) && !memcmp(given,one,sizeof(one)));
@@ -110,7 +110,7 @@ static void waking_flow(void){
     to_lists();rest();
     /* the second change waits behind the first; the black and white list is open when the card is free */
     look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);rail();CHECK(archive_job==1);
-    K(OMK_KEY_UP);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
+    K(OMK_KEY_DOWN);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
     K(OMK_KEY_MENU);if(sk_lib())rear(1);
     for(int i=0;i<12&&(wake_at||queued);i++){step(0);if(queued)flush_job();if(wake_at)wake();}
     CHECK(!ws_commit_due&&!archive_job&&!wsd.dirty);
@@ -124,7 +124,7 @@ static void open_and_turn(void){int j=archive_job;in_key=1;open_visit();press_ra
 static void left_flow(void){
     open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
     int n=(int)library.count;static struct recipe want;
-    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_DOWN);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);
     for(int i=0;i<3;i++){step(0);if(queued)flush_job();}
     busy=0;for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
@@ -132,7 +132,7 @@ static void left_flow(void){
     open_visit();CHECK(!wsd.dirty&&!archive_job);rest();to_lists();rest();
     /* Studio opened again just as the core task takes the first save's end over: taken over once, by one of them */
     look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);n=(int)library.count;
-    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_DOWN);front(1);ws_value(&wsd,&want);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);busy=0;claim_in=open_and_turn;claims=0;
     for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
     CHECK(!claim_in&&visit&&claims==1);rest();to_lists();rest();CHECK(!archive_job&&!wsd.dirty&&!ws_commit_due);
@@ -142,9 +142,9 @@ static void left_flow(void){
 static void rename_flow(void){
     struct cm_state c[PROFILES];
     open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);
-    more_at(SI_NEW);K(OMK_KEY_OK);rest();           /* a recipe with a name of its own: not found by the look it began as */
+    act(SI_NEW);K(OMK_KEY_OK);rest();           /* a recipe with a name of its own: not found by the look it began as */
     int at=wsd.src,k=0;CHECK(MADE==1&&at==OWN);
-    K(OMK_KEY_OK);rest();
+    K(OMK_KEY_OK);K(OMK_KEY_OK);CHECK(!visit);rest();       /* its tool, and shot with */
     if(!visit)open_visit();
     while(k<PROFILES&&held[k].index!=at+1)k++;
     CHECK(k<PROFILES);if(k==PROFILES)return;
@@ -153,7 +153,7 @@ static void rename_flow(void){
     char was[LOOK_NAME+1]={0};memcpy(was,held[k].name,LOOK_NAME);
     state_get((u32)k,&cm_links[2]);CHECK(same_name(cm_links[2].name,was));cm_links[2].used=1;
     if(sk_lib()){look(at);tool(WT_COLOUR);}
-    more_at(SI_RENAME);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_DELETE);front(1);K(OMK_KEY_OK);rest();
+    act(SI_RENAME);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_DELETE);front(1);K(OMK_KEY_OK);rest();
     CHECK(!same_name(held[k].name,was)&&same_name(held[k].name,looks[at].name));
     for(int i=0;i<4;i++){step(0);if(queued)flush_job();}
     CHECK(!cm_parse_n(current.data,current.len,CM_KIND_CURRENT,PROFILES,PROFILES,c)&&same_name(c[k].name,looks[at].name));
@@ -239,7 +239,7 @@ static void aside_flow(void){
     to_lists();rest();EQ(hue_now(c),v2);CHECK(!wsd.dirty);
     look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v0);EQ(aside.n,1);
     /* Undo is still the recipe as the library has it */
-    int was=hue_now(a);more_at(SI_UNDO);K(OMK_KEY_OK);rest();to_lists();rest();EQ(hue_now(a),was);
+    int was=hue_now(a);undo();rest();to_lists();rest();EQ(hue_now(a),was);
     /* a delete before it moves it; its own takes it along */
     v0=change(a);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(MADE,2);EQ(aside.n,1);EQ(aside.at[0].d.src,a);
     look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);CHECK(!aside.n&&!wsd.dirty);
@@ -266,7 +266,7 @@ static void mono_wipe(void){
     while(MMADE>0){u32 n=mono_lib.count;mono_look_to(M((int)n-1));K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,n-1);if(mono_lib.count!=n-1)break;}
 }
 static int mono_left_at(int i,int by){      /* mono recipe i's highlights moved by `by`; the write fails */
-    mono_look_to(i);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE);
+    mono_look_to(i);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE);K(OMK_KEY_DOWN);
     front(by);CHECK(mono.dirty);int v=mono.draft.v[MC_SHADOW];failed_leave();CHECK(mono_at(&mono_lib,i)->v[MC_SHADOW]!=v);return v;
 }
 static void mono_aside_flow(void){

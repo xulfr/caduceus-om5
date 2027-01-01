@@ -1,0 +1,23 @@
+{"name": "gen-row-under", "about": "The signs under the recipes, by touch: each opens its tool; Copy in and Undo too",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["on:rail,1", {"place": 1, "rail": 0, "dirty": 0, "item": 0}],
+  ["menu", {"rail": 1, "place": 1}],
+  ["menu", {"rail": 0, "place": 0}],
+  ["on:rail,5", {"place": 5, "rail": 0, "dirty": 0, "item": 0}],
+  ["menu", {"rail": 1, "place": 5}],
+  ["menu", {"rail": 0, "place": 0}],
+  ["on:rail,9", {"place": 9, "rail": 0, "dirty": 0, "item": 0}],
+  ["menu", {"rail": 1, "place": 9}],
+  ["menu", {"rail": 0, "place": 0}],
+  ["on:rail,10", {"place": 10, "sub": 2, "rail": 0}],
+  ["menu", {"rail": 1, "sub": 0}],
+  ["menu", {"place": 0}],
+  ["on:rail,11", {"place": 11, "rail": 1, "dirty": 0}],
+  ["menu", {"place": 0, "copies": 0}],
+  ["sub-1", {"kind": 1}],
+  ["on:rail,7", {"place": 7, "tool": 6, "rail": 0}],
+  ["menu", {"rail": 1}],
+  ["menu", {"place": 0}],
+  ["menu", {"visit": 0}]
+ ]}
