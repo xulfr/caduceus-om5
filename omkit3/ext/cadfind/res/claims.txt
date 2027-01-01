@@ -46,4 +46,6 @@ word   0x60f6818c  0x00000c80                # the setting again
 word   0x60f6fc6c  0x60d054bc                # Face Selection's condition that Face & Eye Detection is on
 word   0x60bb70a8  0x608f5b7a                # the shooting object's selectFace
 jump   0x60cc24b0  dd c2 81 00 00 f0 18    # the display's task draws the AF frames, all green: call 0x60cca672,[d2,d3,a2,a3],24
+jump   0x606ddbda  dd 45 8e 96 ff f0 14    # the camera gives the display its own AF points: call 0x60046a1f,[d2,d3,a2,a3],20
+jump   0x606dd655  dd ca 93 96 ff f0 14    # and takes them away: the same call
 memory 65536                                 # image, bss, the module API's allocations

@@ -53,7 +53,7 @@ subject.
 
 - A white frame marks the bird it has chosen, with a small one on the eye. Other birds have grey frames.
 - It chooses the bird at the AF target, or else the one nearest the middle.
-- In **C-AF** and **C-AF+TR** the camera focuses on it. While you hold half-press you see the camera's own green frames.
+- In **C-AF** and **C-AF+TR** the camera focuses on it. The white frame stays while you hold half-press, and one small green frame shows where it is in focus.
 - In **S-AF** it focuses on the bird too, even if your AF target is somewhere else. Without a bird, S-AF works as usual.
 - With a 5:4, 21:9 or XPan crop, birds outside the crop are ignored.
 

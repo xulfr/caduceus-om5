@@ -1,7 +1,8 @@
 # One card, one list (1 January 2027)
 
-This card takes the place of every earlier one, `0085-de9039f7` too, and this list of every earlier list.
-**New since `0085-de9039f7`**: a new bird detector, which finds more birds, small ones above all, and knows a bird's head (tests 1 to 4). Nothing else changed.
+This card takes the place of every earlier one, `0085-73cf819d` too, and this list of every earlier list.
+**New since `0085-73cf819d`**: the white frame stays while you half-press (test 2). Nothing else changed.
+**Since `0085-de9039f7`** also: a new bird detector, which finds more birds, small ones above all, and knows a bird's head (tests 1 to 4).
 **Since `0085-06953373`** also: moving around Studio (test 5). **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
 **Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
 
@@ -22,7 +23,9 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 1. **Frames.** One bird, then two. The one it goes for is white with a small frame on its eye, or on its head when no eye shows; the others are grey. It goes for the bird at your focus target, else the one nearest
    the middle. Try a small bird too: does the frame go round the bird, and how long does it take?
    Then a scene without a bird: does a frame come up where there is none?
-2. **S-AF, new.** Focus target away from the bird, half-press: the focus and the green frame go to the bird. Move the target by hand: it is where you put it. No bird in the picture: S-AF as always.
+2. **Half-press, new.** With a white frame on a bird, hold half-press in C-AF, then in S-AF. The white frames stay and follow the bird, and **one** small green frame shows where it is in focus: on the eye or
+   head? Do the frames flicker, or does a group of green frames flash up at the start or the end? Then no bird in the picture: the camera's own green frames as always.
+   In S-AF also with the focus target away from the bird: the focus goes to the bird. Move the target by hand: it is where you put it.
 3. **C-AF**, half-press held, then C-AF+TR. The bird moves, goes behind a branch for a moment, goes to the edge: the focus stays on it, and another bird does not take over. Take a few
    photos: is the eye sharp?
 4. **Lock, new.** Menu, Button Settings, Rec button: **Subject Selection**. With two birds, a press puts "Lock" over the white frame, and it stays on that bird when the other comes nearer the middle.
@@ -54,7 +57,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 At the end send `OMKIT/LOG/CORE.LOG`.
 
 **Known, not faults**
-- While you hold half-press the camera draws its own green frames, and ours are hidden.
+- The green frame is one of the camera's own focus points, the nearest to the eye or head, so it can sit a little beside it. A bird with a grey frame is out of the autofocus's reach: there the camera's own green frames come, as always.
 - With a white bird, a touch elsewhere on the screen still focuses on the bird. Say so if it annoys you.
 - High Res Shot and movies ignore the crop and the border.
 - Before you take this card out for good, use a stock mode, or the camera stays on the recipe's ISO. A crop leaves Image Aspect at 16:9, 5:4 at 4:3.
