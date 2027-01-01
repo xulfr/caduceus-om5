@@ -6,7 +6,8 @@ A layer: name, kind, inputs, output channels, step, activation. Maps are 16-bit,
     pw    1 x 1 on one or more inputs side by side; an input named 'x^' is x at twice its size (nearest)
 
 Each head cell has 8 outputs: score, dx, dy, w, h of one box, and three more. In the finest head, h8, those are a map of
-birds' eyes: how sure it is that the eye is in this cell, and where from the cell's middle; in the others they are spare."""
+birds' eyes: how sure it is that the eye is in this cell, and where from the cell's middle; in the others they are spare.
+h8 has four more: the same of the birds' heads (the animals'), and how large the head is."""
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,8 +15,9 @@ import numpy as np
 WIDTH, HEIGHT = 512, 384
 LEAK = 3
 SCORE, DX, DY, BW, BH, EYE, EX, EY = range(8)
-EYES = 'h8'                                  # the head with the eyes
-HEAD = 8
+SKULL, SX, SY, SIDE = range(8, 12)           # a bird's head: score, place, the side of a square as large
+EYES = 'h8'                                  # the head with the eyes and the birds' heads
+HEAD, FINE = 8, 12
 
 
 @dataclass
@@ -46,7 +48,7 @@ BIRD = [
     Layer('near', 'pw', ('d11',), 32),
     Layer('join', 'pw', ('d4', 'near^'), 48),
     Layer('d12', 'dsc', ('join',), 48),
-    Layer('h8', 'pw', ('d12',), HEAD, act=False),
+    Layer('h8', 'pw', ('d12',), FINE, act=False),
     Layer('h16', 'pw', ('d11',), HEAD, act=False),
     Layer('h32', 'pw', ('d10',), HEAD, act=False),
 ]

@@ -44,8 +44,27 @@ def estimate(plan):
                 n = x.before + passes * x.loop + 9
             now += n * WORD
             layers[name] = ms + (now - start) / 1e6, words + n, waited
-    total = (now + JOB) / 1e6
+    total = (now + JOB * len(plan.pieces)) / 1e6
     return total, {k: (ms, w, t / 1e6) for k, (ms, w, t) in layers.items()}
+
+
+def split(plan, most):
+    """The layers that begin a piece of their own: the fewest pieces of whole layers of which none takes longer than `most`
+    ms, and of those the ones whose longest is shortest (D360)"""
+    layers = estimate(plan)[1]
+    names, ms = list(layers), [v[0] for v in layers.values()]
+
+    def pieces(limit):
+        begin, now = [], 0.0
+        for n, t in zip(names, ms):
+            if now and now + t > limit:
+                begin, now = begin + [n], 0.0
+            now += t
+        return begin
+    sums = sorted({sum(ms[i:j]) for i in range(len(ms)) for j in range(i + 1, len(ms) + 1)})
+    sums = [s for s in sums if max(ms) <= s]
+    fewest = len(pieces(max(most, sums[0])))
+    return pieces(next(s for s in sums if len(pieces(s)) <= fewest))
 
 
 def report(plan):
@@ -58,6 +77,11 @@ def report(plan):
         m, k = cost[n]
         lines.append(f'{n:6}{f"{c}x{w}x{h}":>14}{m / 1e6:11.2f}{k:9}{ms:8.2f}{waited:9.2f}{m / words:14.1f}'
                      f'{plan.lane_top[n]:6}')
+    begins = [0] + [i for i, c in enumerate(plan.marks) if c[1] in plan.pieces[1:] and not c[2]]
+    times = [v[0] for v in layers.values()]
+    for a, b in zip(begins, begins[1:] + [len(times)]):
+        if len(begins) > 1:
+            lines.append(f'piece {plan.marks[a][0]} to {plan.marks[b - 1][0]}: {sum(times[a:b]):.2f} ms')
     m, k = (sum(v[i] for v in cost.values()) for i in (0, 1))
     lines.append(f'total: {m / 1e6:.1f} M multiply-adds, {k} weights, {total:.2f} ms a pass, {len(plan.program.words)} words '
                  f'of program, blob {plan.arena / 1024:.0f} KB, with maps {plan.size / 1024:.0f} KB')

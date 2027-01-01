@@ -356,7 +356,7 @@ static void test_head(void)
 {
     find_head h = head;
 
-    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 + 24 && (u8 *)&head.beaks - (u8 *)&head == 216 && !find_head_bad(&head, 512, 384));
+    CHECK(sizeof(find_map) == 36 && sizeof(find_eyes) == 20 && sizeof(find_head) == 32 + FIND_HEADS * 36 + 20 + 12 + 8 + 24 + 16 && sizeof(find_head) <= FIND_HEAD_BYTES && (u8 *)&head.beaks - (u8 *)&head == 216 && !find_head_bad(&head, 512, 384));
     h.magic[1] = 'x';
     CHECK(find_head_bad(&h, 512, 384) != 0);
     h = head, h.map[2].at = MEM - 64;
@@ -364,6 +364,17 @@ static void test_head(void)
     h = head, h.picture += 64;
     CHECK(find_head_bad(&h, 512, 384) != 0);
     CHECK(find_head_bad(&head, 480, 384) != 0);
+    h = head, h.piece[0] = 1;                                   /* version 1: one run, whatever is there */
+    CHECK(find_runs(&h) == 1 && find_run_at(&h, 0) == 0 && !find_head_bad(&h, 512, 384));
+    h.version = 2;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* no tag */
+    memcpy(h.pieces_magic, "SEG1", 4);
+    h.piece[1] = 3;
+    CHECK(!find_head_bad(&h, 512, 384) && find_runs(&h) == 3 && find_run_at(&h, 1) == 1024 && find_run_at(&h, 2) == 3072);
+    h.piece[1] = 1;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* not after the one before */
+    h.piece[1] = 4;
+    CHECK(find_head_bad(&h, 512, 384) != 0);                    /* not in the blob */
 }
 
 /* A map of 12 channels: a head's score, place and side; none in a detector without the tag */
@@ -635,6 +646,14 @@ static void test_trial(void)
     CHECK(u.n == MODELS && trial_passed(&u, 119) && trial_passed(&u, 112) && !trial_passed(&u, 111));
     u.trying = 1;
     CHECK(trial_text(&u, text) == TRIAL_BYTES);
+
+    /* trial 5 under way: the next start after a switch-off, and after the camera went down (the store then has an older one) */
+    t.trying = 1, t.number = 5;
+    CHECK(!trial_went_down(&t, trial_ended(&t, 0, 0)) && trial_went_down(&t, 4) && trial_went_down(&t, 0));
+    CHECK(trial_went_down(&t, trial_ended(&t, 1, 0)));          /* it failed and never worked here: off */
+    CHECK(!trial_went_down(&t, trial_ended(&t, 1, 1)));         /* it failed after it had worked: kept */
+    t.trying = 0;
+    CHECK(!trial_ended(&t, 0, 1) && !trial_went_down(&t, 0));
 }
 
 static void test_crop(void)

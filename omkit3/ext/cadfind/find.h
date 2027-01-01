@@ -9,6 +9,7 @@
 #define FIND_DONE 0x4e4e4f4bu               /* the program's result: it ran to its end */
 #define FIND_EARLY 0x4e4e4557u              /* its list was not there after the first wait: it ended before it did anything */
 #define FIND_HEAD_BYTES 256u
+#define FIND_PIECES 12u                     /* of the network, after the first */
 #define FIND_MEMORY_MAX 0x200000u
 #define FIND_START -5243                    /* a new subject's least value (find_value), 16.16 before the sigmoid: -0.08 (D339) */
 #define FIND_KEEP (-39322)                  /* the present one's: -0.60 */
@@ -69,6 +70,8 @@ typedef struct {
     char layers_magic[4];                   /* "LAY1": that many find_layer after the blob */
     u32 layers;
     find_beaks beaks;
+    char pieces_magic[4];                   /* "SEG1", in version 2: the network in pieces, each a run of the program (D360) */
+    u8 piece[FIND_PIECES];                  /* where the list of each after the first begins, KB from the blob's start; 0: no more */
 } find_head;
 
 #define FIND_LAYERS 32u
@@ -132,18 +135,38 @@ static inline int find_has_check(const find_head *h)
     return find_tag(h->check.magic, "CHK1");
 }
 
+/* How many runs of the program the network takes, and the program's second parameter for run k */
+static inline u32 find_runs(const find_head *h)
+{
+    u32 n = 0;
+
+    while (h->version >= 2 && n < FIND_PIECES && h->piece[n])
+        n++;
+    return n + 1;
+}
+
+static inline u32 find_run_at(const find_head *h, u32 k)
+{
+    return k ? (u32)h->piece[k - 1] << 10 : 0;
+}
+
 /* 0, or why the file is not one this can run */
 static inline const char *find_head_bad(const find_head *h, u32 width, u32 height)
 {
     u32 i;
 
-    if (!find_tag(h->magic, "BIRD") || h->version != 1)
+    if (!find_tag(h->magic, "BIRD") || (h->version != 1 && h->version != 2))
         return "not a detector's file";
     if (h->width != width || h->height != height)
         return "another picture size";
     if (!h->heads || h->heads > FIND_HEADS || h->memory > FIND_MEMORY_MAX || (h->memory & 63) || (h->blob & 3) ||
         h->blob > h->memory || (h->picture & 63) || h->picture > h->memory || h->memory - h->picture < width * height * 4u)
         return "sizes that do not fit";
+    if (h->version == 2 && !find_tag(h->pieces_magic, "SEG1"))
+        return "a version 2 without its pieces";
+    for (i = 1; i < find_runs(h); i++)
+        if (find_run_at(h, i) <= find_run_at(h, i - 1) || find_run_at(h, i) >= h->blob)
+            return "pieces out of order";
     for (i = 0; i < h->heads; i++) {
         const find_map *m = &h->map[i];
         u32 k;

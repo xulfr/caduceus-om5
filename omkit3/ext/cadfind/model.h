@@ -151,6 +151,19 @@ static inline void trial_parse(model_trial *t, const char *text, u32 bytes)
             trial_is(text, "number", &t->number);
 }
 
+/* At a switch-off: the number of the trial that it ends, for the store; 0 none. stop: the detector failed in this run. One that
+ * never worked on this camera then stays off at the next start; one that did is tried again, the engine's tests first */
+static inline u32 trial_ended(const model_trial *t, u32 stop, u32 worked)
+{
+    return t->trying && (!stop || worked) ? t->number : 0;
+}
+
+/* At the next start: 1 - no switch-off ended the trial, so the camera went down in it (or a detector that never worked failed) */
+static inline int trial_went_down(const model_trial *t, u32 ended)
+{
+    return t->trying && !(t->number && t->number == ended);
+}
+
 /* The CRC-32 of a file's blob (zlib's), four bits at a time: the memory is past the cache, read by words */
 static inline u32 model_crc(const volatile u32 *p, u32 words)
 {
