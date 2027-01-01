@@ -553,7 +553,7 @@ static void su_mono_shape(struct display_list *d,const struct mono_look *m,int x
 /* D111: a film as its cassette, the band in the film's colour, and its leader, out to w */
 static void su_film(struct display_list *d,const struct film *f,int x,int y,int w,int h,int on)
 {
-    int cw=h*2/3,ly=y+h/6,lh=h*2/3,step=h>46?11:8,hole=h>46?4:3;
+    int cw=h*2/3,ly=y+h/6,lh=h*2/3,step=h>46?11:13,hole=h>46?4:3;
     unsigned c=on?f->rgb:mixc(T_SURFACE,f->rgb,700);
     if(w>cw+8){                             /* the leader first: it comes out of the cassette's lip */
         su_box(d,x+cw-2,ly,w-cw+2,lh,2,f->mono?0x55585eu:0x5b4134u,255);
