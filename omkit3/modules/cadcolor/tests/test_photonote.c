@@ -33,6 +33,9 @@ static void fill(struct pn_note *n, int how)
     }
     n->slot = (u8)(how == 2 ? rand() % 4 : 3);
     n->whole = PN_ALL;
+    n->cut = 0;                             /* the writer's own */
+    if (how < 2)
+        n->sat = n->parts = 0;              /* with them there is no room for all of it (cut) */
     n->film = how == 3 || (how == 2 && rand() % 2) ? 0 : 0xfffffff0u + (u32)how;
     if (how != 3 && (how != 2 || rand() % 2)) {
         n->curve.n = (u8)(how == 2 ? 2 + rand() % 7 : 8);
@@ -52,6 +55,19 @@ static void tables_only(struct pn_note *n)
         for (u32 k = 0; k < pn_part[i].n; k++)
             ((signed char *)n)[pn_part[i].at + k * pn_part[i].step] = 0;
     n->whole = PN_TABLES;
+}
+/* Saturation and a film's parts act on the tables but stand in the rest: they stay when that is cut, or there is no note */
+static void cut(const struct pn_note *b, struct pn_note *a)
+{
+    signed char sat = a->sat, parts = a->parts;
+
+    tables_only(a);
+    a->sat = sat;
+    a->parts = parts;
+    if (parts == FILM_P_ALL && !b->film) {
+        a->film = 0;
+        a->parts = 0;
+    }
 }
 static void no_cells(struct pn_note *n)
 {
@@ -107,12 +123,16 @@ int main(int argc, char **argv)
     }
     static struct pn_note a, b;
     char t[PN_FIELD + 1], u[PN_FIELD + 1];
-    int longest = 0, n, all = 0, short_of = 0;
+    int longest = 0, n, all = 0, short_of = 0, none = 0;
 
     for (int i = 0; i < 200000; i++) {
         fill(&a, i < 2 ? i : i == 2 ? 3 : 2);
         memset(t, ' ', sizeof(t));
         n = pn_write(&a, t);
+        if (!n && (a.sat || a.parts)) {
+            none++;
+            continue;
+        }
         CHECK(n > 0 && n <= PN_MAX && !t[n] && pn_ours((const u8 *)t));
         for (int k = 0; k < n; k++)
             if (t[k] < 32 || t[k] > 126)
@@ -123,7 +143,7 @@ int main(int argc, char **argv)
         memcpy(t + 108, " RAWFX=ok", 9);
         CHECK(pn_read(t, PN_MAX, &b));
         if (b.whole == PN_TABLES)
-            tables_only(&a);
+            cut(&b, &a);
         if (b.whole != PN_ALL)
             no_cells(&a);
         a.whole = b.whole;
@@ -146,7 +166,7 @@ int main(int argc, char **argv)
                 CHECK(pn_write(&b, u) > 0);
         }
     }
-    CHECK(longest == PN_MAX && all && short_of);
+    CHECK(longest == PN_MAX && all && short_of && none < 2000);
     old_note();
     lines();
     fill(&a, 3);

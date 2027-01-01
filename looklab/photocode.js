@@ -29,9 +29,10 @@ const REST = [
   [['art', [0, 1], 0, 5, 3], ['art', [2], 0, 7, 3]],
   [['border', [0], -5, 5, 4]], [['iso', [0], 0, 24, 5]],
   [['zero', [0], 0, 1, 1]],                                  // a white balance shift is set, to 0 and 0
+  [['csat', [0], -20, 10, 5], ['parts', [0], 0, 15, 4], ['cut', [0], 0, 1, 1]],   // Saturation x 5 %, the film's parts given up; the rest left out of a photo
 ];
 const NONE = { slot: 1, whole: true, later: false, hue: 12, light: 12, mix: 6, tints: 6, balance: 1, bw: 2, shift: 2, base: 3, rgb: 15, grade: 10, cells: 16,
-  wb: 2, sharp: 1, optics: 6, grain: 3, effect: 2, gnd: 4, art: 3, border: 1, iso: 1, zero: 1, film: 0, curve: [] };
+  wb: 2, sharp: 1, optics: 6, grain: 3, effect: 2, gnd: 4, art: 3, border: 1, iso: 1, zero: 1, csat: 1, parts: 1, cut: 1, film: 0, curve: [] };
 const empty = () => ({ name: '', ...Object.fromEntries(Object.entries(NONE).map(([k, v]) => [k, typeof v === 'number' && !['slot', 'film'].includes(k) ? Array(v).fill(0) : Array.isArray(v) ? [] : v])) });
 
 function crc32(bytes) {
@@ -70,7 +71,7 @@ function readNote(line) {
   if (get(1)) { const c = get(3) + 1; n.curve = Array.from({ length: c }, () => [get(8), get(8)]); }
   if (at > end || !curveOk(n.curve)) return null;
   n.whole = get(1) === 1; n.hasCells = !n.whole && (n.film !== 0 || n.slot === 0);
-  if (n.whole) { n.hasCells = get(1) === 0; if (!groups(REST)) return null; }
+  if (n.whole) { n.hasCells = get(1) === 0; if (!groups(REST)) return null; if (n.cut[0]) { n.cut[0] = 0; n.whole = false; } }
   while (at < end) if (get(1)) n.later = true;               // a later firmware's settings
   return n;
 }
@@ -108,7 +109,7 @@ const half = (v) => (v < 0 ? -Math.floor(-v / 2 + 0.5) : Math.floor(v / 2 + 0.5)
 function settings(n) {
   const c = n.cells, f = { hue: [...n.hue], light: [...n.light], sat: c.slice(0, 12), wb: n.shift.some(Boolean) || n.zero[0] ? [...n.shift] : null, contrast: c[12], sharpness: n.sharp[0], shading: n.effect[1],
     shadows: c[15], midtones: c[14], highlights: c[13], wb_mode: WB[n.wb[0]], blacks: n.bw[0], whites: n.bw[1], balance: n.balance[0], glow: n.optics[3], clarity: n.effect[0], halation: n.optics[0],
-    grain: n.grain[0], split: [n.tints[0], n.tints[1], n.tints[4], n.tints[5]], rgb: n.rgb.map(half), mix: [...n.mix], border: n.border[0],
+    grain: n.grain[0], split: [n.tints[0], n.tints[1], n.tints[4], n.tints[5]], rgb: n.rgb.map(half), mix: [...n.mix], border: n.border[0], csat: n.csat[0],
     iso: n.iso[0] ? BANK.ISO_LIST[n.iso[0] - 1] : 0 };          // the camera's L64, its first, is the L80 of the list
   if (f.wb_mode === 'kelvin') f.kelvin = BANK.KELVINS[n.wb[1] + KELVIN_0];
   return f;
@@ -122,7 +123,7 @@ function note(f) {
   n.name = f.name; n.slot = 1; n.whole = true; n.hasCells = true; n.later = false;
   n.hue = [...f.hue]; n.light = [...f.light]; n.cells = [...f.sat, f.contrast, f.highlights, f.midtones, f.shadows]; n.shift = f.wb ? [...f.wb] : [0, 0]; n.zero = [f.wb && !f.wb.some(Boolean) ? 1 : 0];
   n.sharp = [f.sharpness]; n.effect = [f.clarity, f.shading]; n.bw = [f.blacks, f.whites]; n.balance = [f.balance]; n.mix = [...f.mix]; n.grain[0] = f.grain;
-  n.border = [f.border]; set('iso', (v) => { n.iso = [Math.min(24, BANK.ISO_LIST.indexOf(v) + 1)]; });
+  n.border = [f.border]; n.csat = [f.csat]; set('iso', (v) => { n.iso = [Math.min(24, BANK.ISO_LIST.indexOf(v) + 1)]; });
   n.optics[0] = f.halation; n.optics[3] = f.glow;
   set('split', (s) => { n.tints[0] = s[1] ? s[0] : 0; n.tints[1] = s[1]; n.tints[4] = s[3] ? s[2] : 0; n.tints[5] = s[3]; });
   set('rgb', (v) => { n.rgb = v.map((x) => Math.max(-10, Math.min(10, 2 * x))); });                             // as lookbank.c: the OM-3's step is two of ours

@@ -140,7 +140,7 @@ static void notes_flow(void)
     CHECK(full);note_on=0;
 }
 /* A RECIPES.TXT written by hand or by LookLab: a photo of a recipe says the same line */
-#define NOTE_LINE "bMstzS&A80S&yn-!H5d8qnr"   /* made by LookLab (looklab/photocode.js) */
+#define NOTE_LINE "8FC=KS&A80S&yn-!H5d8qnre"   /* made by LookLab (looklab/photocode.js) */
 static void recipes_flow(void)
 {
     struct recipe r;

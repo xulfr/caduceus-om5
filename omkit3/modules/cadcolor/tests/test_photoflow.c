@@ -6,7 +6,7 @@
 #define PHOTO_MAIN main
 #define PHOTO_RAW 0,0
 #define PHOTO_CADDRV
-#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();none_flow();
+#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();parts_flow();noted_flow();undo_flow();none_flow();
 #endif
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
@@ -171,6 +171,29 @@ static void show_noted(const char *text,int mode){
     ph.loaded=0;ph.have=0;ph.shown=0;layer=0;ph_choose(1,PH_NEWEST);
     K(OMK_KEY_INFO);K(OMK_KEY_INFO);turns();CHECK(layer&&!ph_why()&&ph.num==112);
 }
+/* D341: a film with parts given up, on a saved photo: those are the camera's tables with the sliders, the rest the film's */
+static void parts_flow(void){
+    static u8 f[OMK_ISPB_SIZE],own[OMK_ISPB_SIZE];
+    static prof_t p;
+    u8 *tables=film_tables;u32 have=film_have;
+    int cb;
+    memset(&p,0,sizeof(p));
+    CHECK(ph_recipe(&p,0)==1);memcpy(own,ph_m->block,sizeof(own));     /* the camera's own */
+    cb=(int)omk_ispb_u16(own,OMK_ISPB_CB);
+    p.csat=-20;CHECK(ph_recipe(&p,0)==1&&!omk_ispb_u16(ph_m->block,OMK_ISPB_CB)&&!omk_ispb_u16(ph_m->block,OMK_ISPB_CR));
+    p.csat=4;CHECK(ph_recipe(&p,0)==1);EQ((int)omk_ispb_u16(ph_m->block,OMK_ISPB_CB),(cb*24+10)/20);
+    CHECK(!memcmp(ph_m->block+OMK_ISPB_GAMMA,own+OMK_ISPB_GAMMA,OMK_ISPB_SIZE-OMK_ISPB_GAMMA));p.csat=0;
+    for(u32 i=0;i<sizeof(f);i++)f[i]=(u8)(7*i+1);
+    f[OMK_ISPB_PRESENT]=ISP_PARTS&255;f[OMK_ISPB_PRESENT+1]=ISP_PARTS>>8;
+    film_tables=f;film_have=p.film=0x1234;
+    CHECK(ph_recipe(&p,0)==1&&!memcmp(ph_m->block,f,sizeof(f)));      /* whole */
+    p.parts=FILM_P_TONE;CHECK(ph_recipe(&p,0)==1);
+    CHECK(!memcmp(ph_m->block+OMK_ISPB_GAMMA,own+OMK_ISPB_GAMMA,OMK_ISPB_SECTOR_MASK-OMK_ISPB_GAMMA));
+    CHECK(!memcmp(ph_m->block+OMK_ISPB_SECTOR_MASK,f+OMK_ISPB_SECTOR_MASK,OMK_ISPB_SIZE-OMK_ISPB_SECTOR_MASK)&&
+          !memcmp(ph_m->block+OMK_ISPB_MATRIX,f+OMK_ISPB_MATRIX,18)&&!memcmp(ph_m->block+OMK_ISPB_CB,f+OMK_ISPB_CB,4));
+    p.parts=FILM_P_ALL;CHECK(ph_recipe(&p,0)==1&&!memcmp(ph_m->block+OMK_ISPB_MATRIX,own+OMK_ISPB_MATRIX,OMK_ISPB_SIZE-OMK_ISPB_MATRIX));
+    film_tables=tables;film_have=have;
+}
 static void noted_flow(void){
     static struct pn_note n;
     static struct recipe r;
@@ -243,6 +266,7 @@ int PHOTO_MAIN(void){
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
         .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_photo,.pm_listed=listed_fake PHOTO_CADDRV};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256],gammas[768];
+    (void)parts_flow;                       /* test_photoraw.c has its own flows */
     (void)studio_main;(void)strip_main;
     memcpy(photo_bad,photo_file,sizeof(photo_file));
     for(u32 i=4;i<1400;i++)photo_bad[i]=0;

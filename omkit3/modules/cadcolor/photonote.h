@@ -50,10 +50,13 @@ struct pn_note {
     signed char gnd[4];                     /* RX_GND.. */
     signed char art[3];                     /* RX_PINHOLE, RX_WHITE_EDGE, RX_ART */
     signed char border, iso;                /* RX_BORDER, RX_ISO (CADCOLOR 0.77) */
+    signed char sat, parts;                 /* RX_SAT, RX_PARTS (D341) */
+    signed char cut;                        /* 1: the recipe's settings that no table is made from had no room, but these two */
     signed char zero;                       /* 1: a white balance shift is set, to 0 and 0 (CADCOLOR 0.78) */
 };
 
-/* The text for n, ended with 0: its length; 0 - a value out of its range (no text) */
+/* The text for n, ended with 0: its length; 0 - a value out of its range, or more set than there is room for what the tables
+ * are made from (no text: a photo that says too little would be undone wrongly) */
 int pn_write(const struct pn_note *n, char out[PN_MAX + 1]);
 /* The same for a line of RECIPES.TXT: the whole recipe always */
 int pn_line(const struct pn_note *n, char out[PN_LINE + 1]);

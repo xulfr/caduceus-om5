@@ -24,6 +24,15 @@
 #define FILM_MIDTONES 14
 #define FILM_SHADOWS 15
 
+/* The parts of a film's tables that a recipe can give up, one by one, for the camera's own under its sliders (RX_PARTS) */
+enum film_part {
+    FILM_P_COLOUR = 1,                      /* the matrix: Colour Mix */
+    FILM_P_SAT = 2,                         /* the gains of Cb and Cr: Saturation */
+    FILM_P_TONE = 4,                        /* gamma and tone: the tone curve, R G B curves, black and white point */
+    FILM_P_SHIFTS = 8,                      /* the sectors: each of the twelve colours' hue, lightness, saturation */
+    FILM_P_ALL = 15
+};
+
 struct film {
     char file[FILM_FILE_NAME];              /* as the folder gives it */
     char stem[LOOK_NAME + 1];               /* the file's name without its extension, upper case, cut to a look name */
@@ -59,6 +68,10 @@ const u8 *film_block(const u8 *file, u32 n, const char **why);
 void film_matrix(u8 *block, const s16 m[9]);
 void film_tone(u8 *block, const signed char cells[FILM_CELLS]);
 void film_sectors(u8 *block, const signed char hue[12], const signed char light[12], const signed char sat[12]);
+/* The parts in `parts` (enum film_part) are taken out of a film's block, as if it had none; film_keep: those not in `parts` are
+ * put over `to`, a whole block of the camera's */
+void film_drop(u8 *block, int parts);
+void film_keep(u8 *to, const u8 *film, int parts);
 /* The gamma and tone parts as arrays (3 x 256, 256) */
 void film_gamma_get(const u8 *block, u16 *gamma);
 void film_tone_get(const u8 *block, u16 *tone);

@@ -45,8 +45,10 @@ struct cm_state {
                                                version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART, version 9 RX_FILM;
                                                0 before */
     signed char cells[FILM_CELLS];          /* file version 9: the look's camera settings (film.h), for its film's tables */
-    signed char x_end[RX_COUNT - CM_X_END]; /* the fields after the film's: file version 10 RX_BORDER, RX_ISO */
+    signed char x_end[RX_COUNT - CM_X_END]; /* the fields after the film's: file version 10 RX_BORDER, RX_ISO,
+                                               version 11 RX_SAT, RX_PARTS */
 };
+#define CM_STATE_V10 (sizeof(struct cm_state) - (RX_COUNT - RX_SAT))        /* a version 10 record's length */
 #define CM_STATE_V9 (sizeof(struct cm_state) - (RX_COUNT - CM_X_END))      /* a version 9 record's length */
 #define CM_STATE_V8 (CM_STATE_V9 - FILM_CELLS - (CM_X_END - RX_FILM))   /* a version 8 record's length */
 #define CM_STATE_V7 (CM_STATE_V8 - (RX_FILM - RX_ART))                      /* a version 7 record's length */
@@ -73,8 +75,8 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 10, or 9 when no record has a field past the film's: a card from before reads that (1 to 9
- * read, each without the fields that came after it, above), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 11, or 10 when no record has Saturation or a film's part given up, or 9 when none has a field
+ * past the film's: a card from before reads those (1 to 10 read, each without the fields that came after it, above), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

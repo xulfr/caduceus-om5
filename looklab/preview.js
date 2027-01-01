@@ -50,6 +50,7 @@ function render(src, dst, f) {
   const ab = f.wb ? f.wb[0] : 0, gm = f.wb ? f.wb[1] : 0, wb = ab || gm;
   const g = [0, 1, 2].map((c) => 1 + CAL.wbAB[c] * ab + CAL.wbGM[c] * gm);
   const lut = sectorLut(f), tl = toneLut(f);
+  const all = 1 + (f.csat || 0) / 20;                       // Saturation: the gains of Cb and Cr
   const cx = w / 2, cy = h / 2, rr = cx * cx + cy * cy, shade = f.shading * 0.07;
   for (let i = 0; i < n; i++) {
     const p = i * 4;
@@ -57,6 +58,7 @@ function render(src, dst, f) {
     if (wb) { r = enc(DEC[s[p]] * g[0]); gg = enc(DEC[s[p + 1]] * g[1]); b = enc(DEC[s[p + 2]] * g[2]); } else { r = s[p] / 255; gg = s[p + 1] / 255; b = s[p + 2] / 255; }
     let y = 0.299 * r + 0.587 * gg + 0.114 * b, cb = -0.168736 * r - 0.331264 * gg + 0.5 * b, cr = 0.5 * r - 0.418688 * gg - 0.081312 * b;
     y = tl[Math.max(0, Math.min(1024, (y * 1024 + 0.5) | 0))];
+    cb *= all; cr *= all;
     const chroma = Math.hypot(cb, cr);
     if (chroma > 1e-5) {
       let hd = (Math.atan2(cr, cb) * 180) / Math.PI; if (hd < 0) hd += 360;

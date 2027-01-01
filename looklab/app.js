@@ -120,8 +120,8 @@ function drawEditor() {
 // The settings beside the colour wheel and tone
 function drawMore(f, ed) {
   const row = (label, key, n, lo) => slider(label, () => f[key] || 0, (v) => { f[key] = v; }, n, '', lo);
-  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'The preview does not show them.'));
-  const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, target === 'recipes' || f.clarity < 0 ? -5 : 0), row('Grain', 'grain', 3, 0), ...(target === 'recipes' ? [row('Border (black to white)', 'border', 5)] : []));
+  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, target === 'recipes' ? 'The preview shows only Saturation of them.' : 'The preview does not show them.'));
+  const grid = el('div', { class: 'grid' }, ...(target === 'recipes' ? [row('Saturation (5 % a step)', 'csat', 10, -20)] : []), row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, target === 'recipes' || f.clarity < 0 ? -5 : 0), row('Grain', 'grain', 3, 0), ...(target === 'recipes' ? [row('Border (black to white)', 'border', 5)] : []));
   const iso = el('select', { id: 'iso', onchange: () => { f.iso = Number(iso.value); changed(); } });
   for (const n of [0, ...BANK.ISO_LIST]) { const o = el('option', { value: n }, n ? `ISO ${n}` : "None (the camera's stays)"); if ((f.iso || 0) === n) o.selected = true; iso.append(o); }
   ed.append(grid, el('label', { for: 'iso' }, 'ISO for photos ', iso), el('p', { class: 'hint' }, 'The camera changes to it with this recipe and back to yours after it. For the OM-3 and the OM-5; the OM-5 goes from L64 to 25600 and takes the nearest it has.'));

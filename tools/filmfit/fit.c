@@ -59,9 +59,16 @@ static double score(const U8*b,int stats){struct pc_look L;pc_load(&L,b);double 
     else{const double*t=tl+3*i;double C=hypot(t[1],t[2]),dL=o[0]-t[0],C2=hypot(o[1],o[2]),dC=C2-C,da=o[1]-t[1],db=o[2]-t[2],dH2=da*da+db*db-dC*dC;if(dH2<0)dH2=0;
       dC/=1+.045*C;dH2/=(1+.015*C)*(1+.015*C);e=sqrt(dL*dL+dC*dC+dH2);s+=e+.06*e*e;}}
   return s/ns;}
+/* what a step off 0 costs: among sliders that do as well, the plainer ones */
+#ifndef PEN
+#define PEN .006
+#endif
+#ifndef TPEN
+#define TPEN PEN
+#endif
 static int neutral_of(int p){if(p>=P_CUR&&p<P_CUR+8)return cin[p-P_CUR];return p==P_KB?158:p==P_KR?200:0;}
 static double obj(const int*v){U8 b[OMK_ISPB_SIZE];for(int i=1;i<8;i++)if(v[P_CUR+i]<v[P_CUR+i-1])return 1e9;build(v,b);double s=score(b,0);
-  for(int i=0;i<P_CUR;i++)if(!(i>=P_TINT&&i<P_BAL&&!((i-P_TINT)&1)))s+=.0015*abs(v[i]);return s;}
+  for(int i=0;i<P_CUR;i++)if(!(i>=P_TINT&&i<P_BAL&&!((i-P_TINT)&1)))s+=(i>=P_TINT&&i<P_BAL?TPEN:PEN)*abs(v[i]);return s;}
 static void rep(const char*n,const U8*b){double s=score(b,1);int c3=0;
   double*q=malloc(ns*8);memcpy(q,dl,ns*8);int cmp(const void*,const void*);qsort(q,ns,8,cmp);for(int i=0;i<ns;i++)c3+=q[i]>3;
   printf("%s %.2f %.2f %.0f\n",n,s,q[ns*95/100],100.*c3/ns);free(q);}
@@ -113,8 +120,9 @@ int main(int c,char**a){ /* fit film.ispb scene.bin stockdir what */
     if(*w=='C'){usefilmtone=1;on[P_KB]=on[P_KR]=1;} /* film's tone kept, the rest sliders */
     if(*w=='M'){memcpy(b,film,sizeof b);start(v);for(int i=0;i<P_N;i++)on[i]=i>=P_MIX&&i<P_MIX+6;usefilmtone=usefilmsec=1;on[P_KB]=on[P_KR]=0;int kb=film[28]|film[29]<<8,kr=film[30]|film[31]<<8;start(v);v[P_KB]=kb;v[P_KR]=kr;
       s16 m[9];for(int i=0;i<9;i++)m[i]=(s16)(film[8+2*i]|film[9+2*i]<<8);for(int j=0;j<3;j++){double x=m[3*((j+1)%3)+j],y=m[3*((j+2)%3)+j];int h=lround((x-y)/8),s=lround(-(x+y)/8);v[P_MIX+2*j]=h<-7?-7:h>7?7:h;v[P_MIX+2*j+1]=s<-7?-7:s>7?7:s;}}
+    if(*w=='N'){start(v);for(int i=0;i<P_N;i++)on[i]=i>=P_MIX&&i<P_MIX+6;usefilmtone=usefilmsec=1;start(v);v[P_KB]=v[P_KR]=0;} /* no colour: the matrix of a black and white film */
     if(*w=='S'){usefilmtone=usefilmmat=1;for(int i=0;i<P_N;i++)on[i]=i<P_MIX;start(v);v[P_KB]=film[28]|film[29]<<8;v[P_KR]=film[30]|film[31]<<8;}
-    if(*w=='T'){usefilmsec=usefilmmat=1;for(int i=0;i<P_N;i++)on[i]=i>=P_TINT&&i<P_KB;start(v);v[P_KB]=film[28]|film[29]<<8;v[P_KR]=film[30]|film[31]<<8;}
+    if(*w=='T'||*w=='U'){usefilmsec=usefilmmat=1;for(int i=0;i<P_N;i++)on[i]=i>=P_TINT&&i<P_KB;start(v);v[P_KB]=film[28]|film[29]<<8;v[P_KR]=film[30]|film[31]<<8;if(*w=='U')for(int i=P_TINT;i<P_BAL;i++)on[i]=0;} /* U: no tints */
     if(*w=='A'||*w=='B'||*w=='C')start(v);
     if(on[P_KB]){v[P_KB]=film[28]|film[29]<<8;v[P_KR]=film[30]|film[31]<<8;}
     if(*w=='B'){static int keep[P_N];extern int lastA[P_N],haveA;if(haveA){memcpy(keep,lastA,sizeof keep);memcpy(v,keep,sizeof keep);}}

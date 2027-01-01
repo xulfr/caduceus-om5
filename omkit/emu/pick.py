@@ -24,6 +24,7 @@ WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touc
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'note_\w+|own_(shift|of)|shift_of|rest_from|look_wb_of|pn_\w+|PN_\w+|enum pn_whole|tables_refused|base_set', 'apply gen-photo'),    # D130: the recipe in the photo; its own runs are raw_edit.py's
+    (r'(ff|FF)_\w+|ws_(part\w*|shown|edit|become)|sat_gain|gains_set', 'films films-look-file gen-hsl-sat'),     # D341: a film's parts
     (r'sk_(ended|is_saving|jobs|waits?)|strip_(wake_in|key_end)', 'save-by-touch saves gen-photo'),     # D150: a write's end, with no key
     (r'sk_add\w*|add_strayed|so_item|SO_COUNT', 'gen-add gen-options gen-options-mono look-folder-om3'),    # D290: Add recipes, from the actions
     (r'colour_(bw|named|first)|mono_lib_sync', 'films gen-add saves gen-looks-mono'),    # D290, D292

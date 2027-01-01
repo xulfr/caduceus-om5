@@ -376,6 +376,35 @@ void film_sectors(u8 *block, const signed char hue[12], const signed char light[
     }
 }
 
+/* Where each part is in the block, and its bits */
+static const struct { u8 part; u16 bits, at, end; } part_at[] = {
+    {FILM_P_COLOUR, OMK_ISPB_P_MATRIX, OMK_ISPB_MATRIX, OMK_ISPB_MATRIX + 18},
+    {FILM_P_SAT, OMK_ISPB_P_GAINS, OMK_ISPB_CB, OMK_ISPB_CR + 2},
+    {FILM_P_TONE, OMK_ISPB_P_GAMMA | OMK_ISPB_P_TONE, OMK_ISPB_GAMMA, OMK_ISPB_TONE + 512},
+    {FILM_P_SHIFTS, OMK_ISPB_P_SECTORS, OMK_ISPB_SECTOR_MASK, OMK_ISPB_SIZE},
+};
+
+void film_drop(u8 *block, int parts)
+{
+    u32 present = isp_u16(block + OMK_ISPB_PRESENT);
+
+    for (u32 k = 0; k < 4; k++)
+        if (parts & part_at[k].part) {
+            present &= ~(u32)part_at[k].bits;
+            for (u32 i = part_at[k].at; i < part_at[k].end; i++)
+                block[i] = 0;
+        }
+    isp_put16(block + OMK_ISPB_PRESENT, (s32)present);
+}
+
+void film_keep(u8 *to, const u8 *film, int parts)
+{
+    for (u32 k = 0; k < 4; k++)
+        if (!(parts & part_at[k].part))
+            for (u32 i = part_at[k].at; i < part_at[k].end; i++)
+                to[i] = film[i];
+}
+
 void film_gamma_get(const u8 *block, u16 *gamma)
 {
     for (u32 i = 0; i < 3 * 256; i++)
