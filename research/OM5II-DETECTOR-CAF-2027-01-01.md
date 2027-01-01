@@ -65,5 +65,6 @@ how long the camera's own jobs kept the engine from us, which shows whether and 
 ## Checked
 
 `compile.py` with and without pieces: the unsplit output is byte for byte the card's `BIRD.BIN` and `BIRD.DSP`. In fenykl's emulator, each piece with an engine that knows nothing of the one before:
-the bird network in eight pieces at 512 x 64 and a small one with a piece a layer, exact. CADFIND's host tests, `find_frames.mjs`, `find_controls.mjs panel` (the new file loads). The full picture: see
-HANDOVER. OM-Emu has no image engine and no autofocus: only a camera shows whether C-AF keeps up.
+the bird network in eight pieces at 512 x 64 and a small one with a piece a layer, exact. CADFIND's host tests, `find_frames.mjs`, `find_controls.mjs panel` (the new file loads). The full picture in eight
+pieces gives `2f1789cf`, the same answer as in one run, and the cut at `d5` is right too.
+OM-Emu has no image engine and no autofocus: only a camera shows whether C-AF keeps up.
