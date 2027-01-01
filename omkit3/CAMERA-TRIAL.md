@@ -1,6 +1,7 @@
 # One card, one list (1 January 2027)
 
-Card `0088-da806c0f-groups`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0088-9036477e-studio-in-play`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0088-da806c0f-groups` and `-b5d601f3`**: on a RAW in Play, **RAW Data Edit** now has an entry **Studio** that opens it by itself (test R), and one tap is enough when your finger moves a little (test T).
 **New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
 **New since `0087-f66eac63-photo-update`**: Studio on a RAW in Play (test R), nothing else.
 **New since `0087-26f44182-raw-animals`**: choosing and editing a saved photo in Studio (test A).
@@ -18,7 +19,7 @@ Birds no longer switching itself off, and its icons there sooner (test 4), names
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do G, T and R first, then A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
+**Short of time? Do R, T and G first, then A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
 
 ## New on this card
 
