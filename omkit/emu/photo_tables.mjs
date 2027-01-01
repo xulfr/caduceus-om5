@@ -1,4 +1,4 @@
-// core.photo's tables (drv_photo_tables, core patches 0057 and 0086) in OM-Emu: the core of a built debug card asks the firmware's own
+// core.photo's tables (drv_photo_tables, core patches 0057 and 0087) in OM-Emu: the core of a built debug card asks the firmware's own
 // builders, and the answers are compared with what the camera's documentation and its own tables say. No picture is made.
 //
 //   node omkit/emu/photo_tables.mjs EMU BUILD NEW_DIR
