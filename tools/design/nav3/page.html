@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio navigation: three options to try</title>
+<meta name="claude:search" content="An interactive mock-up of a camera screen with buttons, dials and touch, for comparing three ways of moving between photo recipes and the tools that edit them.">
+<style>
+@font-face{font-family:Cam;src:url(data:font/woff;base64,@FONT@)}
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#121315,#eceef0);--soft:light-dark(#55595f,#a5aab2);--card:light-dark(#fff,#212327);--hit:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:22px 16px 40px}
+h1{font-size:32px;line-height:1.1;margin:0 0 14px;font-weight:650}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+button{font:inherit;color:inherit;border:0;background:var(--card);border-radius:10px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+.tabs button{padding:9px 12px;text-align:start;font-weight:600;line-height:1.25}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cam{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:18px;background:#1a1b1e;color:#eceef0;border-radius:20px;padding:16px;align-items:center}
+canvas{width:100%;aspect-ratio:3/2;display:block;border-radius:6px;cursor:pointer;background:#000}
+.cam button{background:#34373d}.cam button:active{background:var(--hit)}
+.keys{display:grid;gap:14px}
+.dial{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center;gap:6px;font-size:14px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pad button{min-height:54px;font-size:18px}.pad .ok{background:#565b64;font-size:15px;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.two button{font-size:14px;font-weight:600}
+#say{min-height:3em;margin:12px 2px 0;font-size:17px}
+.info{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;margin-top:10px}
+h2{font-size:20px;margin:0 0 6px}ul{margin:0;padding-inline-start:20px}li{margin:3px 0}
+.bar{margin:9px 0}.bar i{display:block;height:12px;border-radius:3px;background:var(--hit)}.bar span{font-size:15px}
+small{display:block;color:var(--soft);font-size:14px;margin-top:22px}
+@media(max-width:820px){.cam{grid-template-columns:1fr;padding:10px}.info{grid-template-columns:1fr}.tabs button{font-size:14px;padding:8px}h1{font-size:26px}}
+</style></head><body><main>
+<h1>Studio navigation: three options to try</h1>
+<div class="tabs" id="tabs"></div>
+<div class="cam"><canvas id="c" width="1440" height="960" aria-label="Camera screen"></canvas>
+<div class="keys">
+<div class="dial"><button data-k="R-" aria-label="Rear dial back">◀</button>Rear dial<button data-k="R+" aria-label="Rear dial on">▶</button></div>
+<div class="dial"><button data-k="F-" aria-label="Front dial back">◀</button>Front dial<button data-k="F+" aria-label="Front dial on">▶</button></div>
+<div class="pad"><span></span><button data-k="U" aria-label="Up">▲</button><span></span><button data-k="L" aria-label="Left">◀</button><button class="ok" data-k="OK">OK</button><button data-k="D2" data-r="1" aria-label="Right">▶</button><span></span><button data-k="D" aria-label="Down">▼</button><span></span></div>
+<div class="two"><button data-k="MENU">MENU</button><button data-k="INFO">INFO</button></div></div></div>
+<p id="say" aria-live="polite"></p>
+<div class="info"><div><h2 id="t"></h2><ul id="d"></ul></div><div><h2>Photo covered</h2><div id="cov"></div></div></div>
+<small>Tap the screen as you would on the camera, or use the keyboard: arrows, Enter for OK, Esc for MENU, I for INFO, Q and W for the rear dial, A and S for the front dial. This is a mock-up, not a card. Values don't change, the numbers in the tools are always Portra 400's, and only Colour and Film recipes have their tools.</small>
+</main>
+<script id="parts" type="text/plain">@PARTS@</script>
+<script>{
+const $=i=>document.getElementById(i),cv=$('c'),x=cv.getContext('2d');
+let P,photo=new Image();
+const BG='#0f1522',LINE='#303c55',CREAM='#eef2fa',MUTED='#9ca8c0',GOLD='#f4bc8c',DIM='#566079',GREY='#66728c';
+// Studio's display lists: the same bytes the camera draws
+const cache={};
+function bytes(n){return cache[n]||(cache[n]=new DataView(Uint8Array.from(atob(P[n]),c=>c.charCodeAt(0)).buffer))}
+function part(n,dx=0,dy=0,k=1,ink){
+  const l=bytes(n),w=p=>l.getUint16(p,true);let r=64;
+  x.save();x.translate(dx,dy);x.scale(k,k);
+  for(let i=0;i<w(8);i++){
+    const op=l.getUint8(r),col='#'+l.getUint32(r+4,true).toString(16).padStart(8,'0'),s=w(r+12),pts=w(r+14),st=r+16;let c=st+((s+3)&~3);
+    const q=()=>{const a=l.getInt16(c,true)/4,b=w(6)-l.getInt16(c+2,true)/4;c+=4;return[a,b]};
+    x.beginPath();
+    for(let j=0;j<s;j++){const o=l.getUint8(st+j);o==0?x.closePath():o==2?x.moveTo(...q()):o==4?x.lineTo(...q()):o==10?x.quadraticCurveTo(...q(),...q()):x.bezierCurveTo(...q(),...q(),...q())}
+    if(op==3){x.lineWidth=l.getFloat32(r+8,true);x.lineCap=['butt','round','square'][l.getUint8(r+1)];x.strokeStyle=ink||col;x.stroke()}
+    else{x.fillStyle=ink||col;x.fill(op==2?'evenodd':'nonzero')}
+    r=st+((s+3)&~3)+4*pts;
+  }
+  x.restore();
+}
+const TW=.9;                                    // the camera's letters are narrow
+const font=c=>x.font=`${c*1.28}px Cam`;
+const adv=(c,t)=>{font(c);return x.measureText(t).width*TW};
+function txt(t,px,y,c,col,al='l',max){font(c);let w=x.measureText(t).width*TW,k=TW;if(max&&w>max){k*=max/w;w=max}x.save();x.translate(al=='m'?px-w/2:al=='r'?px-w:px,y);x.scale(k,1);x.fillStyle=col;x.fillText(t,0,0);x.restore();return w}
+const box=(a,b,w,h,c,al=1,r=0)=>{x.globalAlpha=al;x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill();x.globalAlpha=1};
+const path=(pts,c,w)=>{x.strokeStyle=c;x.lineWidth=w;x.lineJoin='round';x.lineCap='round';x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.stroke()};
+const tri=(a,b,s,d,c)=>{x.fillStyle=c;x.beginPath();const u=d=='u'?-1:1;x.moveTo(a-s,b-u*s*.6);x.lineTo(a+s,b-u*s*.6);x.lineTo(a,b+u*s*.8);x.fill()};
+const dot=(a,b,r,c)=>{x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+// a line at y that goes round a..b: up to top (top<y), or hanging down to it
+function tab(y,a,b,top,on){const s=top<y?8:-8;if(on)box(a,Math.min(y,top),b-a,Math.abs(y-top),BG,.63,8);path([[2,y],[a,y],[a,top+s],[a+8,top],[b-8,top],[b,top+s],[b,y],[718,y]],on?CREAM:GREY,on?2.2:1.6)}
+function foot(top){for(let i=0;i<14;i++)box(0,top-56+i*4,720,4,BG,.86*(i+1)**2/225);box(0,top,720,480-top,BG,.86)}
+function head(end,f=36){box(0,0,720,end,BG,.86);for(let i=0;i<12;i++)box(0,end+i*f/12,720,f/12,BG,.86*(12-i)**2/169)}
+function way(t,m,y,c,d,col=CREAM){const w=adv(c,t),l=m-(w+18)/2;txt(t,l,y,c,col);tri(l+w+12,y-c*.38,5,d,col)}
+const dial=(a,b,on)=>{x.globalAlpha=on?1:.45;part('dr',a-51*.8,b-35*.8,.8);x.globalAlpha=1};
+// the signs of what can be done with a recipe
+function act(n,a,b,k,c){
+  if(n=='copy')return part('s20',a-40*k,b-40*k,k,c);if(n=='undo')return part('s21',a-40*k,b-40*k,k,c);
+  x.save();x.translate(a,b);x.scale(k,k);x.strokeStyle=x.fillStyle=c;x.lineWidth=2.6;x.lineJoin=x.lineCap='round';
+  const p=(...q)=>{x.beginPath();q.forEach((v,i)=>v?i&&q[i-1]?x.lineTo(...v):x.moveTo(...v):0);x.stroke()},rr=(a,b,w,h)=>{x.beginPath();x.roundRect(a,b,w,h,3);x.stroke()};
+  if(n=='new'){rr(-13,-13,26,26);p([0,-6],[0,6]);p([-6,0],[6,0])}
+  if(n=='rename'){p([-12,12],[-10,4],[6,-12],[12,-6],[-4,10],[-12,12]);p([2,-8],[8,-2])}
+  if(n=='fav'){x.beginPath();for(let i=0;i<11;i++){const r=i%2?6:14,t=-Math.PI/2+i*Math.PI/5;x[i?'lineTo':'moveTo'](r*Math.cos(t),r*Math.sin(t)+1)}x.closePath();x.stroke()}
+  if(n=='delete'){p([-12,-9],[12,-9]);p([-4,-13],[4,-13]);p([-9,-9],[-7,13],[7,13],[9,-9]);p([-2.5,-3],[-2,7]);p([2.5,-3],[2,7])}
+  if(n=='card'){rr(-15,-11,30,22);p([-9,-4],[9,-4]);p([-9,4],[3,4])}
+  if(n=='photo'){rr(-15,-12,30,24);p([-11,7],[-4,-2],[1,4],[5,0],[11,7]);dot(6,-5,2.2,c)}
+  if(n=='add'){p([-13,-4],[-13,12],[5,12]);rr(-8,-13,21,20);p([2.5,-8],[2.5,2]);p([-2.5,-3],[7.5,-3])}
+  if(n=='set'){x.beginPath();x.arc(0,0,4,0,7);x.stroke();x.beginPath();x.arc(0,0,9.5,0,7);x.stroke();for(let i=0;i<8;i++){const t=i*Math.PI/4;p([10*Math.cos(t),10*Math.sin(t)],[14*Math.cos(t),14*Math.sin(t)])}}
+  x.restore();
+}
+const ACTS=[['new','New from this'],['copy','Copy a tool in'],['undo','Undo'],['rename','Rename'],['fav','Favourite'],['delete','Delete'],['card','Recipe card'],['photo','Photo'],['add','Add recipes'],['set','Settings']];
+const ROW_B=['new','rename','fav','delete','photo','add','set'];
+const TOOLS=['Base','WB','Tone','HSL','Mix','Grade','Detail','Effects','ISO'],MONO=[[0,'Base'],[22,'Filter'],[23,'Toning'],[2,'Tone'],[6,'Detail'],[7,'Effects'],[8,'ISO']];
+const VIEWS={0:['Recipes','Camera'],1:['Sliders','Grid'],2:['Curve','Sliders'],3:['One','All','Wheel'],5:['Wheels','Blend']};
+const LISTS=['Colour','Film','Mono','Camera','Art'];
+const ROWN={'3_0':['hue','saturation','lightness']};
+const LOOK={Colour:['none','saturate(.88) contrast(.95) brightness(1.06) sepia(.1)','saturate(1.55) contrast(1.14)','saturate(1.05) hue-rotate(-9deg) brightness(.95)','sepia(.24) saturate(1.35)'],Film:['contrast(1.06) saturate(.9)','saturate(.85) sepia(.12) brightness(1.05)','grayscale(1) contrast(1.2)'],Camera:['saturate(1.2)','saturate(1.5)','none','saturate(.65)']};
+const OPTS=[
+ {n:'A. Everything at the foot, a rail with two sides',t:'The rail never moves',d:['The rail stays at the bottom of every screen. A tool opens above it, and one tap opens another.','The rail has two sides, Tools and Recipe. The rear dial or a tap switches, as it already does between Colour and Film.','Up from a recipe goes to Colour, Film, Mono. It stops there.']},
+ {n:'B. Everything at the foot, recipe actions beside the lists',t:'Up is the recipe, down is the tools',d:['The same fixed rail, for tools only.','The actions are signs on the same line as Colour, Film, Mono. Up goes to that line, then Left or Right moves along it.','Copy a tool in and Undo stay at the end of the rail.']},
+ {n:'C. Recipes in a slim header, a rail with two sides',t:'Recipes on top, tools at the bottom',d:['Recipes become a header of names. The photo shows what each one does, so the small cards go.','The rail is the one from A, with its Tools and Recipe sides.','Up always means the header and Down always means the rail. The header folds to the recipe\'s name, and goes while a tool is open.']}];
+const S={o:0,sec:'recipes',list:0,item:{Colour:1,Film:1,Mono:2,Camera:1,Art:0},side:0,tool:3,act:0,open:-1,view:{},row:0,pick:0,top:0,say:''};
+let hits=[];const hit=(a,b,w,h,f)=>hits.push([a,b,w,h,f]);
+const L=()=>LISTS[S.list],nm=(i=S.item[L()])=>P['n'+L()+'_'+i],used=()=>P['u'+L()+'_'+S.item[L()]]||0;
+const sides=()=>S.o!=1;
+function places(){              // what stands on the rail now
+  if(sides()&&S.side)return ACTS.map(a=>({a:a[0],n:a[1]}));
+  const l=L();let r=l=='Mono'?MONO.map(m=>({s:m[0],n:m[1]})):l=='Camera'||l=='Art'?[{s:'set',n:'Settings'}]:TOOLS.map((n,i)=>({s:i,t:i,n}));
+  return sides()?r:r.concat(r[0].s=='set'?[]:{a:'copy',n:'Copy a tool in'},{a:'undo',n:'Undo'});
+}
+const at=()=>Math.min(sides()&&S.side?S.act:S.tool,places().length-1);
+function sign(p,a,b,k,c){p.a?act(p.a,a,b,k,c):part('s'+p.s,a-40*k,b-40*k,k,c)}
+function rail(y,big){           // the line stands on the rail; the picked one's tab opens up to what is above
+  const pl=places(),n=pl.length,i0=at(),foc=S.sec=='rail',lo=sides()?198:30,hi=696,open=S.open>=0,mid=big?y+46:y+23;
+  box(0,y,720,480-y,BG,.44);
+  if(sides()){                  // its two sides, grey tabs as the lists and the views have
+    dial(21,mid,foc);
+    let px=46;['Tools','Recipe'].forEach((t,i)=>{const w=adv(14,t),on=S.side==i;if(on)box(px-8,mid-13,w+16,26,LINE,1,7);txt(t,px,mid+5,14,on?CREAM:MUTED);hit(px-10,y,w+20,480-y,()=>{S.side=i;S.sec='rail'});px+=w+22});
+  }
+  const show=foc||open&&!(sides()&&S.side),p=pl[i0];
+  let a=0,b=0,step=(hi-lo)/n;
+  if(n<4)step=90;
+  const c0=i=>n<4?360+(i-(n-1)/2)*step:lo+step*(i+.5);
+  if(show){const w=!foc?48:big?Math.max(76,adv(18,p.n)+26):adv(15,p.n)+66;let m=Math.max(lo+w/2-(sides()?0:10),Math.min(706-w/2,c0(i0)));a=m-w/2;b=m+w/2;tab(y,a,b,big?474:476,foc)}
+  else path([[2,y],[718,y]],GREY,1.6);
+  pl.forEach((q,i)=>{
+    const on=show&&i==i0;let px=c0(i);
+    if(show&&foc&&i!=i0&&n>3){const l=i0,r=n-1-i0;px=i<i0?lo+(a-lo)*(i+.5)/l:b+(hi+8-b)*(i-i0-.5)/r}
+    const k=big?(on?1.15:.84):on?.84:n>10||foc?.74:.84;
+    if(on&&foc&&!big){sign(q,a+26,mid,k,CREAM);txt(q.n,a+50,mid+6,15,CREAM)}
+    else if(on)sign(q,(a+b)/2,big?y+32:mid,k,CREAM);else sign(q,px,mid,k,MUTED);
+    if(q.t!=null&&used()>>q.t&1)dot((on?foc&&!big?a+26:(a+b)/2:px)+20*k,(on&&big?y+32:mid)-15*k,3,GOLD);
+    if(on&&foc&&big){txt(q.n,(a+b)/2,y+71,18,CREAM,'m');const g=(a+b)/2;box(g-14,y+79,28,17,LINE,1,5);txt('OK',g,y+91.5,10,CREAM,'m')}
+    const ha=on?a:px-step/2,hw=on?b-a:step;
+    hit(ha,y-4,hw,484-y,()=>{const was=S.sec=='rail'&&i==i0&&show;pickRail(i);if(q.t!=null||q.a==null)openTool();else if(was)doIt();else S.sec='rail'});
+  });
+}
+function lists(y,foc){          // Colour, Film ...: the line they stand on
+  const B=S.o==1;let px=B?56:70;dial(B?30:38,y-12,foc||S.sec=='recipes');
+  {let q=px;LISTS.forEach((n,i)=>{const w=adv(B?14:15,n);if(i==S.list&&!(B&&foc&&S.top>4))tab(y,q-9,q+w+9,y-25,foc);q+=w+(B?17:24)})}
+  LISTS.forEach((n,i)=>{const w=adv(B?14:15,n),on=i==S.list;txt(n,px,y-7,B?14:15,on?CREAM:MUTED);hit(px-10,y-32,w+20,40,()=>{S.list=i;S.sec='recipes'});px+=w+(B?17:24)});
+  if(B){
+    const f=foc&&S.top>=5;
+    ROW_B.forEach((n,i)=>{const cx=412+i*46,on=f&&S.top==5+i;act(n,cx,y-15,.68,on?CREAM:MUTED);
+      hit(cx-22,y-36,44,44,()=>{if(on)return doIt(n);S.sec='lists';S.top=5+i})});
+    if(f){const i=S.top-5,cx=412+i*46,name=ACTS.find(a=>a[0]==ROW_B[i])[1],w=Math.max(44,adv(15,name)+24),m=Math.min(706-w/2,cx);
+      box(m-w/2,y-58,w,58,BG,1,8);tab(y,m-w/2,m+w/2,y-58,1);act(ROW_B[i],cx,y-15,.74,CREAM);txt(name,m,y-37,15,CREAM,'m')}
+  }
+}
+function recipesFoot(){
+  const B=S.o==1,foc=S.sec=='recipes',l=L(),n=P['c'+l],i0=S.item[l],cam=l=='Camera'||l=='Art';
+  foot(B&&S.sec=='lists'&&S.top>4?246:258);lists(285,S.sec=='lists');
+  const px=cam?[18,144,285,460,586]:[0,90,262,470,642],pw=cam?[116,116,150,116,116]:[78,160,196,160,78];
+  tab(434,250,470,296,foc);
+  for(let i=-2;i<3;i++){const r=i0+i,on=!i;if(r<0||r>=n)continue;const a=px[i+2],w=pw[i+2],y=on?306:315;
+    x.save();x.beginPath();x.rect(a-2,y-12,w+4,90);x.clip();if(Math.abs(i)==2&&!cam){box(a,y,w,60,'#172033',.7,10)}else{x.globalAlpha=on?1:.75;part('k'+l+'_'+r+'_'+(on?1:0),a-40,y-40)}x.restore();
+    if(Math.abs(i)<2||cam)txt(nm(r),a+w/2,403,on?20:14,on?CREAM:MUTED,'m',on?200:w-4);
+    hit(a,y-8,w,104,()=>{S.item[l]=r;S.sec='recipes'})}
+  way(cam?'Settings':i0==0&&P['n'+l+'_0']=='New recipe'?'Start':'Edit',360,428,14,'d',foc?CREAM:MUTED);hit(250,412,220,22,()=>{S.sec='rail';S.side=0});
+}
+function headerOpen(){
+  head(78);const foc=S.sec=='recipes',l=L(),n=P['c'+l],i0=S.item[l];lists(33,S.sec=='lists');
+  const w=Math.max(90,adv(20,nm())+54),a=360-w/2,b=360+w/2;
+  for(const d of[-1,1]){let e=d<0?a-22:b+22;for(let r=i0+d;r>=0&&r<n;r+=d){const k=adv(15,nm(r));if(d<0?e-k<-40:e>700)break;const q=e;txt(nm(r),d<0?e-k:e,65,15,MUTED);hit(d<0?e-k-10:e-10,40,k+20,40,()=>{S.item[l]=r;S.sec='recipes'});e+=d*(k+30)}}
+  tab(80,a,b,41,foc);way(nm(),360,67,20,'d',foc?CREAM:MUTED);hit(a,40,b-a,42,()=>{S.sec='rail';S.side=0});
+}
+function toolPage(){
+  const t=S.open,v=S.view[t]||0,top=P.tops[t+'_'+v],foc=S.sec=='page';
+  while(S.pick&&!has(S.row,S.pick))S.pick--;if(!has(S.row,S.pick))S.row=0;     // as many places as this row has
+  x.save();x.beginPath();x.rect(0,0,720,436);x.clip();
+  for(let i=0;i<7;i++)box(0,top-40+i*4,720,4,BG,i<4?.09*(i+1):.09*(7-i));
+  part(`p${t}_${v}_${S.row}_${S.pick}`);if(!foc)box(0,top,720,436-top,BG,.45);x.restore();
+  box(0,436,720,44,BG,.86);
+  const y=top-2,vs=VIEWS[t];txt(nm(),28,y-9,15,MUTED);hit(0,y-36,240,36,()=>{S.sec='recipes';S.open=-1});
+  if(vs){let px=686,a,b;for(let i=vs.length-1;i>=0;i--){const w=adv(14,vs[i]);txt(vs[i],px-w,y-8,14,i==v?CREAM:MUTED);if(i==v){a=px-w-10;b=px+10}hit(px-w-12,y-34,w+24,38,()=>{S.view[t]=i;S.row=S.pick=0;S.sec='page'});px-=w+24}
+    tab(y,a,b,y-25,0);const k=adv(10,'INFO')+10;box(px+2-k,y-21,k,17,LINE,1,5);txt('INFO',px+2-k/2,y-8.5,10,CREAM,'m')}
+  else path([[2,y],[718,y]],GREY,1.6);
+  hit(0,top,720,436-top,()=>{S.sec='page'});
+}
+function draw(){
+  hits=[];x.setTransform(2,0,0,2,0,0);const k=Math.max(720/photo.width,480/photo.height),f=L()=='Mono'?'grayscale(1) contrast(1.1)':(LOOK[L()]||[])[S.item[L()]]||'none';
+  x.filter=f;x.drawImage(photo,(720-photo.width*k)/2,(480-photo.height*k)/2,photo.width*k,photo.height*k);x.filter='none';
+  if(S.open>=0){toolPage();rail(436,0)}
+  else if(S.sec=='rail'){
+    foot(342);
+    if(S.o==2){for(let i=0;i<14;i++)box(0,i*3,720,3,BG,.62*(14-i)/14);way(nm(),360,24,16,'u',CREAM);hit(200,0,320,44,()=>{S.sec='recipes'})}
+    else{way(nm(),360,354,15,'u',MUTED);hit(200,330,320,36,()=>{S.sec='recipes'})}
+    rail(372,1);
+  }else if(S.o==2){headerOpen();foot(440);rail(436,0)}
+  else{recipesFoot();rail(434,0)}
+  $('say').textContent=S.say;
+}
+function pickRail(i){if(sides()&&S.side)S.act=i;else S.tool=i}
+function openTool(){const p=places()[at()];if(p.t==null){S.sec='rail';S.say=`${p.n} opens here. In this mock-up only Colour and Film recipes have their tools.`;return}if(S.open!=p.t){S.row=S.pick=0}S.open=p.t;S.sec='page'}
+function doIt(n){const p=n?ACTS.find(a=>a[0]==n)[1]:places()[at()].n;S.say=`${p}: done here for ${nm()}.`}
+const has=(r,k)=>P[`p${S.open}_${S.view[S.open]||0}_${r}_${k}`]!=null;
+function key(k){
+  S.say='';const d=/[+R]$/.test(k)||k=='RIGHT'?1:-1,turn=/^[RF][+-]$/.test(k),lr=k=='LEFT'||k=='RIGHT',s=S.sec,n=places().length;
+  if(s=='lists'){
+    const B=S.o==1,N=B?5+ROW_B.length:5;
+    if(turn||lr){if(k[0]=='R'&&turn){S.list=(S.list+d+5)%5;S.top=S.list}else{S.top=((B?S.top:S.list)+d+N)%N;if(S.top<5)S.list=S.top}}
+    else if(k=='OK'&&B&&S.top>4)doIt(ROW_B[S.top-5]);
+    else if(k=='DOWN'||k=='OK'||k=='MENU')S.sec='recipes';
+  }else if(s=='recipes'){
+    if(k[0]=='R'&&turn)S.list=(S.list+d+5)%5;
+    else if(turn||lr)S.item[L()]=Math.max(0,Math.min(P['c'+L()]-1,S.item[L()]+d));
+    else if(k=='UP'){S.sec='lists';S.top=S.list}
+    else if(k=='DOWN'){S.sec='rail';S.side=0;if(S.tool>=places().length)S.tool=0}
+    else if(k=='OK')S.say='OK shoots, as today.';else if(k=='INFO')S.say='INFO opens the recipe card, as today.';else S.say='MENU closes Studio.';
+  }else if(s=='rail'){
+    if(k[0]=='R'&&turn&&sides())S.side^=1;
+    else if(turn||lr){pickRail((at()+d+n)%n);const p=places()[at()];if(S.open>=0&&p.t!=null&&p.t!=S.open){S.open=p.t;S.row=S.pick=0}}
+    else if(k=='OK'){places()[at()].a?doIt():openTool()}
+    else if(k=='UP'){if(S.open>=0){S.side=0;S.tool=S.open;S.sec='page'}else S.sec='recipes'}
+    else if(k=='MENU'){S.open=-1;S.side=0;S.sec='recipes'}
+  }else{
+    const v=S.view[S.open]||0,np=P.rows[S.open+'_'+v][S.row];
+    if(turn)S.say='The dials change the values, as today. They are fixed in this mock-up.';
+    else if(lr){if(np){S.pick=(S.pick+d+np)%np;if(!has(S.row,S.pick))S.row=0}}
+    else if(k=='UP'){if(S.row){S.row--}}
+    else if(k=='DOWN'){let q=P.rows[S.open+'_'+v][S.row+1],kk=q!=null&&q&&S.pick>=q?q-1:S.pick;if(q!=null&&has(S.row+1,q?kk:0)){S.row++;S.pick=q?kk:0}else{S.sec='rail';S.side=0;S.tool=S.open}}
+    else if(k=='INFO'){const c=(VIEWS[S.open]||[1]).length;S.view[S.open]=(v+1)%c;S.row=S.pick=0}
+    else if(k=='MENU'){S.sec='rail';S.side=0;S.tool=S.open}
+    else S.say='OK shoots, as today.';
+  }
+  draw();
+}
+const COV=[['Choosing a recipe',[46,46,46,25]],['Choosing a tool',[33,29,29,29]],['HSL open',[40,43,43,43]],['Colour grade open',[60,63,63,63]]];
+function opt(o){Object.assign(S,{o,list:0,item:{Colour:1,Film:1,Mono:2,Camera:1,Art:0},top:0,sec:'recipes',open:-1,side:0,tool:3,act:0,view:{},row:0,pick:0,say:'Press Down for the tools, or Up for the lists.'});
+  $('tabs').innerHTML=OPTS.map((q,i)=>`<button data-o="${i}" aria-pressed="${i==o}">${q.n}</button>`).join('');
+  $('t').textContent=OPTS[o].t;$('d').innerHTML=OPTS[o].d.map(t=>`<li>${t}</li>`).join('');
+  $('cov').innerHTML=COV.map(([n,v])=>`<div class="bar"><span>${n}: ${v[o+1]}% (now ${v[0]}%)</span><i style="width:${v[o+1]}%"></i></div>`).join('');draw()}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)opt(+b.dataset.o)};
+const NAME={U:'UP',D:'DOWN',L:'LEFT'};
+document.querySelector('.keys').onclick=e=>{const b=e.target.closest('button');if(b)key(b.dataset.r?'RIGHT':NAME[b.dataset.k]||b.dataset.k)};
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),a=(e.clientX-r.left)*720/r.width,b=(e.clientY-r.top)*480/r.height;S.say='';for(let i=hits.length-1;i>=0;i--){const h=hits[i];if(a>=h[0]&&a<h[0]+h[2]&&b>=h[1]&&b<h[1]+h[3]){h[4]();break}}draw()};
+addEventListener('keydown',e=>{const k={ArrowUp:'UP',ArrowDown:'DOWN',ArrowLeft:'LEFT',ArrowRight:'RIGHT',Enter:'OK',Escape:'MENU',i:'INFO',q:'R-',w:'R+',a:'F-',s:'F+'}[e.key];if(!k||e.ctrlKey||e.metaKey||e.key=='Enter'&&e.target.closest('button'))return;e.preventDefault();key(k)});
+(async()=>{
+  const z=Uint8Array.from(atob($('parts').textContent.trim()),c=>c.charCodeAt(0));
+  P=JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  photo.src='data:image/jpeg;base64,@PHOTO@';await photo.decode();await document.fonts.load('20px Cam');
+  opt(0);window.trial={opt,key,S,draw};
+})();
+}</script></body></html>
