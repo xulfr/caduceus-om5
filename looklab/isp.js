@@ -158,21 +158,28 @@ const ISP = (() => {
   const rgb = (t, x, o = [0, 0, 0], stages = true) => { ycc(t, x, o, stages); return toRgb(o[0], o[1], o[2], o); };
 
   // ---------------------------------------------------------------- the block (docs/formats/isp.md section 5)
+  // the camera multiplies its own matrix by the look's, in whole steps
+  const words = (b, at, n, signed) => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength); return Array.from({ length: n }, (_, k) => (signed ? v.getInt16(at + 2 * k, true) : v.getUint16(at + 2 * k, true))); };
+  const readMatrix = (b) => mul(compose(words(b, 8, 9, true)).map((x) => x / 128), S80I);
+  const readTone = (b) => ({ gamma: Float64Array.from(words(b, 32, 768), (x) => x / 4095), tone: Float64Array.from(words(b, 1568, 256), (x) => x / 1023) });
+  const WEIGHTS = new Map();                               // rows of weights seen before: most sectors share theirs
+  function readSectors(b) {
+    const mask = words(b, 2080, 1)[0];
+    return Array.from({ length: 12 }, (_, s) => {
+      const [h0, hw, c0, cw, y0, yw] = words(b, 2088 + 24 * s, 6), [hue, chroma, luma] = words(b, 2106 + 24 * s, 3, true), wrap = hw >= TURN - 1;
+      const row = (k, around) => { const raw = words(b, 2376 + 224 * s + 32 * k, 16, true), key = `${around}${raw}`; if (!WEIGHTS.has(key)) { if (WEIGHTS.size > 4000) WEIGHTS.clear(); WEIGHTS.set(key, N17(raw.map((x) => Math.max(-64, Math.min(63, Math.floor((x + 128) / 256))) / 64), around)); } return WEIGHTS.get(key); };
+      return { on: !!(mask >> s & 1), h0, hw: effWidth(hw), c0, cw: effWidth(cw), y0, yw: yw ? effWidth(yw) : 0, wrap, add: [chroma, hue, luma], ph: [0, 2, 4].map((k) => row(k, wrap)), pc: [1, 3, 5].map((k) => row(k, false)), py: row(6, false) };
+    });
+  }
   /** From a block: the tables as the camera holds them */
   function readBlock(b) {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength), u = (at) => v.getUint16(at, true), i = (at) => v.getInt16(at, true);
     if (b.length !== BLOCK || u(0) !== 1) throw new Error('This file is for another camera or a newer OMKit.');
     const has = u(2), t = tables();
-    // the camera multiplies its own matrix by the look's, in whole steps
-    if (has & 1) t.m = mul(compose(Array.from({ length: 9 }, (_, k) => i(8 + 2 * k))).map((x) => x / 128), S80I);
+    if (has & 1) t.m = readMatrix(b);
     if (has & 8) { t.cb = u(28) / 144; t.cr = u(30) / 182; }
-    if (has & 2) for (let k = 0; k < 768; k++) t.gamma[k] = u(32 + 2 * k) / 4095;
-    if (has & 4) for (let k = 0; k < 256; k++) t.tone[k] = u(1568 + 2 * k) / 1023;
-    if (has & 16) t.sec = t.sec.map((_, s) => {
-      const at = 2088 + 24 * s, p = (k) => Array.from({ length: 16 }, (_2, n) => Math.max(-64, Math.min(63, Math.floor((i(2376 + 224 * s + 32 * k + 2 * n) + 128) / 256))) / 64), wrap = u(at + 2) >= TURN - 1;
-      return { on: !!(u(2080) >> s & 1), h0: u(at), hw: effWidth(u(at + 2)), c0: u(at + 4), cw: effWidth(u(at + 6)), y0: u(at + 8), yw: u(at + 10) ? effWidth(u(at + 10)) : 0, wrap, add: [i(at + 20), i(at + 18), i(at + 22)],
-        ph: [0, 2, 4].map((k) => N17(p(k), wrap)), pc: [1, 3, 5].map((k) => N17(p(k))), py: N17(p(6)) };
-    });
+    const own = readTone(b); if (has & 2) t.gamma = own.gamma; if (has & 4) t.tone = own.tone;
+    if (has & 16) t.sec = readSectors(b);
     return t;
   }
   const q7 = (v) => (v >= 0 ? (v + 64) >> 7 : -((-v + 64) >> 7));
@@ -181,7 +188,7 @@ const ISP = (() => {
     for (let r = 0; r < 3; r++) o[4 * r] += 128 - o[3 * r] - o[3 * r + 1] - o[3 * r + 2];
     return o;
   }
-  /** To a block. raw: { m: Q7 x 9, gamma 768 of 0..4095, tone 256 of 0..1023, cb, cr, sec: [{ h0, hw, add, ph, pc, py }] }, weights as n / 64 */
+  /** To a block. raw: { m: Q7 x 9, gamma 768 of 0..4095, tone 256 of 0..1023, cb, cr, sec: [{ h0, hw, add, ph, pc, py, and cw, yw where they are not 1023 }] }, weights as n / 64 */
   function writeBlock(raw) {
     const b = new Uint8Array(BLOCK), v = new DataView(b.buffer), u = (at, x) => v.setUint16(at, x, true), i = (at, x) => v.setInt16(at, x, true);
     u(0, 1); u(2, 31); u(4, 2);                            // all five parts, over Natural
@@ -189,7 +196,7 @@ const ISP = (() => {
     raw.gamma.forEach((x, k) => u(32 + 2 * k, x)); raw.tone.forEach((x, k) => u(1568 + 2 * k, x)); u(2080, 4095);
     raw.sec.forEach((q, s) => {
       const at = 2088 + 24 * s;
-      [q.h0, q.hw, 0, 1023, 0, 1023, recip(q.hw), recip(1023), recip(1023)].forEach((x, k) => u(at + 2 * k, x));
+      [q.h0, q.hw, 0, q.cw || 1023, 0, q.yw ?? 1023, recip(q.hw), recip(q.cw || 1023), recip(q.yw ?? 1023)].forEach((x, k) => u(at + 2 * k, x));
       i(at + 18, q.add[1]); i(at + 20, q.add[0]); i(at + 22, q.add[2]);
       [q.ph[0], q.pc[0], q.ph[1], q.pc[1], q.ph[2], q.pc[2], q.py].forEach((p, k) => p.forEach((x, n) => i(2376 + 224 * s + 32 * k + 2 * n, x * 256)));
     });
@@ -223,6 +230,6 @@ const ISP = (() => {
     return bad('holds no colour tables');
   }
 
-  return { M709, mul, inv, apply, encode, decode, lab, de2000, light, lightOpen, sensor, scene, S80I, FULL, GREY, TURN, tables, N17, H0, HW, HUE64, effWidth, roundEven, compose, gainGrid, after, ycc, rgb, toRgb, W, OFF, SIX, readBlock, writeBlock, writeFile, readFile, crc32 };
+  return { M709, mul, inv, apply, encode, decode, lab, de2000, light, lightOpen, sensor, scene, S80I, FULL, GREY, TURN, tables, N17, H0, HW, HUE64, effWidth, roundEven, compose, readMatrix, readTone, readSectors, gainGrid, after, ycc, rgb, toRgb, W, OFF, SIX, readBlock, writeBlock, writeFile, readFile, crc32 };
 })();
 if (typeof module !== 'undefined') module.exports = ISP;

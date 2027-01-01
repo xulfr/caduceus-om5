@@ -72,6 +72,29 @@ void film_sectors(u8 *block, const signed char hue[12], const signed char light[
  * put over `to`, a whole block of the camera's */
 void film_drop(u8 *block, int parts);
 void film_keep(u8 *to, const u8 *film, int parts);
+/* A film that a recipe brings with it (D410): its tables in a line of RECIPES.TXT (recfile.h), made by LookLab from a LUT or from a
+ * preset of the photographer's own, so that the recipe is one thing with no file beside it. Its id is the CRC-32 of its tables:
+ * the same LUT is the same film on every card. docs/FORMATS.md "A film in the file" has the bits; looklab/filmpack.js writes them.
+ * Nothing is unpacked until the film is used */
+#define FILM_CARRY 24                       /* films carried at most */
+#define FILM_POOL 28672                     /* their packed bytes at most; one is 0.9 to 1.5 KB */
+#define FILM_PACKED 1600                    /* one at most */
+/* Studio's sliders set to what a film does, part by part (filmfit.h) */
+struct film_values {
+    u8 parts;                               /* enum film_part: the ones that have values */
+    signed char sat, mix[6], hue[12], light[12], cell[12], bw[2], rgb[15];
+    u8 curve[8];
+};
+void film_carry_none(void);
+/* One more: 1 - there now (or already), 0 - not one, -1 - no room */
+int film_carry(const char *name, u32 len, const u8 *packed, u32 n);
+/* The k'th of them, its packed bytes in *packed, *n; 0 - no more */
+const struct film *film_carried(u32 k, const u8 **packed, u32 *n);
+/* The one with this id, 0 none; its slider values, 0 none; its tables into block (OMK_ISPB_SIZE): 1, 0 - damaged or none */
+const struct film *film_carried_find(u32 id);
+const struct film_values *film_carried_values(u32 id);
+int film_carried_block(u32 id, u8 *block);
+
 /* The gamma and tone parts as arrays (3 x 256, 256) */
 void film_gamma_get(const u8 *block, u16 *gamma);
 void film_tone_get(const u8 *block, u16 *tone);

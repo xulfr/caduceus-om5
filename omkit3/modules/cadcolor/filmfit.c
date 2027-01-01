@@ -3,9 +3,7 @@
 
 struct ff_row {
     const char *stem;
-    u8 parts;
-    signed char sat, mix[6], hue[12], light[12], cell[12], bw[2], rgb[RX_RGB_N];
-    u8 curve[RC_POINTS];
+    struct film_values v;
 };
 static const struct ff_row ff_rows[] = {
 #include "filmfit_data.h"
@@ -26,17 +24,22 @@ static u32 ff_row_id(u32 k)
     return ids[k];
 }
 
-static const struct ff_row *ff_row_of(u32 id)
+/* A film's values: one that a recipe brought, else one of OMKit's */
+static const struct film_values *ff_row_of(u32 id)
 {
+    const struct film_values *own = film_carried_values(id);
+
+    if (own)
+        return own;
     for (u32 k = 0; k < FF_ROWS && id; k++)
         if (ff_row_id(k) == id)
-            return &ff_rows[k];
+            return &ff_rows[k].v;
     return 0;
 }
 
 int ff_has(u32 id)
 {
-    const struct ff_row *f = ff_row_of(id);
+    const struct film_values *f = ff_row_of(id);
 
     return f ? f->parts : 0;
 }
@@ -52,7 +55,7 @@ static void ff_add(signed char *to, const signed char *v, u32 n, int m)
 }
 
 /* One part's values under r's own */
-static void ff_part_add(struct recipe *r, const struct ff_row *f, int part)
+static void ff_part_add(struct recipe *r, const struct film_values *f, int part)
 {
     struct rx_curve c = {RC_POINTS, {0}};
     int v;
@@ -92,7 +95,7 @@ static void ff_part_add(struct recipe *r, const struct ff_row *f, int part)
 int ff_open(struct recipe *r, int parts)
 {
     u32 id = film_id_get(r->x + RX_FILM);
-    const struct ff_row *f = ff_row_of(id);
+    const struct film_values *f = ff_row_of(id);
     int all;
 
     if (!f)
@@ -231,16 +234,24 @@ int ff_source(const struct recipe *r, int part, u32 *id)
     }
     if (none)
         return FF_CAMERA;
-    for (u32 k = 0; k < FF_ROWS && part != FF_GRADING; k++) {
+    for (u32 k = 0; part != FF_GRADING; k++) {
+        const struct film *own = 0;
+        const struct film_values *v;
         struct recipe t;
+        const u8 *bytes;
+        u32 n, from;
 
-        if (!(ff_rows[k].parts & part))
+        if (k >= FF_ROWS && !(own = film_carried(k - FF_ROWS, &bytes, &n)))
+            break;
+        from = own ? own->id : ff_row_id(k);
+        v = ff_row_of(from);
+        if (!v || !(v->parts & part))
             continue;
         for (u32 i = 0; i < sizeof(t); i++)
             ((u8 *)&t)[i] = 0;
-        ff_part_add(&t, &ff_rows[k], part);
+        ff_part_add(&t, v, part);
         if (!ff_part_same(&t, 0, part) && ff_part_same(r, &t, part)) {
-            *id = ff_row_id(k);
+            *id = from;
             return FF_FILM;
         }
     }

@@ -13,8 +13,8 @@
 /* One more part of a recipe that has nothing of a film's: the tints, their balance and the colour grade */
 #define FF_GRADING 16
 
-/* The parts (enum film_part) of film id that have slider values: 0 for a film of the photographer's own, and for one no
- * slider reaches (Solarised). Such a part can be switched or swapped, not opened */
+/* The parts (enum film_part) of film id that have slider values: 0 for a film file of the photographer's own, and for one
+ * no slider reaches (Solarised); a film a recipe brought has those LookLab gave it (film.h). Such a part can be switched or swapped, not opened */
 int ff_has(u32 id);
 /* Opens these parts of r's film, those that are still the film's and have values: what r sets goes over them. A black and white
  * film's colour mix and saturation open together. The parts opened */

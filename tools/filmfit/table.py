@@ -43,7 +43,7 @@ text = ['/* Made by tools/filmfit/table.py: Studio\'s sliders set to what OMKit\
         ' * saturation of the twelve colours, black and white point, R G B curves, the tone curve\'s out values (filmfit.c ff_in) */']
 for r in rows:
     if r[1]:
-        text.append(f'{{"{r[0]}", {r[1]}, {r[2]}, {c(r[3])},\n {c(r[4])}, {c(r[5])},\n {c(r[6])}, {c(r[7])}, {c(r[8])},\n {c(r[9])}}},')
+        text.append(f'{{"{r[0]}", {{{r[1]}, {r[2]}, {c(r[3])},\n {c(r[4])}, {c(r[5])},\n {c(r[6])}, {c(r[7])}, {c(r[8])},\n {c(r[9])}}}}},')
     print(r[0], r[1], r[2], r[10])
 with open(f'{ROOT}/omkit3/modules/cadcolor/filmfit_data.h', 'w') as f:
     f.write('\n'.join(text) + '\n')

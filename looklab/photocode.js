@@ -45,13 +45,20 @@ function sum(name, bytes) {
   const c = (Math.imul(crc32(chars(name)), 31) + crc32(bytes.slice(2))) >>> 0;
   return (c ^ (c >>> 16)) & 0xffff;
 }
-const curveOk = (c) => !c.length || (c.length >= 2 && c.length <= 8 && c.every((p, i) => !i || p[0] > c[i - 1][0]));
-
-// One line, from "Caduceus" on: the note, or null where it is not a whole one of ours
-function readNote(line) {
-  const m = new RegExp(`^${TAG} (?:(.{1,${NAME_MAX}}))?: ([^ ]+) *$`).exec(line) || new RegExp(`^${TAG}(): ([^ ]+) *$`).exec(line);
-  if (!m) return null;
-  const name = m[1] || '', code = m[2], b = [];
+// "Name: code" around some bytes, with their check sum in front; and back
+function sealed(name, bytes) {
+  const b = [0, 0, ...bytes], s = sum(name, b); b[0] = s >> 8; b[1] = s & 255;
+  let code = '';
+  for (let i = 0; i < b.length; i += 4) {
+    const m = Math.min(4, b.length - i); let v = 0, g = '';
+    for (let k = 0; k < 4; k++) v = v * 256 + (b[i + k] || 0);
+    for (let k = 0; k < 5; k++) { g = DIGITS[v % 85] + g; v = Math.floor(v / 85); }
+    code += g.slice(0, m + 1);
+  }
+  return `${name}: ${code}`;
+}
+function opened(name, code, most) {                          // the bytes with the sum's two in front, or null
+  const b = [];
   for (let at = 0; at < code.length; at += 5) {
     const g = code.slice(at, at + 5); let v = 0;
     if (g.length < 2) return null;
@@ -59,7 +66,19 @@ function readNote(line) {
     if (v > 0xffffffff) return null;
     for (let k = 0; k + 1 < g.length; k++) b.push(Math.floor(v / 2 ** (24 - 8 * k)) & 255);
   }
-  if (b.length < 3 || b.length > READ_BYTES || sum(name, b) !== b[0] * 256 + b[1]) return null;
+  return b.length < 3 || b.length > most || sum(name, b) !== b[0] * 256 + b[1] ? null : b;
+}
+function unsealed(text, most) {                              // { name, bytes } or null
+  const m = new RegExp(`^(.{1,${NAME_MAX}}): ([^ ]+) *$`).exec(text), b = m && opened(m[1], m[2], most);
+  return b && { name: m[1], bytes: Uint8Array.from(b.slice(2)) };
+}
+const curveOk = (c) => !c.length || (c.length >= 2 && c.length <= 8 && c.every((p, i) => !i || p[0] > c[i - 1][0]));
+
+// One line, from "Caduceus" on: the note, or null where it is not a whole one of ours
+function readNote(line) {
+  const m = new RegExp(`^${TAG} (?:(.{1,${NAME_MAX}}))?: ([^ ]+) *$`).exec(line) || new RegExp(`^${TAG}(): ([^ ]+) *$`).exec(line);
+  if (!m) return null;
+  const name = m[1] || '', b = opened(name, m[2], READ_BYTES); if (!b) return null;
   let at = 16; const end = 8 * b.length;
   const get = (n) => { let v = 0; for (; n--; at++) v = v * 2 + (at < end ? (b[at >> 3] >> (7 - (at & 7))) & 1 : 0); return v; };
   const n = empty(); n.name = name;
@@ -93,15 +112,7 @@ function writeNote(n) {
   put(n.curve.length ? 1 : 0, 1); if (n.curve.length) { put(n.curve.length - 1, 3); n.curve.flat().forEach((v) => put(v, 8)); }
   put(1, 1); put(0, 1); groups(REST);
   const b = [0, 0]; for (let i = 0; i < bits.length; i += 8) b.push(Array.from({ length: 8 }, (_, k) => bits[i + k] || 0).reduce((v, x) => v * 2 + x, 0));
-  const s = sum(n.name, b); b[0] = s >> 8; b[1] = s & 255;
-  let code = '';
-  for (let i = 0; i < b.length; i += 4) {
-    const m = Math.min(4, b.length - i); let v = 0, g = '';
-    for (let k = 0; k < 4; k++) v = v * 256 + (b[i + k] || 0);
-    for (let k = 0; k < 5; k++) { g = DIGITS[v % 85] + g; v = Math.floor(v / 85); }
-    code += g.slice(0, m + 1);
-  }
-  return `${TAG}${n.name ? ' ' + n.name : ''}: ${code}`;
+  return `${TAG}${n.name ? ' ' : ''}${sealed(n.name, b.slice(2))}`;
 }
 
 // ---------------------------------------------------------------- a note as a look of LookLab's, and back
@@ -136,20 +147,21 @@ function note(f) {
 const line = (f) => writeNote(note(f));
 
 // ---------------------------------------------------------------- RECIPES.TXT, the camera's own file (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
-//     # Caduceus recipes 1, save 41          the format, the camera's last save
+//     # Caduceus recipes 1, save 41          the format (2 with films in it), the camera's last save
+//     # Film Hib-Kit mix: <code>             the tables a recipe below is made on (filmpack.js)
 //     41* Caduceus Portra 400: <code>        the save it was changed in, * a favourite
 //     + <code>                               what Studio mixed the recipe above from
 //     Caduceus-BW Red Filter: <code>         black and white: Studio's alone, kept as it is
 //     # End: 3 recipes
 // A recipe nobody changed goes back as the line it came as, so the camera sees what is its own
-const FORMAT = 1, RECIPES_MAX = 100;
+const FORMAT = 2, RECIPES_MAX = 100, FILM_TAG = '# Film ';
 function readRecipes(text) {
-  const out = { save: 0, looks: [], mono: [], bad: 0 }; let format = 0, end = -1, last = null, m;
+  const out = { save: 0, looks: [], mono: [], films: [], bad: 0 }; let format = 0, end = -1, last = null, m;
   for (const raw of text.replace(/^\ufeff/, '').split(/[\r\n]+/)) {
     const s = raw.trimEnd();
     if (!s) continue;
     if (s[0] === '#') {
-      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]);
+      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]); else if (s.startsWith(FILM_TAG)) out.films.push(s);
       continue;
     }
     if (s[0] === '+') { if (last) last.mix = s; continue; }
@@ -163,10 +175,11 @@ function readRecipes(text) {
   out.cut = format > 0 && out.looks.length + out.mono.length + out.bad < end || (format > 0 && end < 0);
   return out;
 }
-function recipesTxt(looks, { save = 0, mono = [] } = {}) {
+// films: the lines of the films that the recipes are made on
+function recipesTxt(looks, { save = 0, mono = [] } = {}, films = []) {
   if (looks.length > RECIPES_MAX || mono.length > RECIPES_MAX) throw new Error(`The camera holds ${RECIPES_MAX} colour and ${RECIPES_MAX} black and white recipes.`);
   if (!looks.length && !mono.length) throw new Error('There are no recipes to save.');
-  const mark = (saved, fav) => (saved || fav ? `${saved || ''}${fav ? '*' : ''} ` : ''), out = [`# Caduceus recipes ${FORMAT}, save ${save}`];
+  const mark = (saved, fav) => (saved || fav ? `${saved || ''}${fav ? '*' : ''} ` : ''), out = [`# Caduceus recipes ${films.length ? FORMAT : 1}, save ${save}`, ...films];
   for (const f of looks) {
     const own = f.file, text = line(f), same = own && own.key === text;
     out.push(mark(same ? own.saved : 0, own && own.fav) + (same ? own.text : text));
@@ -202,6 +215,6 @@ const FILMS = Object.fromEntries((
   'SFX200=SFX 200;SUPERIA=Superia 200;TRIX=Tri-X 400;TRIXHC=Tri-X HC;TRIXSHC=Tri-X SHC;ULTRAMAX=UltraMax 400;VIS3200T=Vision3 200T;' +
   'VIS3250D=Vision3 250D;XTRA400=X-Tra 400;XTRA400EXP=X-Tra Exp;XTRA400SCAN=X-Tra Scan').split(';').map((s) => s.split('=')).map(([file, name]) => [crc32(chars(file)), name]));
 
-root.PhotoCode = { readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
+root.PhotoCode = { empty, sealed, unsealed, readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
 if (typeof module !== 'undefined') module.exports = root.PhotoCode;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

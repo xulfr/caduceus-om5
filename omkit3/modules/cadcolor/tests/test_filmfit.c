@@ -34,10 +34,10 @@ static void table(void)
         CHECK(known);
         ff_shown(&r, &s);
         CHECK(!recipe_check(&s) && !rx_check(s.x) && !rc_check(&s.curve));
-        CHECK(s.x[RX_PARTS] == ff_rows[k].parts && !r.x[RX_PARTS]);
+        CHECK(s.x[RX_PARTS] == ff_rows[k].v.parts && !r.x[RX_PARTS]);
         for (int p = 1; p <= FILM_P_SHIFTS; p <<= 1) {
             CHECK(ff_source(&r, p, &from) == FF_FILM && from == id(ff_rows[k].stem));
-            if (ff_rows[k].parts & p) {     /* as sliders it still has the film's name on it, the first of two alike */
+            if (ff_rows[k].v.parts & p) {     /* as sliders it still has the film's name on it, the first of two alike */
                 int src = ff_source(&s, p, &from);
                 CHECK(src == FF_FILM || (src == FF_CAMERA && ff_part_same(&s, 0, p)));
             }

@@ -546,6 +546,15 @@ static int film_get(u32 id)
         static u32 film_mem[OMK_ISPB_SIZE / 4];
         film_tables = (u8 *)film_mem;
     }
+    if (film_carried_find(id)) {            /* D410: in memory with the recipes, nothing to read */
+        film_have = 0;
+        if (film_carried_block(id, film_tables)) {
+            film_have = id;
+            return 1;
+        }
+        why = "damaged";
+        at = -1;
+    }
     if (at >= 0 && (f = folder->open(self, FILM_FOLDER, films[at].file)) != 0) {
         u32 n = api->file_read(f, rec_buf, FILM_FILE_MAX < REC_BUF ? FILM_FILE_MAX : REC_BUF);
         api->file_close(f);
@@ -1505,6 +1514,8 @@ static const struct film *lib_film_cb(const struct recipe *r)
     static const struct film gone={.name="Not on card",.rgb=0x5a5c62u};
     u32 id=film_id_get(r->x+RX_FILM);
     int at=film_find(films,films_n,id);
+    const struct film *own=film_carried_find(id);
+    if(own&&film_bad!=id)return own;
     return !id?0:at<0 || film_bad==id?&gone:&films[at];
 }
 static const struct mono_look *lib_mono_cb(int local)
