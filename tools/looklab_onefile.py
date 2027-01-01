@@ -17,11 +17,11 @@ def script(m):
         text = text.replace(ask, '(' + (LAB / 'films.json').read_text() + ')')
         assert text.count('`samples/${id}.jpg`') == 1
         photos = {f.stem: 'data:image/jpeg;base64,' + base64.b64encode(f.read_bytes()).decode() for f in (LAB / 'samples').glob('*.jpg')}
-        text = text.replace('`samples/${id}.jpg`', json.dumps(photos) + '[id]')
-    return '<script>\n' + re.sub(r'</(script)', r'<\\/\1', text) + '</script>'
+        text = text.replace('`samples/${id}.jpg`', '(' + json.dumps(photos) + ')[id]')
+    return f'<script data-src="{m[1]}">\n' + re.sub(r'</(script)', r'<\\/\1', text) + '</script>'
 
 
 page = (LAB / 'index.html').read_text()
 page = page.replace('<link rel="stylesheet" href="../pages/site/site.css">', '<style>' + (LAB / '../pages/site/site.css').read_text() + '</style>')
-page = re.sub(r'<script src="([\w.]+)"></script>', script, page)
+page = re.sub(r'<script src="([\w.-]+)"></script>', script, page)
 Path(sys.argv[1]).write_text(page)

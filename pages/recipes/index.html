@@ -31,7 +31,7 @@
 file on the SD card, <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. Studio on the camera and LookLab on your computer open the same file, and
 both save to it. To back up, copy that file.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#coming-from-v030-alpha1">Coming from v0.3.0-alpha1</a><a href="#on-your-computer">On your computer</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#coming-from-v030-alpha1">Coming from v0.3.0-alpha1</a><a href="#on-your-computer">On your computer</a><a href="#bring-in-a-lut">Bring in a LUT</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
 <section class="card">
 <h2 id="on-the-camera">On the camera</h2>
 <p>Turn the rear dial to change the list:</p>
@@ -93,6 +93,20 @@ you update. <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEAS
 <p>In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
 the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
 <p>LookLab keeps your black and white recipes as they are; you edit those on the camera.</p>
+</section>
+<section class="card">
+<h2 id="bring-in-a-lut">Bring in a LUT</h2>
+<p>LookLab can turn a LUT (a <code>.cube</code> file) into a film for the OM-5. Open the <strong>LUTs</strong> page in LookLab.</p>
+<ol>
+<li>Drop in the file. With more than one, they go over each other in order, each at its own strength.</li>
+<li>Check <strong>What the first LUT is made for</strong>: a finished picture, or a log format such as V-Log. Many files say so themselves.</li>
+<li>Compare the two halves of the picture: the LUT on one side, the OM-5's version on the other. LookLab also says how close it is.</li>
+<li>Give it a name and press <strong>Save the film file</strong>. Put the file in <code>OMKIT/FILMLOOK</code> on the card. It is then in Studio's <strong>Film</strong> list.</li>
+</ol>
+<p>If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone and saturation. White balance, grain and
+sharpness are not part of a film, so press <strong>Add as a recipe</strong> too and save <code>RECIPES.TXT</code>.</p>
+<p>The camera cannot copy every LUT exactly, because it has a few curves and twelve colour ranges where a LUT has thousands of points. The
+numbers are calculated, not measured from photos.</p>
 </section>
 <section class="card">
 <h2 id="what-happens-to-my-recipes-if">What happens to my recipes if...</h2>

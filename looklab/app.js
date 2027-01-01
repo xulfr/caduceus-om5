@@ -202,6 +202,20 @@ function takeFile(buf, name, from) {
   say(`${name}: ${got.films.length + own.mono.length} recipes opened${{ recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.${got.note || ''}`, !!got.note);
 }
 
+// The LUTs made into films on this visit, by the number a recipe names them with: the preview puts the recipe over them
+const filmLooks = {};
+function throughFilm(src, lut) {
+  const d = new Uint8ClampedArray(src.data), o = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { LUT.sample(lut, [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255], o); d[i] = 255 * o[0]; d[i + 1] = 255 * o[1]; d[i + 2] = 255 * o[2]; }
+  return { data: d, width: src.width, height: src.height };
+}
+let tabNow = 'recipes';
+function show(name) {
+  tabNow = name; document.querySelectorAll('[data-view]').forEach((e) => { e.hidden = e.dataset.view !== name; });
+  document.querySelectorAll('#views button').forEach((b) => { b.className = b.value === name ? 'on' : ''; b.setAttribute('aria-pressed', b.value === name); });
+  if (name === 'luts') LutView.samples(); LutView.result(); drawPreview();
+}
+
 let pending = 0;
 function drawPreview() {
   if (!srcData) return;
@@ -209,7 +223,9 @@ function drawPreview() {
   pending = requestAnimationFrame(() => {
     const c = $('view'), ctx = c.getContext('2d');
     if (showOriginal) { ctx.putImageData(srcData, 0, 0); return; }
-    const out = ctx.createImageData(srcData.width, srcData.height); render(srcData, out, cur()); ctx.putImageData(out, 0, 0);
+    if (tabNow === 'luts') { LutView.paint(srcData, ctx); return; }
+    const out = ctx.createImageData(srcData.width, srcData.height), film = cur().from && cur().from.om5 && filmLooks[cur().from.om5.film];
+    render(film ? throughFilm(srcData, film) : srcData, out, cur()); ctx.putImageData(out, 0, 0);
   });
 }
 function changed() { save(); drawPreview(); }
@@ -221,7 +237,8 @@ function setImage(img) {
   const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, c.width, c.height);
   srcData = ctx.getImageData(0, 0, c.width, c.height); drawPreview();
 }
-function loadSample(id) { sample = id; const img = new Image(); img.onload = () => setImage(img); img.src = `samples/${id}.jpg`; save(); }
+const samplePath = (id) => `samples/${id}.jpg`;
+function loadSample(id) { sample = id; const img = new Image(); img.onload = () => setImage(img); img.src = samplePath(id); save(); }
 
 function download(bytes, name) { const a = el('a', { href: URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })), download: name }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 
@@ -282,9 +299,10 @@ async function start() {
     try { const [h] = await window.showOpenFilePicker(), file = await h.getFile(); takeFile(await file.arrayBuffer(), file.name, h); } catch (err) { if (err.name !== 'AbortError') say(err.message, true); }
   };
   $('starter').onclick = () => { films = starters(); own = { save: 0, mono: [] }; handle = null; sel = 0; drawAll(); say('The ten starter recipes.'); };
-  const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
+  const v = $('view'), hold = (on) => () => { if (on && tabNow === 'luts') return; showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));
-  drawList(); drawEditor(); loadSample(sample);
+  document.querySelectorAll('#views button').forEach((b) => { b.onclick = () => show(b.value); });
+  LutView.begin(); drawList(); drawEditor(); loadSample(sample);
 }
 if (typeof document !== 'undefined') start();
 if (typeof module !== 'undefined') module.exports = { nameProblem, openFile, fromLib, libName, starters };

@@ -53,6 +53,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 4. One recipe file and the Film list (D270-D273, D290-D293): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side:
    run `tests/bank_test.cjs` and `test_archive.c`, which share `recipe_file.h`. `tools/profile-studio/camera-copies.mjs` and `tools/migrate_legacy_card.py` know only the older libraries.
 
+5. LookLab's LUT import (branch `claude/project-thread-x22tky`, not combined): `.cube` files, stacked at a strength each, into an `.ISP` film. `looklab/isp.js` (the
+   colour stage, block and file), `fit.js` (OMKit's ISP fitter ported), `lut.js`, `lut-ui.js`; `tests/lut_test.cjs`. No firmware change. **Not camera-tested.**
+
 ## Open
 
 - `photo_raw` becomes on by default once steps R1 to R9 pass on a camera: a photo taken while a RAW is developed is not proven safe (D183).
