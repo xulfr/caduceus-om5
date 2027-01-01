@@ -25,9 +25,8 @@ function open(n, film, parts) {
   if (parts & P.SHIFTS) { add(n.hue, f.hue, 7); add(n.light, f.light, 7); add(n.cells, f.cell, 5); }
   n.parts[0] |= parts; return parts;
 }
-const copy = (n) => JSON.parse(JSON.stringify(n));
 /** n as its sliders show it, before any edit: every part that can be opened, opened */
-const shown = (n, film) => { const o = copy(n); open(o, film, P.ALL); return o; };
+const shown = (n, film) => { const o = CODE.copy(n); open(o, film, P.ALL); return o; };
 /** A part back to the film's own, exact: what was set there goes */
 function close(n, parts) {
   if (parts & P.COLOUR) n.mix = zero(6); if (parts & P.SAT) n.csat = [0];
@@ -113,6 +112,6 @@ function fit(block, { mono = false, stock = T.STOCK, tick = () => {} } = {}) {
   tick(1); return { sliders: out, off };
 }
 
-const api = { open, shown, close, fit, copy, colours, mean, EACH };
+const api = { open, shown, close, fit, colours, mean, EACH };
 if (node) module.exports = api; else root.Sliders = api;
 })(typeof window !== 'undefined' ? window : globalThis);

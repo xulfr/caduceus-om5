@@ -37,10 +37,28 @@ if (process.argv[2] === 'lines') {
   for (const p of PRESETS) {
     const at = p.indexOf(' '), f = K.readLine(p.slice(at + 1)), id = I.crc32(Uint8Array.from(p.slice(0, at), (c) => c.charCodeAt(0))), n = C.empty(); assert.equal(C.FILMS[id], f.name); n.film = id;
     assert.deepEqual(T.build(n, f.block), f.block);
-    for (const part of S.EACH) { const o = S.copy(n); if (!S.open(o, f, part)) continue; assert.ok(far(f.block, T.build(o, f.block), x) < 3, `${f.name} ${part}`); S.close(o, P2(o)); assert.deepEqual(o, n); }
+    for (const part of S.EACH) { const o = C.copy(n); if (!S.open(o, f, part)) continue; assert.ok(far(f.block, T.build(o, f.block), x) < 3, `${f.name} ${part}`); S.close(o, P2(o)); assert.deepEqual(o, n); }
   }
   function P2(o) { return o.parts[0]; }
   // a fit of our own is about as good as tools/filmfit's
   const f = K.readLine(PRESETS.find((p) => p.startsWith('PORTRA400 ')).slice(10)), got = S.fit(f.block); assert.equal(got.sliders.parts, 15); assert.ok(Math.max(...Object.values(got.off)) < 1.5, JSON.stringify(got.off));
+}
+{ // a recipe on a film in LookLab: read, shown, a part opened by an edit and closed again, written back with its film
+  const F = lab('films.js'), { P } = T, portra = F.presets().find((f) => f.name === 'Portra 400'), r = F.recipe(portra.id); assert.ok(F.filmOf(r).sliders.parts === 15 && r.hue.every((v) => !v));
+  const was = C.line(r), see = F.shown(r); assert.ok(see.cells.slice(0, 12).some(Boolean) && see.curve.length === 8); assert.equal(C.line(r), was);
+  F.edit(r, P.SHIFTS, (n) => { n.hue[3] = 5; }); assert.equal(r.hue[3], 5); assert.deepEqual(r.sat, see.cells.slice(0, 12)); assert.equal(C.note(r).parts[0], P.SHIFTS); assert.ok(!C.note(r).curve.length);
+  F.close(r, P.SHIFTS); assert.equal(C.line(r), was); assert.equal(C.line(C.look(r.start)), was);
+  const id = F.addLine(K.line(film)), own = F.recipe(id); assert.equal(id, film.id || K.idOf(block)); assert.equal(F.addLine(K.line(film).slice(0, -5)), 0);
+  const text = Buffer.from(C.recipesTxt([r, own], undefined, F.lines([r, own]))).toString('latin1'), back = C.readRecipes(text); assert.match(text, /^# Caduceus recipes 2, save 0\r\n# Film Made up: /); assert.deepEqual(back.films, [K.line(film)]); assert.equal(F.idOf(back.looks[1]), id);
+  assert.match(Buffer.from(C.recipesTxt([r], undefined, F.lines([r]))).toString('latin1'), /^# Caduceus recipes 1, /); assert.deepEqual(F.lines([r], [id]), [K.line(film)]);      // OMKit's need no line; one that came stays
+  const flat = F.flat(r); assert.ok(!F.idOf(flat) && flat.sat.some(Boolean) && F.idOf(r) === portra.id);          // for another camera
+  const isp = I.writeFile('x', block); assert.equal(F.fromBlock('Again', I.readFile(isp).block), id);
+  const many = Array.from({ length: F.CARRY + 1 }, (_, k) => { const b = block.slice(); b[40] = k; return F.recipe(F.add({ name: `F${k}`, block: b, sliders: null, mono: false })); }); assert.throws(() => F.lines(many), /room for/);
+}
+{ // the preview: nothing set leaves a photo as it is, a film and its sliders look alike in it
+  const V = lab('preview.js'), F = lab('films.js'), src = { width: 16, height: 16, data: Uint8ClampedArray.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : (i * 37) & 255)) }, out = { data: new Uint8ClampedArray(1024) };
+  V.paint(src, out, V.change(C.empty(), null)); assert.deepEqual(out.data, src.data);
+  const r = F.recipe(F.number('PORTRA400')), at = V.change(C.note(r), F.filmOf(r).block), by = V.change(F.shown(r), F.filmOf(r).block), c = [0.6, 0.4, 0.3], far = (a, b) => I.de2000(I.lab(V.colour(a, c)), I.lab(b ? V.colour(b, c) : c));
+  assert.ok(far(at) > 2 && far(at, by) < 2.5, `${far(at)} ${far(at, by)}`);
 }
 console.log('ok');

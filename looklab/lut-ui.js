@@ -1,15 +1,14 @@
-// LookLab's LUT view: .cube files in, a film file (.ISP) for the OM-5 out. Shares the picture and the recipe list with app.js
+// LookLab's LUT view: .cube files and recipes, one over the other, into one new recipe that carries its film. Shares the picture and the recipe list with app.js
 'use strict';
 const LutView = (() => {
-  const PARTS = ['isp.js', 'prior.js', 'fit.js'], SETTINGS = [['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['saturation', 'Saturation']];
-  let layers = [], base = 'picture', settings = { ...LUT.PLAIN }, extra = null, posted = null, view = 'split', split = 0.5, wanted = null, camera = null, block = null, worker = null, wait = 0, named = false, photos = null, mono = '';
+  const PARTS = ['isp.js', 'prior.js', 'fit.js', 'bank.js', 'photocode.js', 'tables.js', 'sliders.js'], SETTINGS = [['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['saturation', 'Saturation']];
+  let layers = [], base = 'picture', settings = { ...LUT.PLAIN }, extra = null, posted = null, view = 'split', split = 0.5, wanted = null, camera = null, block = null, sliders = null, worker = null, wait = 0, named = false, photos = null, mono = '';
 
   const tell = (text, bad) => { $('lutmsg').textContent = text; $('lutmsg').className = bad ? 'msg bad' : 'msg'; };
   const look = () => ({ base, settings, layers });
   const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   const stem = (name) => name.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '');
-  const number = (name) => ISP.crc32(Uint8Array.from(stem(name).toUpperCase(), (c) => c.charCodeAt(0))) || 1;       // film.c: how a recipe names its film
-  const problem = (name) => nameProblem(name) || (!stem(name) ? 'The name needs a letter or a digit.' : PhotoCode.FILMS[number(name)] ? 'One of OM Kit\'s own films has this name. Choose another, or it would be replaced on your card.' : null);
+  const problem = (name) => nameProblem(name) || (!stem(name) ? 'The name needs a letter or a digit.' : PhotoCode.FILMS[Films.number(stem(name).toUpperCase())] ? 'One of OM Kit\'s own films has this name. Choose another, or it would be replaced on your card.' : null);
 
   // ---------------------------------------------------------------- the LUTs
   async function take(files) {
@@ -21,12 +20,22 @@ const LutView = (() => {
         if (f.size > LUT.BYTES) throw new Error(`${f.name} is too large.`);
         try { const lut = LUT.parse(await f.text()); got.push({ name: f.name.replace(/\.cube$/i, '').replace(/[_+]+/g, ' '), lut, amount: 100 }); } catch (e) { throw new Error(`${f.name}: ${e.message}`); }
       }
-      if (layers.length + got.length > LUT.LAYERS) throw new Error(`Up to ${LUT.LAYERS} LUTs can go over each other. Remove one first.`);
-      layers.push(...got); tell('');
+      put(got);
       if (posted) arrange();
       if (layers[0].lut.base) base = layers[0].lut.base;
       if (!named) $('lutname').value = (layers[0].name.replace(/\bby\b.*$/i, '').trim() || layers[0].name).slice(0, NAME_MAX).trim();
       changed(true);
+    } catch (e) { tell(e.message, true); }
+  }
+  function put(got) {
+    if (layers.length + got.length > LUT.LAYERS) throw new Error(`Up to ${LUT.LAYERS} can go over each other. Remove one first.`);
+    layers.push(...got); tell('');
+  }
+  // One of the recipes in the list as a layer: what it does to a finished picture, with its white balance shift
+  function takeRecipe(f) {
+    try {
+      const film = Films.filmOf(f), lut = Preview.asLut(Preview.change(PhotoCode.note(f), film && film.block), f.wb); put([{ name: f.name, lut: { ...lut, title: f.name, base: 'picture' }, amount: 100 }]);
+      if (layers.length === 1) base = 'picture'; if (!named) $('lutname').value = `${f.name.slice(0, NAME_MAX - 4).trim()} mix`; changed(true);
     } catch (e) { tell(e.message, true); }
   }
   // The LUTs in the order and at the strength a posted recipe says
@@ -49,7 +58,7 @@ const LutView = (() => {
   // ---------------------------------------------------------------- the fit, out of the page's way
   function start() {
     const files = PARTS.concat('lut.js').map((f) => { const inline = document.querySelector(`script[data-src="${f}"]`); return inline ? inline.textContent : `importScripts(${JSON.stringify(new URL(f, location.href).href)});`; });
-    files.push("onmessage = (e) => { try { const r = Fit.fit(LUT.target(e.data), (p) => postMessage({ part: p })); postMessage(r); } catch (err) { postMessage({ error: err.message }); } };");
+    files.push("onmessage = (e) => { try { const r = Fit.fit(LUT.target(e.data), (p) => postMessage({ part: 0.9 * p })); r.sliders = Sliders.fit(r.block, { mono: !!r.mono }).sliders; postMessage(r); } catch (err) { postMessage({ error: err.message }); } };");
     const url = URL.createObjectURL(new Blob([files.join('\n')], { type: 'text/javascript' })), w = new Worker(url); URL.revokeObjectURL(url); return w;
   }
   function stop() { clearTimeout(wait); if (worker) worker.terminate(); worker = null; }
@@ -63,7 +72,7 @@ const LutView = (() => {
     const done = (r) => {
       if (r.part !== undefined) { $('lutbar').value = r.part; return; }
       worker = null; if (r.error) { tell(`The LUT could not be converted: ${r.error}`, true); result(); return; }
-      block = r.block; mono = r.mono; camera = LUT.camera(block); result(); drawPreview();
+      block = r.block; mono = r.mono; sliders = r.sliders || Sliders.fit(block, { mono: !!mono }).sliders; camera = LUT.camera(block); result(); drawPreview();
     };
     try { const w = worker = start(); w.onmessage = (e) => { if (worker === w) { if (e.data.part === undefined) w.terminate(); done(e.data); } }; w.onerror = (e) => { e.preventDefault(); if (worker === w) { w.terminate(); here(done); } }; w.postMessage(look()); } catch (e) { here(done); }
     result();
@@ -90,7 +99,7 @@ const LutView = (() => {
   function result() {
     const ready = !!block, busy = !!wanted && !ready;
     $('lutbar').hidden = !busy; if (busy && !worker) $('lutbar').value = 0;
-    $('lutsave').disabled = $('lutrecipe').disabled = !ready; $('lutviews').hidden = tabNow !== 'luts';
+    $('lutsave').disabled = $('lutrecipe').disabled = !ready; recipes(); $('lutviews').hidden = tabNow !== 'luts';
     const far = $('lutclose'); far.replaceChildren();
     if (!wanted) { far.append(el('p', { class: 'hint' }, 'Add a LUT to see how close the camera can get to it.')); return; }
     if (!ready) { far.append(el('p', {}, 'Working out the camera\'s version. This takes about ten seconds.')); return; }
@@ -99,8 +108,9 @@ const LutView = (() => {
       el('p', { class: 'hint' }, `Measured on the sample photos and the one shown, in CIEDE2000: below 1 is hard to see, above 3 is plain.${mono ? ' This is a black and white look.' : ''}`),
       el('p', { class: 'hint' }, 'This compares with a calculation of what the camera does. A real photo will differ a little more, most of all in deep shadows.'));
     const more = extra && [extra.wb && `white balance ${['A', 'G'].map((n, k) => (extra.wb[k] ? `${extra.wb[k] < 0 ? { A: 'B', G: 'M' }[n] : n}${Math.abs(extra.wb[k])}` : '')).filter(Boolean).join(' ')}`, extra.grain && `grain ${extra.grain}`, extra.sharpness && `sharpness ${extra.sharpness}`].filter(Boolean);
-    $('lutextra').textContent = more && more.length ? `The posted recipe also sets ${more.join(', ')}. These are not in the film file, so add the recipe as well. The steps of the two cameras are not the same size, so adjust to taste.` : '';
+    $('lutextra').textContent = more && more.length ? `The posted recipe also sets ${more.join(', ')}. They go into the recipe, and are not in a film file. The steps of the two cameras are not the same size, so adjust to taste.` : '';
   }
+  const recipes = () => $('lutfrom').replaceChildren(el('option', { value: '' }, 'Or one of your recipes…'), ...films.map((f, k) => el('option', { value: k }, f.name || '(no name)')));
   const few = (d) => { const n = d.width * d.height, step = Math.max(1, Math.floor(n / 4000)), o = new Uint8ClampedArray(4 * Math.ceil(n / step)); for (let i = 0, k = 0; i < n; i += step, k += 4) o.set(d.data.subarray(4 * i, 4 * i + 4), k); return o; };
   async function samples() {
     photos = []; const c = el('canvas', { width: 72, height: 48 }), ctx = c.getContext('2d', { willReadFrequently: true });
@@ -126,23 +136,25 @@ const LutView = (() => {
   function saveFilm() {
     const bad = problem(name()); if (bad) { tell(bad, true); return; }
     const file = `${stem(name())}.ISP`; download(ISP.writeFile(name(), block, { fitter: 'looklab', variant: 'best', matrix: 1, domain: 'lin' }), file);
-    tell(`${file} saved. Put it in the folder OMKIT/FILMLOOK on the SD card. In Studio it is in the Film list as ${stem(name())}.`);
+    tell(`${file} saved. Put it in the folder OMKIT/FILMLOOK on the SD card. In Studio it is in the Film list as ${stem(name())}. A recipe does not need it.`);
   }
   function addRecipe() {
-    const bad = problem(name()); if (bad) { tell(bad, true); return; }
-    if (films.length >= TARGETS[target].max) { tell('Your list of recipes is full: remove one first.', true); return; }
-    const n = PhotoCode.note({ ...blank(name()), ...(extra ? { wb: extra.wb, grain: extra.grain, sharpness: extra.sharpness, ...(extra.mode ? { wb_mode: extra.mode } : {}) } : {}) }); n.film = number(name());
-    filmLooks[n.film] = camera; films.push(PhotoCode.look(n)); sel = films.length - 1; show('recipes'); drawAll();
-    say(`${name()} is added. It needs its film file too: save ${stem(name())}.ISP from the LUTs page into OMKIT/FILMLOOK on the card.`);
+    const bad = nameProblem(name()); if (bad) { tell(bad, true); return; }
+    try {
+      const n = PhotoCode.note({ ...blank(name()), wb_mode: 'camera', ...(extra ? { wb: extra.wb, grain: extra.grain, sharpness: extra.sharpness, ...(extra.mode ? { wb_mode: extra.mode } : {}) } : {}) });
+      n.film = Films.add({ name: name(), block, sliders, mono: !!mono, rgb: Films.band(block) }); addOn(n.film, n);
+      say(`${name()} is added. Its colours are saved with it: edit it like any other recipe.`);
+    } catch (e) { tell(e.message, true); }
   }
 
   function begin() {
     Object.entries(LUT.BASES).forEach(([id, b]) => $('lutbase').append(el('option', { value: id }, b.name)));
     $('lutfiles').onchange = (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) take(list); };
+    $('lutfrom').onchange = (e) => { const f = films[e.target.value]; e.target.value = ''; if (f) takeRecipe(f); };
     $('lutbase').onchange = (e) => { base = e.target.value; changed(true); };
     $('lutapply').onclick = usePosted; $('lutsave').onclick = saveFilm; $('lutrecipe').onclick = addRecipe;
     $('lutclear').onclick = () => { layers = []; posted = extra = null; named = false; settings = { ...LUT.PLAIN }; base = 'picture'; $('luttext').value = $('lutname').value = ''; tell(''); changed(true); };
-    $('lutname').oninput = () => { named = true; const p = problem(name()); tell(p || '', !!p); };
+    $('lutname').oninput = () => { named = true; const p = nameProblem(name()); tell(p || '', !!p); };
     $('lutview').onchange = (e) => { view = e.target.value; drawPreview(); };
     const drop = (on) => (e) => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); document.body.classList.toggle('drop', on); };
     document.addEventListener('dragover', drop(true)); document.addEventListener('dragleave', drop(false));
@@ -151,5 +163,5 @@ const LutView = (() => {
     v.addEventListener('pointerdown', move); v.addEventListener('pointermove', move);
     draw(); result();
   }
-  return { begin, paint, result, samples: () => { if (!photos) samples(); } };
+  return { begin, take, paint, result, samples: () => { if (!photos) samples(); } };
 })();

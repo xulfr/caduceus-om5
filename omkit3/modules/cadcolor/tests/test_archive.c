@@ -474,7 +474,6 @@ static u32 carried_count(void){const u8 *b;u32 n,k=0;while(film_carried(k,&b,&n)
 static void films_in_it(void)
 {
     static char t[140000];
-    static struct omk_file pc;
     char more[4000];
     none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
     CHECK(recipes_write(&api,NULL,&lib,&mlib) && !carried_count() && !memcmp(files[TXT].data,"# Caduceus recipes 1,",21));
@@ -494,7 +493,7 @@ static void films_in_it(void)
     CHECK(recipes_newer(&api,NULL,&back,&mback,1)==1 && film_carried_find(id));
     CHECK(recipes_write(&api,NULL,&back,&mback));lib=back;mlib=mback;again(1);CHECK(same(&lib,&mlib,&back,&mback) && film_carried_find(id));
     /* a damaged film is a damaged file: the safety copy, films and all */
-    pc=files[TXT];char *at=strstr((char *)files[TXT].data,"# Film ");CHECK(at!=NULL);if(at)at[300]=at[300]=='a'?'b':'a';
+    char *at=strstr((char *)files[TXT].data,"# Film ");CHECK(at!=NULL);if(at)at[300]=at[300]=='a'?'b':'a';
     again(1);CHECK(recipes_damaged()==1 && same(&lib,&mlib,&back,&mback) && film_carried_find(id));
     /* more than the camera has room for: read only, as with too many recipes */
     for(char *c=t+sprintf(t,"# Caduceus recipes 2, save 1\r\n"),k=0;;k++){

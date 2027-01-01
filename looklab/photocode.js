@@ -125,10 +125,11 @@ function settings(n) {
   if (f.wb_mode === 'kelvin') f.kelvin = BANK.KELVINS[n.wb[1] + KELVIN_0];
   return f;
 }
+const copy = (v) => JSON.parse(JSON.stringify(v));
 const look = (n) => ({ name: n.name.replace(/@/g, '?').trim() || 'From a photo', ...settings(n), from: { om5: n } });
 
 function note(f) {
-  const base = f.from && f.from.om5, n = base ? JSON.parse(JSON.stringify(base)) : empty(), was = base ? settings(base) : {};
+  const base = f.from && f.from.om5, n = base ? copy(base) : empty(), was = base ? settings(base) : {};
   f = { ...BANK.MORE, wb_mode: 'daylight', ...f };
   const set = (key, to) => { if (!base || JSON.stringify(was[key]) !== JSON.stringify(f[key])) to(f[key]); };   // a setting nobody changed stays as it was
   n.name = f.name; n.slot = 1; n.whole = true; n.hasCells = true; n.later = false;
@@ -215,6 +216,6 @@ const FILMS = Object.fromEntries((
   'SFX200=SFX 200;SUPERIA=Superia 200;TRIX=Tri-X 400;TRIXHC=Tri-X HC;TRIXSHC=Tri-X SHC;ULTRAMAX=UltraMax 400;VIS3200T=Vision3 200T;' +
   'VIS3250D=Vision3 250D;XTRA400=X-Tra 400;XTRA400EXP=X-Tra Exp;XTRA400SCAN=X-Tra Scan').split(';').map((s) => s.split('=')).map(([file, name]) => [crc32(chars(file)), name]));
 
-root.PhotoCode = { empty, sealed, unsealed, readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
+root.PhotoCode = { empty, copy, sealed, unsealed, readNote, writeNote, look, note, line, readRecipes, recipesTxt, RECIPES_MAX, fromPhoto, fromText, isPhoto, isOM3Photo, FILMS };
 if (typeof module !== 'undefined') module.exports = root.PhotoCode;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
