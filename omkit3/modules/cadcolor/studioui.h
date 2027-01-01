@@ -5,6 +5,7 @@
 #include "looks.h"
 #include "mono.h"
 #include "liblist.h"
+#include "groups.h"
 #include "recipemix.h"
 #include "workspace.h"
 #include "caddrv.h"
@@ -36,15 +37,32 @@ struct se_view {
 /* The strip (D81, owner 2026-12-22: the redesign of studio-redesign/round2): the picture on top, one strip at the foot
  * with its sections one over the other (D336), the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
  * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
-#define STRIP_TOOLS 9
+#define STRIP_TOOLS 10
 #define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
 enum strip_sub { SB_NONE, SB_COPY = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* what an action or the tools' row opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
+                 SB_SETS,                   /* the groups (D430): which the one shown is in, a new one, another name, away */
+                 SB_DROP,                   /* ... Delete a group? */
                  SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
 enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
 enum { SO_COUNT = 7 };                      /* a recipe's actions, by strip_item (so_item, stripui.h) */
 extern const signed char so_item[SO_COUNT];
+/* A recipe's parts, as Base's first page has them (D434) */
+enum { NP_ALL, NP_WB, NP_TONE, NP_COLOUR, NP_GRADE, NP_FINISH, NP_COUNT };
+/* The groups, the films among the recipes and a recipe's parts (recgroups.h, parts.h), for the drawing. 0 in studio_style: the panels */
+struct nav_view {
+    const struct groups *gr;
+    int stop;                               /* the dial's: a group, then gr->sets + Colour, Mono, Art, Stock */
+    unsigned any;                           /* a bit for each that has something */
+    int open, naming;                       /* 1 + the group the lists are on; a group's name is being written: 1 + it */
+    const char *(*name)(int item);
+    int (*state)(int item);                 /* 0 a recipe of their own, 1 as it came, 2 changed since; + 4 an import */
+    int (*in)(int item, int set);           /* set -1: any */
+    int src_n;
+    const char *(*src_name)(int s);         /* what a part can be from: 0 nothing */
+    const int *from;                        /* by part, -1 none of them */
+};
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
     int on;
@@ -64,6 +82,8 @@ struct strip_ui {
     int last[2];                            /* the tool last entered: what Copy from offers first */
     int copy_row, copy_tool[2], copy_src[2];
     int set_row;
+    int drop;                               /* SB_DROP: the group */
+    int last_of[2][6];                      /* by place on the tools' row (D434), 1 + the tool of it used last */
 };
 /* The number the front dial changes, from where the strip is: a WP_* (colour) or an MC_* (mono), SP_SHARE (Base's
  * share), or -1 none here. v, l: the recipe as it is */
@@ -78,6 +98,7 @@ int strip_at(int v, int n);                 /* v held in 0..n-1 */
 struct studio_style {
     enum studio_page page;
     struct strip_ui strip;
+    const struct nav_view *nav;
     int starred, letter;
     int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
     int editing;       /* the saved copy (0-based) the workspace's OK replaces; -1 a new copy (OK names it) */

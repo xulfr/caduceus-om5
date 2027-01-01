@@ -451,16 +451,26 @@ void ws_reset(struct ws_draft *d, int p)
     d->dirty = 1;
 }
 
+/* Each tool's settings: one or two runs of parameters */
+static const signed char span[WT_COUNT][6] = {
+    [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1, 0, -1},
+    [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
+    [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, WP_CSAT, WP_CSAT, 0, -1},
+    [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
+    [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_BORDER, 0, -1},
+    [WT_ISO] = {WP_ISO, WP_ISO, 0, -1, 0, -1}};
+
+int ws_same(int t, const struct recipe *a, const struct recipe *b)
+{
+    for (int r = 0; r < 6; r += 2)
+        for (int p = span[t][r]; p <= span[t][r + 1]; p++)
+            if (ws_get(a, p) != ws_get(b, p))
+                return 0;
+    return t != WT_TONE || (a->curve.n == b->curve.n && !memcmp_u8(a->curve.pt, b->curve.pt, 2 * a->curve.n));
+}
+
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
-    /* each tool's settings: one or two runs of parameters */
-    static const signed char span[WT_COUNT][6] = {
-        [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1, 0, -1},
-        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
-        [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
-        [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
-        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_BORDER, 0, -1},
-        [WT_ISO] = {WP_ISO, WP_ISO, 0, -1, 0, -1}};
     struct recipe now;
     int n = 0;
 

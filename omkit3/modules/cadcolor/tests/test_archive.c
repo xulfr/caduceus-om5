@@ -11,6 +11,7 @@
 #define le32 read_little32
 #include "../looks.c"
 #include "../recipemix.c"
+#include "../groups.c"
 #include "../recfile.c"
 #include "../colmap.c"
 #include "../film.c"

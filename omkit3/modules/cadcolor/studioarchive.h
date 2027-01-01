@@ -4,6 +4,8 @@
 #include "looks.h"
 #include "recipemix.h"
 #include "caddrv.h"
+#include "groups.h"
+#include "film.h"
 /* The module's RAM ceiling for colour recipes: "Not saved: too many recipes" */
 #ifndef STUDIO_COPIES
 #define STUDIO_COPIES 100
@@ -29,9 +31,13 @@ struct studio_archive {
     u8 fav[STUDIO_COPIES];
     struct studio_copy copies[STUDIO_COPIES];
     struct studio_blend blends[STUDIO_COPIES];  /* copy i's blend, on 0 for a plain recipe */
+    struct groups gr;                       /* of both libraries' recipes, the films and the camera's modes */
+    u32 came_n;                             /* D433: recipes that brought their film (film_carry) and were changed in the camera, as */
+    struct studio_copy came[FILM_CARRY];    /*   they came: what Restore puts back, found by name */
 };
 int copy_valid(const struct studio_copy *c);    /* every value in its range, a name the camera can show */
 void copy_of(struct studio_copy *c, const struct recipe *r);        /* saved 0 */
+int came_find(const struct studio_archive *a, const char *name);  /* its place in came, -1 none */
 void recipe_of(struct recipe *r, const struct studio_copy *c);
 /* The same settings, names aside */
 int copy_same(const struct studio_copy *a, const struct studio_copy *b);

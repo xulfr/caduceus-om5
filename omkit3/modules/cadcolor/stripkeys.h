@@ -27,12 +27,13 @@ static int sk_lib(void){return mono_visit?mono.page!=MP_EDITOR:style.page!=ST_WO
 static int sk_item(void){return mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;}
 static int sk_kind(void){return sk_lib()&&LR_IS_MODE(sk_item())?SK_STOCK:mono_visit?SK_MONO:SK_COLOUR;}
 /* 0 the lists, then the row: the tools, Copy a tool in, Undo changes; a mode: its settings, Undo changes */
-static int sk_places(void){return sk_kind()==SK_STOCK?3:(mono_visit?MT_COUNT:WT_COUNT)+3;}
+static void nav_style(void);
+static int sk_places(void){return sk_kind()==SK_STOCK?3:mono_visit?SG_N(1)+3:SG_N(0)+2;}     /* colour has no Copy in: Parts does that (D434) */
 static int sk_place(void)
 {
     if(sk_kind()==SK_STOCK)return SK.stk;
     if(sk_lib())return 0;
-    return SK.more?sk_places()-3+SK.more:1+(mono_visit?mono.tool:style.ws_tool);
+    return SK.more?sk_places()-3+SK.more:1+sg_of(mono_visit,mono_visit?mono.tool:style.ws_tool);
 }
 static void sk_say(const char *m){if(mono_visit)mono.message=m;else style.message=m;}
 static int sk_more(void){return SK.more||(sk_kind()==SK_STOCK&&SK.stk==2);}
@@ -71,16 +72,17 @@ static void strip_prepare(void)
     SK.kind=kind;
     unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO;
     if(rs_on)rs_style();else ph_style();
-    if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
+    if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO|(unsigned)archive_writable<<SI_FAV;
     else if(mono_visit){
         int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0),is=lib?mono_item>=0:mono.source>=0;
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&own)<<SI_FAV|(unsigned)(archive_writable&&is)<<SI_NEW;
         can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=1u<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
     }else{
-        int at=lib?style.lib_item:wsd.src,own=at>=imported&&at<nlooks;
+        int at=lib?style.lib_item:wsd.src,own=(at>=imported&&at<nlooks)||(film_at(at)>=0&&colour_film[at]==LF_FILM);
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&own)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
-        can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
+        int st=own?nav_state(at):0;         /* a film keeps its name; in Delete's place it has Remove, edited Restore */
+        can|=(unsigned)(own&&archive_writable&&(!st||st&4))<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)(nlooks>0)<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
     }
     sk_add_over();
@@ -90,6 +92,7 @@ static void strip_prepare(void)
     }
     if(rs_on)can&=1u<<SI_RECIPE|1u<<SI_COPY|1u<<SI_UNDO;
     SK.can=can;
+    nav_style();
     if(se.open&&se.message)sk_say(se.message);
     se_fill();
 }
@@ -195,6 +198,7 @@ static int sk_to_looks(void)
 static int sk_went[2];
 #define SK_FIRST(m) ((m)?MT_TONE:WT_COLOUR)
 static int sk_usual(void){return sk_went[mono_visit]?sk_went[mono_visit]-1:SK_FIRST(mono_visit);}
+static int sk_colour_get(int p);
 static int sk_go(int to)                    /* to a place (sk_places): 0 - refused */
 {
     int from=sk_place(),n=sk_places();
@@ -226,8 +230,9 @@ static int sk_go(int to)                    /* to a place (sk_places): 0 - refus
             ws_again(new?-1:view.cursor);
         }
     }else if(!mono_visit)ws_commit(1);
-    SK.more=to>n-3?to-(n-3):0;
-    if(!SK.more){if(mono_visit)mono.tool=to-1;else style.ws_tool=to-1;}
+    SK.more=to>SG_N(mono_visit)?to-(n-3):0;
+    if(!SK.more){int t=SK.last_of[mono_visit][to-1]?SK.last_of[mono_visit][to-1]-1:sg_of_place[mono_visit][to-1][0];if(to==1)t=sg_of_place[mono_visit][0][0];
+        if(mono_visit)mono.tool=t;else style.ws_tool=t==WT_COLOUR&&sk_colour_get(WP_CSAT)<=RX_SAT_MIN?WT_MIX:t;}      /* without colour: its strength and the channels' weights */
     return 1;
 }
 static void sk_to_rail(void)
@@ -244,17 +249,18 @@ static void sk_enter(int undo)
         return;
     }
     if(sk_kind()==SK_STOCK){if(!se.open)return;}
-    else sk_went[mono_visit]=1+(SK.last[mono_visit]=mono_visit?mono.tool:style.ws_tool);
+    else{int t=SK.last[mono_visit]=mono_visit?mono.tool:style.ws_tool;sk_went[mono_visit]=1+t;SK.last_of[mono_visit][sg_of(mono_visit,t)]=1+t;}
     SK.rail=SK.fold=0;
 }
 
 /* A recipe opens with every tool on its first row and place; the views stay as INFO left them */
-static void sk_fresh(void){for(int t=0;t<STRIP_TOOLS;t++)SK.row[mono_visit][t]=SK.pick[mono_visit][t]=0;}
+static void nav_fresh(void);
+static void sk_fresh(void){for(int t=0;t<STRIP_TOOLS;t++)SK.row[mono_visit][t]=SK.pick[mono_visit][t]=0;nav_fresh();}
 /* Into the recipe shown: the tool used last; a new one starts at Base; a mode has its settings */
 static int sk_edit(int to)                  /* to: that place, 0 the usual one. 0 - refused */
 {
     int mode=sk_kind()==SK_STOCK;
-    if(!to)to=mode||sk_item()<0?1:1+sk_usual();
+    if(!to)to=mode||sk_item()<0?1:1+sg_of(mono_visit,sk_usual());
     if(!mode)sk_fresh();
     SK.sub=SB_NONE;SK.fold=0;
     if(!sk_go(to))return 0;
@@ -269,19 +275,14 @@ static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub
 static void sk_add(int open)
 {
     int to=open?LT_ADD:SK.adding-1;
-    if(open){tab_item[lib.tab]=sk_item();SK.adding=1+lib.tab;}
+    if(open){tab_item[lib.tab]=sk_item();SK.adding=1+lib.tab;grp_from=grp_open;}
+    grp_open=open?0:grp_from;
     SK.sub=SB_NONE;SK.opts=0;
     lib_tab_put(to);
     if(open)tab_item[LT_ADD]=-100;else SK.adding=0;
     library_focus(lib_tab_want());
 }
-static void sk_tab(int steps)               /* the next list, stopping at the ends */
-{
-    if(SK.adding){sk_add(0);return;}
-    int dir=steps<0?-1:1,item=sk_item(),was=lib.tab,at;
-    for(;steps&&(at=lib_tab_place(lib.tab)+dir)>=0&&at<lib_tab_count();steps-=dir)item=lib_tab_turn(item,dir,0);
-    if(lib.tab!=was)library_focus(item);
-}
+static void lib_sync_any(void){if(mono_visit)mono_lib_sync();else lib_sync();}
 static void sk_act(int steps)               /* a recipe's actions, the front dial's: back past the first none is picked */
 {
     if(SK.sub!=SB_OPTIONS)SK.opt=-1;
@@ -300,6 +301,121 @@ static void sk_recipes(int steps)           /* along the list, stopping at its e
     if(to!=sk_item()&&!(SK.sub==SB_CARD&&to<0))library_focus(to);
 }
 
+static void sk_name_from(char *to,const char *name);
+#include "parts.h"
+/* ---- the dial's lists (D430): the groups, then Colour, Mono, Art, Stock ---- */
+static void sk_to_stop(int to)              /* a list, on the one it was left on */
+{
+    static const signed char tabs[NK_COUNT]={LT_COLOUR,LT_MONO,LT_ART,LT_CAMERA};
+    int sets=library.gr.sets,now=nav_stop(),want=-100,it=sk_item();
+    if(to<0||to>=sets+NK_COUNT||!nav_stop_any(to))return;
+    grp_last[now<sets?now:GR_SETS+now-sets]=it<0?it:it+1;
+    grp_open=to<sets?to+1:0;
+    lib_tab_put(grp_open?LT_COLOUR:tabs[to-sets]);
+    it=grp_last[to<sets?to:GR_SETS+to-sets];
+    for(int i=0;i<lib.n;i++){               /* else the first, after New recipe if there is more */
+        int q=lib.row[i];
+        if(it&&q==(it<0?it:it-1)){want=q;break;}
+        if(want==-100||want==LR_NEW||want==LR_NEW_MONO)want=q;
+    }
+    if(want!=-100)library_focus(want);else{grp_open=0;lib_sync_any();}
+}
+static void sk_stops(int steps)             /* round all of them */
+{
+    int n=library.gr.sets+NK_COUNT,at=nav_stop(),was=at,dir=steps<0?-1:1;
+    for(;steps;steps-=dir)do at=(at+n+dir)%n;while(at!=was&&!nav_stop_any(at));
+    if(at!=was)sk_to_stop(at);
+}
+/* The groups' screen: a tick each, then New group */
+static struct groups grp_new;               /* what is to be saved */
+static int nav_near(int it)                 /* the one to be on once this one leaves the list, -100 the list is empty then */
+{
+    lib_sync_any();
+    int at=lib_find(&lib,it);
+    return at<0?-100:at+1<lib.n?lib.row[at+1]:at>0?lib.row[at-1]:-100;
+}
+static const char *nav_say(const char *a,const char *b)
+{
+    static char t[32];u32 n=0;
+    t[0]=0;put_text(t,sizeof(t),&n,a);put_text(t,sizeof(t),&n,b);return t;
+}
+static void nav_tick(int set)               /* the one shown into the group in grp_new, or out of it; saved */
+{
+    const char *name;
+    int it=sk_item(),kind=nav_kind(it,&name),out=set<library.gr.sets&&nav_in(it,set),to=out&&grp_open==set+1?nav_near(it):it;
+    if(kind<0)return;
+    if(out){gr_out(&grp_new,set,kind,name);gr_out(&grp_new,set,kind==GK_FILM?GK_RECIPE:kind,name);}
+    else if(!gr_put(&grp_new,set,kind,name)){sk_say("The groups are full: 200 things in all");return;}
+    if(!grp_save(&grp_new,nav_say(out?"Out of ":"In ",grp_new.name[set])))return;
+    SK.sub=SB_NONE;SK.opts=0;grp_naming=0;
+    if(to==-100)grp_open=0;
+    if(to!=it&&sk_lib())library_focus(to==-100?it:to);
+    if(sk_lib())lib_sync_any();
+    sk_say("Saving to card");
+}
+static void nav_toggle(int set){grp_new=library.gr;nav_tick(set);}
+static void nav_name_it(int set)            /* its name, letter by letter; the number after the last: a new one */
+{
+    char n[LOOK_NAME+1],c[2]={(char)('0'+set),0};
+    u32 k=0;
+    n[0]=0;
+    if(set<library.gr.sets)put_text(n,sizeof(n),&k,library.gr.name[set]);
+    else{put_text(n,sizeof(n),&k,"Group ");put_text(n,sizeof(n),&k,c);}
+    sk_name_from(mono_visit?mono.name:draft_name,n);
+    mono.letter=style.letter=0;grp_naming=set+1;SK.sub=SB_NAME;
+}
+static void nav_named(void)
+{
+    const char *c=mono_visit?mono.name:draft_name;
+    char name[LOOK_NAME+1];
+    int set=grp_naming-1,n=LOOK_NAME;
+    while(n&&c[n-1]==' ')n--;
+    for(int i=0;i<=LOOK_NAME;i++)name[i]=i<n?c[i]:0;
+    if(!n){sk_say("It needs a name");return;}
+    for(int s=0;s<library.gr.sets;s++)if(s!=set&&same_name(library.gr.name[s],name)){sk_say("There is a group of that name");return;}
+    grp_new=library.gr;
+    if(set==library.gr.sets){if(gr_new(&grp_new,name))nav_tick(set);return;}
+    for(int i=0;i<=LOOK_NAME;i++)grp_new.name[set][i]=name[i];
+    if(grp_save(&grp_new,"Group renamed")){grp_naming=0;SK.sub=SB_SETS;sk_say("Saving to card");}
+}
+static void nav_drop(int set)               /* the group goes, what is in it stays where it was made */
+{
+    grp_new=library.gr;gr_drop(&grp_new,set);
+    int open=grp_open==set+1?0:grp_open>set+1?grp_open-1:grp_open,was=grp_open;
+    grp_open=open;
+    if(!grp_save(&grp_new,"Group deleted. Its recipes stay.")){grp_open=was;return;}
+    for(int i=set;i+1<GR_SETS;i++)grp_last[i]=grp_last[i+1];
+    grp_last[GR_SETS-1]=0;
+    SK.sub=SB_SETS;SK.choice=set<library.gr.sets?set:set-1;
+    if(sk_lib())lib_sync_any();
+    sk_say("Saving to card");
+}
+static void nav_hide(int off)               /* a film off the lists, or back */
+{
+    int it=sk_item(),to=off?nav_near(it):it,k=film_at(it);
+    if(k<0)return;
+    grp_new=library.gr;
+    if(!off)gr_out(&grp_new,GR_GONE,GK_FILM,films[k].name);
+    else if(!gr_put(&grp_new,GR_GONE,GK_FILM,films[k].name)){sk_say("Not removed: no room for its name");return;}
+    if(!grp_save(&grp_new,off?"Removed. Add recipes brings it back.":"Back in the list"))return;
+    SK.sub=SB_NONE;
+    if(!off){SK.adding=0;grp_open=0;}
+    if(to==-100){grp_open=0;to=colour_first();}
+    library_focus(to);lib_sync_any();
+    sk_say("Saving to card");
+}
+static void nav_style(void)                 /* for the drawing */
+{
+    static struct nav_view n;
+    n.gr=&library.gr;n.stop=nav_stop();n.any=0;n.open=grp_open;n.naming=grp_naming;
+    for(int i=0;i<library.gr.sets+NK_COUNT;i++)n.any|=(unsigned)nav_stop_any(i)<<i;
+    n.name=nav_name;n.state=nav_state;n.in=nav_in;
+    n.src_name=np_name;n.from=np.from;
+    if(!sk_lib()&&!mono_visit&&style.ws_tool==WT_PARTS)np_sync();
+    n.src_n=np.n;
+    style.nav=&n;
+}
+
 /* ---- where in a tool ---- */
 static int sk_tool(void){return mono_visit?mono.tool:style.ws_tool;}
 static int sk_view(void){int t=sk_tool();return SK.view[mono_visit][t]%strip_views(mono_visit,t);}
@@ -310,7 +426,7 @@ static int sk_param(void)
     struct recipe v;
     int t=sk_tool();
     if(mono_visit)return strip_mono_param(t,sk_view(),sk_row(),sk_at(),&mono.draft);
-    ws_value(&wsd,&v);
+    ws_shown(&wsd,&v);
     return strip_colour_param(t,sk_view(),sk_row(),sk_at(),&v);
 }
 static void sk_mono_set(int c,int v)
@@ -327,7 +443,9 @@ static void sk_mono_key(int control,int steps)      /* a control turned as the p
         return;
     }
 }
-static int sk_colour_get(int p){struct recipe v;ws_value(&wsd,&v);return ws_get(&v,p);}
+/* What the sliders show: a film's part at what the film does (D341), and the first step of a slider opens its part there */
+static int sk_colour_get(int p){struct recipe v;ws_shown(&wsd,&v);return ws_get(&v,p);}
+static void sk_colour_set(int p,int v){if(ws_part(p))ws_part_open(&wsd,ws_part(p));ws_set(&wsd,p,v);}
 static int sk_line(int index){return mono_visit?lib_line_place(index,MONO_PRESETS,mono.count):lib_line_place(index,imported,nlooks);}
 static int sk_line_at(int place){return mono_visit?lib_line_at(place,MONO_PRESETS,mono.count):lib_line_at(place,imported,nlooks);}
 static void sk_cycle(int blend,int steps)   /* Base's looks along their line, stopping at its ends */
@@ -358,7 +476,7 @@ static void sk_pick(int steps)              /* along the line */
     if(style.sheet==SH_HOME){style.sheet_row=sk_clamp(style.sheet_row+steps,0,style.sheet_n-1);return;}
     if(SK.rail){int n=sk_places()-1;sk_go(1+((sk_place()-1+steps)%n+n)%n);return;}
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
-    if(SK.sub==SB_DELETE||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,!notice);return;}
+    if(SK.sub==SB_DELETE||SK.sub==SB_DROP||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,!notice);return;}
     if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;   /* Left, Right: the recipes */
     if(SK.sub==SB_COPY){
         int m=mono_visit,*w=SK.copy_row?&SK.copy_src[m]:&SK.copy_tool[m];
@@ -373,6 +491,7 @@ static void sk_pick(int steps)              /* along the line */
         return;
     }
     if(SK.sub==SB_PHOTO){ph_look_at(ph_view()+(steps>0?1:-1));return;}
+    if(SK.sub==SB_SETS){SK.choice=sk_clamp(SK.choice+steps,0,library.gr.sets-(library.gr.sets==GR_SETS));return;}
     if(!sk_place()){sk_recipes(steps);return;}
     if(sk_kind()==SK_STOCK){
         if(se.open){if(sk_se_slider())se.sel=sk_clamp(se.sel+steps,0,se.n-1);else sk_se_step(se.sel,steps);}
@@ -380,8 +499,9 @@ static void sk_pick(int steps)              /* along the line */
     }
     t=sk_tool();row=sk_row();
     p=strip_picks(mono_visit,t,sk_view(),row);
+    if(!mono_visit&&t==WT_MIX&&!row){ws_edit(&wsd,WP_CSAT,steps);return;}      /* one number, as the border */
     if(row&&t==(mono_visit?MT_FX:WT_FX)){   /* the border is one number: either dial, Left and Right */
-        if(mono_visit)sk_mono_set(MC_BORDER,mono.draft.v[MC_BORDER]+steps);else ws_step(&wsd,WP_BORDER,steps);
+        if(mono_visit)sk_mono_set(MC_BORDER,mono.draft.v[MC_BORDER]+steps);else ws_edit(&wsd,WP_BORDER,steps);
         return;
     }
     if(p){                                  /* the twelve colours are a wheel; every other line stops at its ends */
@@ -409,17 +529,17 @@ static void sk_pick(int steps)              /* along the line */
     switch(t){
     case WT_BASE:
         if(!sk_view()){sk_cycle(row,steps);return;}
-        if(!row)ws_step(&wsd,WP_BASE,steps);
+        if(!row)ws_edit(&wsd,WP_BASE,steps);
         else{                               /* Off, then the camera's bases */
             int mix=sk_colour_get(WP_BASE_MIX),at=mix?1+sk_colour_get(WP_BASE2):0,to=sk_clamp(at+steps,0,RXB_COUNT);
             if(to==at)return;
-            if(!to)ws_set(&wsd,WP_BASE_MIX,0);
-            else{ws_set(&wsd,WP_BASE2,to-1);if(!mix)ws_set(&wsd,WP_BASE_MIX,3);}
+            if(!to)sk_colour_set(WP_BASE_MIX,0);
+            else{sk_colour_set(WP_BASE2,to-1);if(!mix)sk_colour_set(WP_BASE_MIX,3);}
         }
         return;
-    case WT_WB:ws_step(&wsd,WP_WBMODE,steps);return;
-    case WT_FX:ws_step(&wsd,WP_EFFECT,steps);return;
-    case WT_ISO:ws_step(&wsd,WP_ISO,steps);return;
+    case WT_WB:ws_edit(&wsd,WP_WBMODE,steps);return;
+    case WT_FX:ws_edit(&wsd,WP_EFFECT,steps);return;
+    case WT_ISO:ws_edit(&wsd,WP_ISO,steps);return;
     default:return;
     }
 }
@@ -432,14 +552,26 @@ static int sk_rear_param(void)
 static void sk_rear(int steps)
 {
     int p=sk_rear_param();
-    if(p==-1)sk_pick(steps);else if(p>=0&&steps)ws_step(&wsd,p,steps);
+    if(p==-1)sk_pick(steps);else if(p>=0&&steps)ws_edit(&wsd,p,steps);
 }
 static void sk_side(int dir)                /* Left, Right: the item; round HSL's wheel as they point; across the grid, which has none */
 {
     int p=sk_rear_param();
     if(SK.sub==SB_PHOTO)ph_browse(dir);
-    else if(p==WP_AB)ws_step(&wsd,p,dir);
+    else if(p==WP_AB)ws_edit(&wsd,p,dir);
     else sk_pick(p>=0&&sk_tool()==WT_COLOUR?-dir:dir);
+}
+/* Page `page` of the place on the row, a view or another tool */
+static void sk_see(int to);
+static void sk_page(int page)
+{
+    int m=mono_visit,view,t=sg_page_tool(m,sg_of(m,sk_tool()),page,&view);
+    if(t!=sk_tool()){
+        if(!m)ws_commit(1);
+        if(m)mono.tool=t;else style.ws_tool=t;
+        SK.view[m][t]=view;
+        if(!SK.rail)sk_enter(0);
+    }else sk_see(view);
 }
 /* Another view. The wheel and the grid have rows of their own: the place that means the same */
 static void sk_see(int to)
@@ -453,7 +585,7 @@ static void sk_see(int to)
 static void sk_turn(int steps)              /* the number */
 {
     if(!steps)return;
-    if(style.sheet==SH_HOME||((SK.sub==SB_DELETE||SK.sub==SB_BRING)&&!SK.rail)){sk_pick(steps);return;}     /* a question: both dials go along its answers */
+    if(style.sheet==SH_HOME||((SK.sub==SB_DELETE||SK.sub==SB_DROP||SK.sub==SB_BRING||SK.sub==SB_SETS)&&!SK.rail)){sk_pick(steps);return;}     /* a question: both dials go along its answers */
     if(style.sheet)return;
     if(SK.rail){sk_pick(steps);return;}
     if(SK.sub==SB_NAME){
@@ -472,6 +604,7 @@ static void sk_turn(int steps)              /* the number */
         return;
     }
     if(sk_lib())return;
+    if(!mono_visit&&sk_tool()==WT_PARTS){nav_step(sk_at(),steps);return;}
     int p=sk_param();
     if(p<0){if(mono_visit&&sk_tool()==MT_TONING)sk_pick(steps);return;}     /* a line without a number */
     if(mono_visit){
@@ -480,7 +613,7 @@ static void sk_turn(int steps)              /* the number */
         else sk_mono_key(mono.tool==MT_FX?MC_FX_STRENGTH:p,steps);
     }else if(p==SP_SHARE){
         if(wsd.blend!=WS_OFF){int w=sk_clamp(wsd.share+5*steps,0,MIX_MAX);if(w!=wsd.share){wsd.share=w;wsd.dirty=1;}}
-    }else if(p!=WP_BASE_MIX||sk_colour_get(WP_BASE_MIX))ws_step(&wsd,p,steps);
+    }else if(p!=WP_BASE_MIX||sk_colour_get(WP_BASE_MIX))ws_edit(&wsd,p,steps);
 }
 static void sk_back(void)                   /* from the tools to the lists */
 {
@@ -509,7 +642,7 @@ static void sk_updown(int dir)
         else if(SK.sub==SB_COPY){if(at<0)sk_back();else sk_to_rail();}
         return;
     }
-    if(SK.sub==SB_OPTIONS){if(dir>0)SK.sub=SB_NONE;return;}
+    if(SK.sub==SB_OPTIONS&&dir>0){SK.sub=SB_NONE;return;}
     if(SK.sub&&SK.sub!=SB_CARD)return;
     if(!sk_place()){
         if(dir>0)sk_edit(0);
@@ -533,6 +666,7 @@ static void sk_trash(void)
         if(mono_visit)mono.letter=0;else style.letter=0;
         return;
     }
+    if(SK.sub==SB_SETS){if(SK.choice&&SK.choice<library.gr.sets){SK.drop=SK.choice;SK.sub=SB_DROP;SK.choice=0;}return;}
     if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more())return;
     if(sk_kind()==SK_STOCK){
         if(!SK.stk||!se.open)return;
@@ -543,7 +677,7 @@ static void sk_trash(void)
     }
     if(sk_lib()){
         if(sk_item()<0||SK.rail||rs_on)return;
-        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say(lib.tab==LT_FILM?"Films stay as they are":"Not one of your recipes yet");
+        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported&&(film_at(view.cursor)<0||lib.tab==LT_ADD))sk_say("Not one of your recipes yet");
         else if(!archive_writable)sk_say("Recipes read only");
         else{SK.opts=SK.sub==SB_OPTIONS;SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
         return;
@@ -554,7 +688,11 @@ static void sk_trash(void)
             if(t==MT_FX){sk_mono_reset_fx();sk_mono_reset(MC_BORDER);}
             else if(t==MT_BASE){if(mono.mixb>=0)sk_mono_key(MC_MIXB,-1-mono.mixb);}
             else for(int r=0;r<mono_rows(t);r++)sk_mono_reset(mono_control_at(t,r));
-        }else{ws_reset_tool(t);if(t==WT_FX)ws_reset(&wsd,WP_BORDER);}
+        }else for(int i=0;i<3;i++){         /* the whole place */
+            int q=sg_of_place[0][sg_of(0,t)][i];
+            if(q<0||q==WT_PARTS)continue;
+            ws_reset_tool(q);if(q==WT_FX)ws_reset(&wsd,WP_BORDER);if(q==WT_MIX)ws_reset(&wsd,WP_CSAT);
+        }
         sk_say("Reset");
         return;
     }
@@ -572,6 +710,7 @@ static void sk_trash(void)
     }
     struct ws_ctl c={0,0,(signed char)(row?CK_BLEND:CK_START),-1,-1};
     switch(t){
+    case WT_PARTS:np_sync();nav_take(sk_at(),-1);break;       /* as it was opened */
     case WT_BASE:
         if(!sk_view())ws_reset_ctl(&c);
         else if(row){ws_reset(&wsd,WP_BASE2);ws_reset(&wsd,WP_BASE_MIX);}
@@ -587,6 +726,7 @@ static void sk_info(void)
 {
     int t;
     if(SK.sub==SB_PHOTO){ph.about=!ph.about;return;}
+    if(SK.sub==SB_SETS){if(SK.choice&&SK.choice<library.gr.sets)nav_name_it(SK.choice);return;}
     if(style.sheet||(SK.sub&&SK.sub!=SB_CARD))return;
     if(!sk_lib()&&!mono_visit&&wsd.dirty)ws_wb_flush();   /* FW-4: the camera takes a changed WB in this press */
     if(sk_more())return;
@@ -596,7 +736,7 @@ static void sk_info(void)
     }
     if(sk_kind()==SK_STOCK)return;
     t=sk_tool();
-    sk_see((sk_view()+1)%strip_views(mono_visit,t));
+    sk_page((sg_page(mono_visit,t,sk_view())+1)%sg_pages(mono_visit,sg_of(mono_visit,t)));
 }
 
 /* ---- what the actions and the row do ---- */
@@ -663,10 +803,7 @@ static void sk_do(int g)                    /* an action of a recipe's, or of th
         SK.copy_tool[m]=SK.last[m]>0?SK.last[m]:SK_FIRST(m);
         SK.copy_src[m]=sk_clamp(SK.copy_src[m],0,(m?mono.count:nlooks)-1);
         break;
-    case SI_FAV:
-        if(m){mono.op=MO_STAR;mono.op_index=mono.cursor;mono_queue_save();}
-        else{view.cursor=at;queue_library(OP_STAR);}
-        break;
+    case SI_FAV:SK.sub=SB_SETS;SK.choice=0;break;      /* Favourites is the first of the groups */
     case SI_NEW:
         sk_new_from();break;
     case SI_ADD:sk_add(1);break;
@@ -691,6 +828,7 @@ static void sk_do(int g)                    /* an action of a recipe's, or of th
 }
 static void sk_save_name(void)
 {
+    if(grp_naming){nav_named();return;}
     sk_ack=1;
     if(mono_visit){
         int page=mono.page;
@@ -713,14 +851,23 @@ static void sk_delete(void)
     if(mono_visit){
         mono.page=MP_LIBRARY;mono_item=mono.cursor;mono.dirty=0;
         mono.op=MO_DELETE;mono.op_index=mono.cursor;
+        del_to=nav_near(sk_item());
         mono_queue_save();
         return;
     }
     if(!save_free()||studio_apply_job){style.message="Saving to card";return;}
+    int st=nav_state(view.cursor);
+    if(st==IT_CAME){nav_hide(1);return;}
+    del_to=nav_near(view.cursor);
+    if((st&3)==IT_CHANGED){                 /* Restore: of a film, its recipe goes and the film is there again; of an import, as it came */
+        del_said="Restored";
+        del_to=st&IT_IMPORT?NAV_NONE:bank_n+copy_film[view.cursor-imported];
+    }
     if(wsd.src!=view.cursor)ws_aside();     /* another recipe's changes, not saved yet */
     ws_commit_due=0;wsd.dirty=0;ws_keep=0;  /* the draft goes with it */
     style.page=ST_LIBRARY;style.lib_item=view.cursor;
-    queue_library(OP_DELETE);
+    queue_library(st==(IT_CHANGED|IT_IMPORT)?OP_RESTORE:OP_DELETE);
+    if(archive_job!=1){del_to=NAV_NONE;del_said=0;}
 }
 static void sk_copy(void)
 {
@@ -759,6 +906,9 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
     if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
     if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
     if(SK.sub==SB_COPY){sk_copy();return 0;}
+    if(SK.sub==SB_SETS){if(SK.choice<library.gr.sets)nav_toggle(SK.choice);else nav_name_it(library.gr.sets);return 0;}
+    if(SK.sub==SB_DROP){if(SK.choice)nav_drop(SK.drop);else{SK.sub=SB_SETS;SK.choice=SK.drop;}return 0;}
+    if(SK.adding&&!mono_visit&&sk_item()>=0&&sk_item()<nlooks&&colour_film[sk_item()]==LF_GONE){nav_hide(0);return 0;}
     if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
     if(rs_on)return rs_use();
     if(sk_kind()==SK_STOCK){
@@ -800,9 +950,12 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
     if(SK.fold){SK.fold=0;return 0;}
     if(SK.sub==SB_BRING){sk_leave(d);return 1;}         /* unanswered: asked again the next time */
     if(SK.sub){
-        if(SK.sub==SB_COPY){sk_to_rail();return 0;}
+        int was=SK.sub;
+        if(was==SB_COPY){sk_to_rail();return 0;}
         SK.sub=SK.opts&&SK.sub!=SB_OPTIONS?SB_OPTIONS:SB_NONE;
         style.renaming=0;mono.renaming=0;
+        if(grp_naming){grp_naming=0;SK.sub=SB_SETS;}
+        else if(was==SB_DROP){SK.sub=SB_SETS;SK.choice=SK.drop;}
         return 0;
     }
     if(!sk_place()&&SK.adding){sk_add(0);return 0;}
@@ -814,7 +967,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
 /* The keys that wait for the card: 1 - this one does (or left) */
 static int sk_busy(omk_ev_pm_key *d)
 {
-    int mine=mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==3||(archive_job==1&&!(ws_autosave&&style.page==ST_WORKSPACE));   /* 3: D200, the lists move */
+    int mine=mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==3||(archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE));   /* 3: D200, the lists move */
     if(!mine)return 0;
     if(d->key==OMK_KEY_MENU){tail=OMK_KEY_MENU;sk_leave(d);return 1;}
     sk_say("Saving to card");
@@ -847,7 +1000,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     switch(key){
     case OMK_KEY_LEFT:sk_side(-1);break;
     case OMK_KEY_RIGHT:sk_side(1);break;
-    case OMK_KEY_DIAL_REAR:if(sk_listing()||SK.sub==SB_OPTIONS){if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;sk_tab((int)d->steps);}else sk_rear((int)d->steps);break;
+    case OMK_KEY_DIAL_REAR:if(sk_listing()||SK.sub==SB_OPTIONS){if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;if(SK.adding)sk_add(0);else sk_stops((int)d->steps);}else sk_rear((int)d->steps);break;
     case OMK_KEY_DIAL_FRONT:sk_turn((int)d->steps);break;
     case OMK_KEY_UP:if(SK.sub!=SB_BRING)sk_updown(-1);break;
     case OMK_KEY_DOWN:if(SK.sub!=SB_BRING)sk_updown(1);break;
@@ -908,18 +1061,18 @@ static void sk_wheel(const struct st_hit *h,int x,int y)
     int z=h->idx,at=0,sat,by;
     if(sk_tool()==WT_COLOUR){
         sat=strip_hsl_at(h,x,y,z,&at);SK.row[0][WT_COLOUR]=0;
-        if(sk_colour_get(WP_SAT+z)!=sat)ws_set(&wsd,WP_SAT+z,sat);
-        if(sk_colour_get(WP_HUE+z)!=at)ws_set(&wsd,WP_HUE+z,at);
+        if(sk_colour_get(WP_SAT+z)!=sat)sk_colour_set(WP_SAT+z,sat);
+        if(sk_colour_get(WP_HUE+z)!=at)sk_colour_set(WP_HUE+z,at);
         return;
     }
     sat=strip_wheel_at(h,x,y,&at);
     SK.pick[0][WT_SPLIT]=z;SK.row[0][WT_SPLIT]=0;
-    if(sk_colour_get(z>2?WP_GSAT:WP_TINT+2*z+1)!=sat)ws_set(&wsd,z>2?WP_GSAT:WP_TINT+2*z+1,sat);
+    if(sk_colour_get(z>2?WP_GSAT:WP_TINT+2*z+1)!=sat)sk_colour_set(z>2?WP_GSAT:WP_TINT+2*z+1,sat);
     if(!sat)return;                         /* the middle has no direction: the hue stays */
     ws_value(&wsd,&r);
     by=at-ws_grade_deg(ws_grade_pos(&r,z))/10;
     if(by>18)by-=36;else if(by<-18)by+=36;
-    if(by)ws_step(&wsd,z>2?WP_GHUE:WP_TINT+2*z,by);
+    if(by)ws_edit(&wsd,z>2?WP_GHUE:WP_TINT+2*z,by);
 }
 static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the WB grid at x, y */
 {
@@ -930,8 +1083,8 @@ static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the 
         if(h->w<=0)return;
         int ab=(x-h->x)*(ws_hi(WP_AB)-ws_lo(WP_AB))/h->w+ws_lo(WP_AB),gm=(h->y+h->w*2/3-y)*(ws_hi(WP_GM)-ws_lo(WP_GM))/(h->w*2/3)+ws_lo(WP_GM);
         ab=sk_clamp(ab,ws_lo(WP_AB),ws_hi(WP_AB));gm=sk_clamp(gm,ws_lo(WP_GM),ws_hi(WP_GM));
-        if(sk_colour_get(WP_AB)!=ab)ws_set(&wsd,WP_AB,ab);
-        if(sk_colour_get(WP_GM)!=gm)ws_set(&wsd,WP_GM,gm);
+        if(sk_colour_get(WP_AB)!=ab)sk_colour_set(WP_AB,ab);
+        if(sk_colour_get(WP_GM)!=gm)sk_colour_set(WP_GM,gm);
         return;
     }
     if(h->kind==HIT_WHEEL){sk_wheel(h,x,y);return;}
@@ -940,7 +1093,7 @@ static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the 
     if(p<0||p==SP_SHARE)return;
     v=studio_hit_value(h,x,y);
     if(mono_visit)sk_mono_set(p,v);
-    else if(sk_colour_get(p)!=v)ws_set(&wsd,p,v);
+    else if(sk_colour_get(p)!=v)sk_colour_set(p,v);
 }
 /* Where the line stands, as HIT_ITEM counts its places */
 static int sk_now(void)
@@ -948,7 +1101,7 @@ static int sk_now(void)
     int t,row;
     if(style.sheet==SH_HOME)return style.sheet_row;
     if(SK.sub==SB_NAME)return mono_visit?mono.letter:style.letter;
-    if(SK.sub==SB_DELETE||SK.sub==SB_BRING)return SK.choice;
+    if(SK.sub==SB_DELETE||SK.sub==SB_DROP||SK.sub==SB_BRING||SK.sub==SB_SETS)return SK.choice;
     if(SK.sub==SB_COPY)return SK.copy_row?SK.copy_src[mono_visit]:SK.copy_tool[mono_visit];
     if(SK.sub==SB_SETTINGS)return SK.set_row==2?studio_palette_now():style.home[SK.set_row]<0?HOME_DEFAULT:style.home[SK.set_row];
     if(SK.sub==SB_PHOTO)return ph.on;
@@ -963,10 +1116,11 @@ static int sk_now(void)
     case WT_WB:return row&&!sk_view()?sk_at():sk_colour_get(WP_WBMODE);
     case WT_DETAIL:return sk_colour_get(WP_GRAIN_TYPE);
     case WT_ISO:return sk_colour_get(WP_ISO);
+    case WT_PARTS:return sk_at();
     default:return sk_colour_get(WP_EFFECT);
     }
 }
-static int sk_near(const struct st_hit *h,int x,int y){struct recipe r;ws_value(&wsd,&r);return strip_hsl_near(h,&r,x,y);}
+static int sk_near(const struct st_hit *h,int x,int y){struct recipe r;ws_shown(&wsd,&r);return strip_hsl_near(h,&r,x,y);}
 static void sk_tap(omk_ev_pm_key *d,int x,int y)
 {
     struct st_hit h;
@@ -985,8 +1139,8 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         if(sk_place()?sk_go(h.idx):sk_edit(h.idx)){SK.rail=1;sk_enter(t);}
         return;
     case HIT_VIEW:
-        if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;sk_tab(h.idx-lib_tab_place(lib.tab));return;}
-        if(!sk_lib()&&!SK.more)sk_see(h.idx);
+        if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;if(SK.adding)sk_add(0); else sk_to_stop(h.idx);return;}
+        if(!sk_lib()&&!SK.more)sk_page(h.idx);
         return;
     case HIT_SECTOR:
         SK.rail=0;
@@ -994,6 +1148,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         else if(sk_lib()){if(h.idx<lib.n){if(lib.row[h.idx]!=sk_item())library_focus(lib.row[h.idx]);else sk_info();}}   /* the one shown: its card */
         else{
             if(h.w>0&&!mono_visit&&sk_tool()==WT_COLOUR)h.idx=sk_near(&h,x,y);
+            if(!mono_visit&&sk_tool()==WT_PARTS&&h.idx&&h.idx==sk_at()){int to=1+h.idx;if(sk_go(to)){SK.rail=1;sk_enter(0);}return;}     /* the one picked: its tool */
             SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* a tile or a part of it, on Detail */
         return;
     case HIT_CTL:
@@ -1013,6 +1168,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         if(h.idx==OMK_KEY_UP||h.idx==OMK_KEY_DOWN)sk_updown(h.idx==OMK_KEY_UP?-1:1);
         else if(h.idx==OMK_KEY_INFO)sk_info();
         else if(h.idx==OMK_KEY_REC)ph_update();
+        else if(h.idx==OMK_KEY_DELETE)sk_trash();
         else if(h.idx==OMK_KEY_MENU&&SK.sub!=SB_BRING&&(SK.sub||style.sheet||sk_place())){u32 was=tail;sk_menu(d);tail=was;}     /* a step back, never out */
         return;
     case HIT_ACT:                           /* tapped once it is picked and named, again it is done */
@@ -1023,6 +1179,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         t=sk_tool();
         if(style.sheet){sk_pick(h.idx-sk_now());return;}
         SK.rail=0;
+        if(!SK.sub&&!mono_visit&&!sk_lib()&&!SK.more&&t==WT_PARTS){np_sync();if(h.idx<np.n&&!nav_take(sk_at(),h.idx))sk_say("This film only goes whole");return;}
         if(SK.sub==SB_PHOTO){
             ph_look_at(h.idx);
             return;
@@ -1035,7 +1192,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
                 se.sel=h.sector;
             }else if(SK.sub==SB_NONE&&!sk_lib())SK.row[mono_visit][t]=h.sector;
         }
-        if(!SK.sub&&!mono_visit&&sk_place()&&sk_kind()!=SK_STOCK&&t==WT_DETAIL)ws_step(&wsd,WP_GRAIN_TYPE,h.idx-sk_now());     /* the arrows beside grain's type */
+        if(!SK.sub&&!mono_visit&&sk_place()&&sk_kind()!=SK_STOCK&&t==WT_DETAIL)ws_edit(&wsd,WP_GRAIN_TYPE,h.idx-sk_now());     /* the arrows beside grain's type */
         else sk_pick(h.idx-sk_now());
         return;
     default:return;
@@ -1052,7 +1209,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     case OMK_TOUCH_TAP:case OMK_TOUCH_DOUBLE:case OMK_TOUCH_SLIDE:break;
     default:return 1;
     }
-    if(mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==1&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
+    if(mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
     style.message=0;mono.message=0;sk_ack=0;
     strip_prepare();
     if((u32)d->steps==OMK_TOUCH_SLIDE){
@@ -1064,8 +1221,13 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
             int k=studio_hit(sk_x0,sk_y0,&sk_held);
             sk_holding=(k==HIT_BAR||k==HIT_GRID||k==HIT_WHEEL)&&!style.sheet&&!SK.sub?1:2;
         }
-        if(sk_holding==2)return 1;
-        sk_value(&sk_held,x,y);
+        if(sk_holding==2){                  /* the recipes follow a finger along them */
+            if(!sk_listing())return 1;
+            int dx=x-sk_x0;
+            if(sk_y0<290||sk_y0>430)return 1;
+            if(dx>90||dx<-90){sk_recipes(dx>0?-1:1);sk_x0=x;sk_y0=y;}
+            else return 1;
+        }else sk_value(&sk_held,x,y);
     }else sk_tap(d,x,y);
     if(visit)sk_draw();
     return 1;

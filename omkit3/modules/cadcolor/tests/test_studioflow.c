@@ -19,6 +19,7 @@
 #define le32 read_little32
 #include "../looks.c"
 #include "../colmap.c"
+#include "../groups.c"
 #include "../recfile.c"
 #include "../lookbank.c"
 #include "../studioarchive.c"

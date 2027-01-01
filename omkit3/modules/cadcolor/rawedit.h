@@ -1,16 +1,16 @@
 /* Recipes on a RAW in Play (part of cadcolor.c, as stripkeys.h; CADDRV's event "caddrv.raw_edit", ext/caddrv/raw.c).
  * On the Yes / No preview of the camera's RAW Data Edit > Current the front dial goes through one of Studio's lists, the
- * rear dial to the next list (Colour, Film, Mono): the films, and your recipes in the order Studio shows them, before the first one
+ * rear dial to the next list (Colour, Mono): your recipes and the films in the order Studio shows them, before the first one
  * "the profile in use" (the camera's own heading). The look goes to CADDRV (raw_look) and into `preview`, as a strip
  * look over Live View does; no profile, no camera setting and no file changes. That is without Studio's own screens over the
  * preview ([CADCOLOR] raw_studio = off, or a camera that did not show them); with them the dials open those, below */
-#define RAW_LISTS 3
+#define RAW_LISTS 2
 static struct lib_list raw_list;
 static int raw_tab, raw_row[RAW_LISTS], raw_n;  /* the list, the row in each: -1 the profile in use; the rows it has */
 static u32 raw_done;                        /* core task: the look whose tables are in force */
 
-static const u8 raw_tabs[RAW_LISTS] = {LT_COLOUR, LT_FILM, LT_MONO};
-static const char *const raw_words[RAW_LISTS] = {"Colour: ", "Film: ", "Mono: "};
+static const u8 raw_tabs[RAW_LISTS] = {LT_COLOUR, LT_MONO};
+static const char *const raw_words[RAW_LISTS] = {"Colour: ", "Mono: "};
 
 /* The recipes of list t into raw_list: raw_n of them, the first at raw_list.row[0] */
 static void raw_build(int t)
@@ -19,6 +19,7 @@ static void raw_build(int t)
     int split = lib_split, n = 0;
 
     lib_split = 1;                          /* no Settings row */
+    lib_group_n = -1;
     lib_kinds(&c, &m);
     lib_build(&raw_list, raw_tabs[t], &c, &m, 0);
     if (raw_list.tab != raw_tabs[t])
@@ -188,7 +189,8 @@ static int rs_item = -1;                    /* where its lists were left, from o
 static char rs_said[64];
 
 #define RS_STATE(X) X(style) X(wsd) X(sk_first) X(mono) X(sk_mfirst) X(view) X(mono_item) X(mono_visit) X(no_dest) X(lib_scroll) \
-    X(mono_scroll) X(tab_item) X(ws_channel) X(ws_zone) X(sk_went) X(ws_keep) X(ws_named) X(ws_id) X(sk_ack) X(sk_drop) X(tail)
+    X(mono_scroll) X(tab_item) X(ws_channel) X(ws_zone) X(sk_went) X(ws_keep) X(ws_named) X(ws_id) X(sk_ack) X(sk_drop) X(tail) X(grp_open) \
+    X(grp_last) X(grp_naming) X(np)
 static struct {
 #define X(v) __typeof__(v) v##_;
     RS_STATE(X)
@@ -296,7 +298,7 @@ static int rs_give(void)
            looks[sk_lib() ? it : wsd.src < 0 ? 0 : wsd.src].name;
     rs_says(name, edited);
     title[0] = 0;
-    put_text(title, sizeof(title), &n, raw_words[lib.tab == LT_MONO ? 2 : lib.tab == LT_FILM ? 1 : 0]);
+    put_text(title, sizeof(title), &n, raw_words[lib.tab == LT_MONO]);
     put_text(title, sizeof(title), &n, rs_said + 9);        /* past "Preview: " */
     raw_gen = 0;
     for (int i = 0; i <= LOOK_NAME; i++)
@@ -426,6 +428,9 @@ static int rs_open(void)
         SK.opt = -1;
         ws_keep = 0;
         wsd.dirty = 0;
+        grp_open = grp_naming = 0;
+        for (int i = 0; i < GR_SETS + NK_COUNT; i++)
+            grp_last[i] = 0;
         for (int i = 0; i < LIB_TABS_ALL; i++)
             tab_item[i] = -100;
         mono_open(&mono, &mono_lib, 0, -1);

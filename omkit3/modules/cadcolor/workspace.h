@@ -103,8 +103,9 @@ int ws_part_take(struct ws_draft *d, const struct recipe *from, int part);
 void ws_reset(struct ws_draft *d, int p);
 
 /* Tools and their controls */
-enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_ISO, WT_COUNT };   /* the rail's order (owner
-                                                                  2026-12-14: light, then colour, then detail) */
+enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_ISO, WT_COUNT, WT_PARTS = WT_COUNT };   /* the rail's order (owner
+                                                                  2026-12-14: light, then colour, then detail); WT_PARTS: the strip's page of
+                                                                  where each part comes from (D434), no tool of the panels */
 enum ws_kind {
     CK_NUM,                                 /* one value, either dial */
     CK_PAIR,                                /* front and rear values (a tint: colour and strength) */
@@ -154,6 +155,8 @@ const char *ws_text(const struct recipe *v, int p, char buf[16]);
 /* Paste from (owner roadmap, as Lightroom's sync): tool t's settings set to src's, the other tools' left as they are.
  * The number of settings that changed; 0 for Base (no settings of its own) */
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src);
+/* 1 - tool t is set the same in both */
+int ws_same(int t, const struct recipe *a, const struct recipe *b);
 
 
 #endif

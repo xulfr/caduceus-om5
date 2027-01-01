@@ -64,6 +64,20 @@ int copy_same(const struct studio_copy *a, const struct studio_copy *b)
            bytes_same(a->curve.pt, b->curve.pt, 2u * a->curve.n);
 }
 
+int came_find(const struct studio_archive *a, const char *name)
+{
+    for (u32 i = 0; i < a->came_n; i++) {
+        const char *n = a->came[i].look.name;
+        int k = 0;
+
+        while (k < LOOK_NAME && n[k] && n[k] == name[k])
+            k++;
+        if (k == LOOK_NAME || n[k] == name[k])
+            return (int)i;
+    }
+    return -1;
+}
+
 static u32 curve_put(u8 *out, const struct rx_curve *c)
 {
     u32 n = c->n <= RC_POINTS ? c->n : 0;

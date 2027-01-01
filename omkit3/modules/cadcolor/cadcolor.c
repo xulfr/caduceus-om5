@@ -43,6 +43,8 @@
 #include "shelfui.h"
 #include "editui.h"
 #include "studioui.h"
+#include "filmfit.h"
+#include "toolrow.h"
 #include "studioarchive.h"
 #include "recipemix.h"
 #include "custom.h"
@@ -190,7 +192,7 @@ static u32 job_visit;
 static int save_free(void);
 /* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
-enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_BRING };
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_BRING, OP_GROUPS, OP_RESTORE };     /* the last two the strip's (recgroups.h) */
 static int archive_op, op_index;
 static volatile int renamed;                  /* a rename is on the card: the look's index + 1, for the core task (renamed_step) */
 static char renamed_was[LOOK_NAME];
@@ -1424,6 +1426,7 @@ static void art_scan(void)
 static int colour_first(void)
 {
     for(int i=imported;i<nlooks;i++)if(!lib_bw[i])return i;
+    for(int i=bank_n;lib_film_row && i<imported;i++)if(lib_film_row[i]==LF_FILM && !lib_bw[i])return i;
     return film_looks?bank_n:nlooks>imported?imported:0;
 }
 /* The recipe that is item i of Add already, its name aside: its index, -1 none */
@@ -1444,9 +1447,14 @@ static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
     c->n=nlooks;c->looks=imported;c->fav=colour_favs();
     m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;
 }
+static int grp_open;                        /* the strip: 1 + the group the lists are on, 0 one of Colour, Mono, Art, Stock */
+static int grp_items(int set,short *out),nav_in(int item,int set);      /* recgroups.h */
 static void lib_tab_put(int t)
 {
+    static short group[GR_ITEMS];
     struct lib_kind c,m;
+    lib_group=group;
+    lib_group_n=style.strip.on && grp_open && t!=LT_ADD?grp_items(grp_open-1,group):-1;
     art_scan();
     if(t==LT_STOCK || t==LT_ART)stock_scan();            /* lazily: only Stock lists the camera's modes */
     lib_split=style.strip.on;               /* the strip: Camera and Art apart (D96) */
@@ -1456,6 +1464,7 @@ static void lib_tab_put(int t)
 static void lib_tab_build(int item)
 {
     lib_split=style.strip.on;
+    if(grp_open && !nav_in(item,grp_open-1))grp_open=0;     /* something that is not in the group */
     int t=lib_tab_of(item,imported,nlooks);
     if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
     lib_tab_put(t);
@@ -1992,7 +2001,7 @@ static int mono_draw(void)
     ms.page = mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME : ST_LIBRARY;
     ms.mono = 1;
     ms.mono_ui = &mono;
-    ms.strip = style.strip;
+    ms.strip = style.strip;ms.nav = style.nav;
     ms.ws_peek = style.ws_peek;            /* R5-15 */
     ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
     ms.photo_can = style.photo_can;ms.photo_on = style.photo_on;ms.photo_cover = style.photo_cover;
@@ -2074,6 +2083,8 @@ static void mono_match(u32 k)
     }
 }
 static int save_free(void){return !archive_job && !mono_job;}
+static void nav_landed(int gone);           /* the recipe at that index is no more: on to del_to */
+static void cp_give_back(void);
 /* D167: a save asked for while the camera uses the card (photos still being written) waits for it, the job still under way:
  * the write would refuse, and the recipe was "not saved". The core task's step does it then (save_waits) */
 static int persist_due, mono_due;
@@ -2084,7 +2095,7 @@ static void mono_persist(void *arg)
     if (mono_due)
         return;
     /* the file holds both kinds: the colour recipes as they are on the card, which the UI task may not have taken over yet */
-    mono_job = recipes_write(api, self, archive_job == 2 || archive_job == 3 ? &pending_library : &library, &mono_pending) ? 2 : -1;
+    mono_job = recipes_write(api, self, &pending_library, &mono_pending) ? 2 : -1;    /* made in mono_queue_save */
 }
 static void mono_collect(void)
 {
@@ -2097,6 +2108,7 @@ static void mono_collect(void)
     if (state == 2) {
         old = mono_lib;
         mono_lib = mono_pending;
+        library.gr = pending_library.gr;
         mono_commit(&mono_job_ui, &old, &mono_lib, mono_applied, mono_gone);
         if(mono_stay){                      /* the strip: still in its tools, renamed or a copy just made */
             const char *said=mono_job_ui.op==MO_COPY?mono_said:0;
@@ -2121,7 +2133,10 @@ static void mono_collect(void)
             mono_own[mono_saved_slot]=0;
         }
         mono_sync();
-        if(mono_job_ui.op==MO_DELETE)mono_aside_deleted(mono_job_ui.op_index);
+        if(mono_job_ui.op==MO_DELETE){
+            mono_aside_deleted(mono_job_ui.op_index);
+            if(same_visit)nav_landed(nlooks+mono_job_ui.op_index);
+        }
     }
     mono_stay=0;
     if(state==-1 && mono_saved_slot>=0)mono_leave_for(&mono_job_ui,2);
@@ -2132,7 +2147,6 @@ static void mono_collect(void)
         mono.message = "Card write failed";
     mono_job = 0;
 }
-static void cp_give_back(void);
 static void mono_end(void)
 {
     cp_give_back();                         /* round 28: MENU over a stock mode shown - the mode found back */
@@ -2278,11 +2292,22 @@ static void library_focus(int item)
     if(mono_visit)mono_draw();else shelf_draw();
 }
 
+static u8 colour_bw[LOOK_MAX+FILM_MAX+STUDIO_COPIES];      /* a recipe on a black and white film (lib_bw) */
+#include "recgroups.h"
 static int mono_queue_save(void)
 {
     if(!archive_writable){mono.message="Recipes read only";return 0;}
     if(!save_free()){mono.message="Saving to card - try again";return 0;}
     if(!mono_prepare(&mono,&mono_lib,&mono_pending))return 0;
+    pending_library=library;                /* the file holds both kinds, and the groups both kinds' names */
+    if(mono.op_index>=MONO_PRESETS && mono.op_index<MONO_PRESETS+(int)mono_lib.count){
+        const char *name=mono_at(&mono_lib,mono.op_index)->name;
+        struct groups *g=&pending_library.gr;
+        if(mono.op==MO_RENAME)gr_rename(g,GK_MONO,name,mono_pending.copies[mono.op_index-MONO_PRESETS].name);
+        else if(mono.op==MO_DELETE)gr_forget(g,GK_MONO,name);
+        else if(mono.op==MO_STAR){if(mono_pending.fav[mono.op_index])gr_put(g,0,GK_MONO,name);else gr_out(g,0,GK_MONO,name);}
+    }
+    mono_fav_sync(&mono_pending,&pending_library.gr);
     mono_job_ui=mono;mono_job_visit=visit;mono_job=1;
     if(api->defer(self,mono_persist,0)){
         mono_job=0;mono.message="Busy - try again";return 0;
@@ -2670,7 +2695,6 @@ static int mono_keys(omk_ev_pm_key *d)
     return 1;
 }
 
-static u8 colour_bw[LOOK_MAX+FILM_MAX+STUDIO_COPIES];      /* a recipe on a black and white film (lib_bw) */
 static void sync_copies(void)
 {
     for (u32 i=0;i<library.count;i++) {    /* all of them: a rename or delete changes earlier copies */
@@ -2685,6 +2709,17 @@ static void sync_copies(void)
     nlooks=imported+(int)library.count;
     for(int t=0;t<LIB_TABS_ALL;t++)if(was && tab_item[t]>=was)tab_item[t]+=nlooks-was;     /* the mono recipes come after these (D332) */
     lib_bw=colour_bw;
+    nav_sync();
+}
+/* A recipe is gone, the later ones one place down: the lists on what was beside it, its group or list the same */
+static void library_focus(int item);
+static void nav_landed(int gone)
+{
+    int to=del_to;
+    del_to=NAV_NONE;
+    if(!style.strip.on || to==NAV_NONE || !visit)return;
+    if(to==-100){grp_open=0;return;}
+    library_focus(to>gone?to-1:to);
 }
 static int bring_n,bring_add,bring_full;            /* recipes of the safety copy that a file from a computer lacks (recfile.h) */
 static void persist_library(void *arg)
@@ -2704,6 +2739,9 @@ static void library_focus(int item);
 static void collect_job_as(int state)
 {
     int gone_bw=archive_op==OP_DELETE?colour_bw[op_index]:0;
+    if(archive_op==OP_GROUPS && state!=2){  /* as they were before */
+        library.gr=grp_was;fav_sync(&library);mono_fav_sync(&mono_lib,&library.gr);sync_copies();
+    }
     if(state==2){
         library=pending_library;
         if(archive_op==OP_DELETE)
@@ -2752,10 +2790,10 @@ static void collect_job_as(int state)
             if(!ws_autosave)ws_keep=0;
             if(drafts && (!ws_op || ws_gen==commit_gen))wsd.dirty=0;   /* changed since: the next save takes them */
         }
-        if(archive_op==OP_DELETE)aside_deleted(op_index);
+        if(archive_op==OP_DELETE){aside_deleted(op_index);if(visit==job_visit)nav_landed(op_index);}
         if(ws_op && !drafts && (archive_op==OP_COPY || archive_op==OP_REPLACE))
             aside_saved(commit_id,commit_gen,archive_op==OP_COPY?nlooks-1:-1);
-        if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_BRING && !ws_autosave){
+        if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_BRING && archive_op!=OP_GROUPS && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             if(!(style.strip.on && archive_op==OP_RENAME && style.page==ST_WORKSPACE))   /* renamed from its More: still there */
                 style.page=ST_LIBRARY;
@@ -2767,10 +2805,11 @@ static void collect_job_as(int state)
     copy_applied=-1;
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Recipes added"};
-        *(mono_visit?&mono.message:&style.message)=state!=2?archive_op==OP_BRING && bring_full?"No room - delete some first":"Card write failed":archive_op==OP_BRING && !bring_add?"Left out":done[archive_op];
+        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Recipes added","","Restored"};
+        *(mono_visit?&mono.message:&style.message)=state!=2?archive_op==OP_BRING && bring_full?"No room - delete some first":"Card write failed":archive_op==OP_BRING && !bring_add?"Left out":archive_op==OP_GROUPS?grp_said:archive_op==OP_DELETE && del_said?del_said:done[archive_op];
     }
     ws_autosave=ws_op=0;
+    del_to=NAV_NONE;del_said=0;
     __asm__ volatile("" ::: "memory");      /* all of it before the job is free: the UI task may queue the next one at once */
     archive_job=0;
 }
@@ -2810,6 +2849,7 @@ static int take_name(char name[LOOK_NAME+1],int self)
     for(int j=imported;j<nlooks;j++)if(j!=self && same_name(name,shelf_names[j])){
         style.message="Name already in use";return 0;
     }
+    if(self>=0 && style.strip.on && film_named(name)>=0 && !same_name(name,shelf_names[self])){style.message="Name already in use";return 0;}   /* a film's */
     return 1;
 }
 static void queue_library(int op)
@@ -2833,11 +2873,14 @@ static void queue_library(int op)
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.blends[pending_library.count]=blend;
         pending_library.count++;
+        if(style.strip.on && film_at(wsd.src)>=0 && same_name(c->look.name,shelf_names[wsd.src]))
+            gr_put(&pending_library.gr,GR_EDITED,GK_FILM,c->look.name);     /* an edit of the film, in its place */
     }else if(op==OP_REPLACE){               /* the copy being edited, in place: its name, index and favourite stay */
         c0=style.editing;at=imported+c0;
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         struct studio_copy *c=&pending_library.copies[c0];
         char name[LOOK_NAME+1];
+        nav_came(&pending_library,c0);
         for(int j=0;j<=LOOK_NAME;j++)name[j]=c->look.name[j];
         c->look=style.draft;
         for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
@@ -2854,11 +2897,14 @@ static void queue_library(int op)
         if(same_name(pending_library.copies[c0].look.name,shelf_names[at])){
             style.page=ST_LIBRARY;style.renaming=0;style.message="Name unchanged";return;
         }
+        nav_came(&pending_library,c0);
+        nav_renamed(&pending_library,library.copies[c0].look.name,pending_library.copies[c0].look.name);
         pending_library.copies[c0].saved=recipes_next();
     }else if(op==OP_DELETE){
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         /* Applying a look moves through the core task: delete waits for it, so its index cannot be renumbered */
         if(studio_apply_job){style.message="Applying - try again";return;}
+        nav_deleted(&pending_library,c0);
         for(u32 j=(u32)c0;j+1<library.count;j++){
             pending_library.copies[j]=library.copies[j+1];pending_library.blends[j]=library.blends[j+1];
         }
@@ -2872,7 +2918,13 @@ static void queue_library(int op)
         }
         for(int j=c0;j+1<STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
         pending_library.fav[STUDIO_COPIES-1]=0;
-    }else *colour_fav(&pending_library,at)^=1;
+    }else if(op==OP_RESTORE){
+        int was=c0>=0 && c0<(int)library.count?came_find(&library,library.copies[c0].look.name):-1;
+        if(was<0){style.message="Not a saved copy";return;}
+        pending_library.copies[c0]=library.came[was];pending_library.copies[c0].saved=recipes_next();
+        pending_library.blends[c0].on=0;
+    }else if(op!=OP_GROUPS)*colour_fav(&pending_library,at)^=1;
+    if(op!=OP_STAR)fav_sync(&pending_library);
     archive_op=op;op_index=at;job_visit=visit;archive_job=1;
     if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
     else style.message="Saving to card";
@@ -2941,6 +2993,11 @@ static int colour_named(const char *name,void *ctx)
 static void new_name(void)
 {
     if(wsd.src<0 && ws_named[0]){for(int j=0;j<=LOOK_NAME;j++)draft_name[j]=ws_named[j];return;}
+    if(style.strip.on && film_at(wsd.src)>=0 && colour_film[wsd.src]!=LF_EDITED){     /* an edit of a film is the film, edited (D432) */
+        for(int j=0,end=0;j<LOOK_NAME;j++){end|=!shelf_names[wsd.src][j];draft_name[j]=end?' ':shelf_names[wsd.src][j];}
+        draft_name[LOOK_NAME]=0;
+        return;
+    }
     if(wsd.src>=0 && wsd.src<imported){
         recipe_name(draft_name,shelf_names[wsd.src],colour_named,0);
         for(int j=0,end=0;j<LOOK_NAME;j++){end|=!draft_name[j];if(end)draft_name[j]=' ';}
@@ -5116,6 +5173,7 @@ static void load_looks(void)
             shelf_names[k][j] = j < LOOK_NAME ? looks[k].name[j] : 0;
     }
     imported = bank_n;
+    style.strip.on = strip_ui();
     archive_writable = recipes_read(api, self, &library, &mono_lib);
     load_films();
     ph_find_service();
@@ -5130,7 +5188,6 @@ static void load_looks(void)
         frame = (u8 *)frame_mem;
     }
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
-    style.strip.on = strip_ui();
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     lib_cells_on = api->cfg_bool(self, "lib_cells", 1);

@@ -4,6 +4,10 @@
 const unsigned char *lib_stock_mode, *lib_stock_hidden;
 int lib_no_art;
 int lib_split, lib_raw;
+const unsigned char *lib_film_row;
+const char *(*lib_name_of)(int item);
+const short *lib_group;
+int lib_group_n = -1;
 
 int lib_film_at = -1;
 const unsigned char *lib_bw;
@@ -14,7 +18,7 @@ static int dial_lists(signed char t[LIB_TABS_ALL])
     int n = 0;
 
     t[n++] = LT_COLOUR;
-    if (lib_film_at >= 0)
+    if (lib_film_at >= 0 && !lib_film_row)
         t[n++] = LT_FILM;
     t[n++] = LT_MONO;
     if (lib_raw)
@@ -77,6 +81,8 @@ int lib_tab_of(int item, int adds, int colours)
         return LT_MONO;
     if (item < 0)
         return LT_COLOUR;
+    if (item < colours && lib_film_row && lib_film_row[item])
+        return lib_film_row[item] != LF_FILM ? LT_ADD : lib_bw && lib_bw[item] ? LT_MONO : LT_COLOUR;
     if (item < adds)
         return lib_film_at >= 0 && item >= lib_film_at ? LT_FILM : LT_ADD;
     if (item >= colours && item < colours + MONO_PRESETS)
@@ -98,8 +104,45 @@ int lib_line_at(int place, int adds, int n)
 static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first, int fav, int film)
 {
     for (int i = k->looks; i < k->n; i++)
-        if ((k->fav[i] != 0) == fav && (film < 0 || (lib_bw && lib_bw[i]) == film))
+        if ((lib_film_row ? fav : (k->fav[i] != 0) == fav) && (film < 0 || !lib_film_row || !lib_film_row[i]) &&
+            (film < 0 || (lib_bw && lib_bw[i]) == film))
             lib_put(l, first + i);
+}
+
+/* -1, 0, 1 as strcmp, capitals as small letters */
+static int lib_order(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        int p = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, q = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+
+        if (p != q)
+            return p < q ? -1 : 1;
+        if (!p)
+            return 0;
+    }
+}
+
+int lib_order_of(int a, int b)
+{
+    return lib_order(lib_name_of(a), lib_name_of(b));
+}
+
+/* The films and the recipes with a film of their own of one kind, from A to Z */
+static void lib_films(struct lib_list *l, int n, int bw)
+{
+    int from = l->n;
+
+    for (int i = 0; i < n; i++) {
+        if (lib_film_row[i] != LF_FILM || (lib_bw && lib_bw[i]) != bw)
+            continue;
+        lib_put(l, i);
+        for (int k = l->n - 1; k > from && lib_order_of(l->row[k - 1], l->row[k]) > 0; k--) {
+            short t = l->row[k];
+
+            l->row[k] = l->row[k - 1];
+            l->row[k - 1] = t;
+        }
+    }
 }
 
 void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const struct lib_kind *mono, int stocks)
@@ -111,7 +154,15 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
             lib_put(l, i);
         return;
     }
-    if (l->tab == LT_ADD) {                 /* the starters of both kinds, then the rest */
+    if (lib_group_n >= 0 && l->tab != LT_ADD) {
+        for (int i = 0; i < lib_group_n; i++)
+            lib_put(l, lib_group[i]);
+        return;
+    }
+    if (l->tab == LT_ADD) {                 /* the films taken off the lists, the starters of both kinds, then the rest */
+        for (int i = 0; lib_film_row && i < colour->n; i++)
+            if (lib_film_row[i] == LF_GONE)
+                lib_put(l, i);
         for (int i = 0; i < BANK_STARTERS && i < colour->looks; i++)
             lib_put(l, i);
         for (int i = 0; i < mono->looks; i++)
@@ -143,6 +194,8 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
             lib_kind_rows(l, colour, 0, fav, 1);
         }
     }
+    if (lib_film_row)
+        lib_films(l, colour->n, l->tab == LT_MONO);
     if (!lib_split)
         lib_put(l, LR_SETTINGS);              /* Studio's own settings (R4-6): the last frame */
 }

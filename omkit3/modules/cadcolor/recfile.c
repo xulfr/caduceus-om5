@@ -7,8 +7,10 @@
 #define RF_LINE (10 + 3 + PN_LINE + 2)      /* the save, the mark, the line, CR LF */
 #define RF_MIX (2 + PN_Z85(MIX_BYTES + 2) + 2)
 #define FILM_TAG "# Film "
+#define CAME_TAG "# As it came "
 #define RF_FILMS (FILM_CARRY * (7 + LOOK_NAME + 2 + 2 + 8) + FILM_POOL / 4 * 5)
-#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS)
+#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS + GR_LINE + \
+                (GR_SETS + 2) * (16 + LOOK_NAME) + FILM_CARRY * (16 + RF_LINE))
 static u32 rec_buf32[(RF_MAX + 3) / 4];
 u8 *const rec_buf = (u8 *)rec_buf32;
 const u32 REC_BUF_SIZE = sizeof(rec_buf32);
@@ -226,6 +228,7 @@ struct rf_scan {
     int head, format, end;                  /* the first line is ours; its format; the last line's number, -1 none */
     u32 save;
     int good, bad, bare;                    /* bare: recipes whose + line could not be read */
+    struct studio_archive *to;              /* the groups and the recipes as they came go in there; 0 passed over */
     int films, over;                        /* 1 - the films in it are taken over; those that found no room */
 };
 
@@ -293,12 +296,26 @@ static int film_read(const u8 *p, const u8 *e)
     return film_carry((const char *)p, len, code + 2, size - 2);
 }
 
-/* The next recipe, with its + line: 1; 0 - the end */
-static int rf_next(struct rf_scan *s, struct rf_item *t)
+/* "Caduceus Name: code" into c: 1, 0 - not one */
+static int colour_read(const u8 *p, const u8 *e, struct studio_copy *c)
 {
     static struct pn_note note;             /* static: the core task's stack */
     static struct recipe r;
-    static u8 mix[MIX_BYTES + 2 + 64];
+
+    if (e - p <= 9 || !pn_ours(p) || !pn_read((const char *)p, (u32)(e - p), &note) || !note.name[0])
+        return 0;
+    pn_recipe(&note, &r);
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        if (r.look.name[i] == '@')          /* a display command on the camera */
+            r.look.name[i] = '?';
+    copy_of(c, &r);
+    return copy_valid(c);
+}
+
+/* The next recipe, with its + line: 1; 0 - the end */
+static int rf_next(struct rf_scan *s, struct rf_item *t)
+{
+    static u8 mix[MIX_BYTES + 2 + 64];      /* static: the core task's stack */
 
     t->kind = 0;
     for (;;) {
@@ -335,7 +352,11 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
 
                 s->bad += !got;
                 s->over += got < 0;
-            }
+            } else if (s->to && rf_word(&p, e, CAME_TAG)) {
+                if (s->to->came_n < FILM_CARRY && colour_read(p, e, &s->to->came[s->to->came_n]))
+                    s->to->came_n++;
+            } else if (s->to)
+                gr_read(&s->to->gr, p, e);
             continue;
         }
         if (*p == '+') {
@@ -360,14 +381,9 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
         if (bw_read(p, e, &t->l)) {
             t->l.saved = v;
             t->kind = 2;
-        } else if (e - p > 9 && pn_ours(p) && pn_read((const char *)p, (u32)(e - p), &note) && note.name[0]) {
-            pn_recipe(&note, &r);
-            for (u32 i = 0; i < LOOK_NAME; i++)
-                if (r.look.name[i] == '@')  /* a display command on the camera */
-                    r.look.name[i] = '?';
-            copy_of(&t->c, &r);
+        } else if (colour_read(p, e, &t->c)) {
             t->c.saved = v;
-            t->kind = copy_valid(&t->c) ? 1 : 0;
+            t->kind = 1;
         }
         if (t->kind)
             s->good++;
@@ -400,6 +416,42 @@ static void rf_clear(struct studio_archive *colour, struct mono_archive *mono)
         ((u8 *)colour)[i] = 0;
     for (u32 i = 0; i < sizeof(*mono); i++)
         ((u8 *)mono)[i] = 0;
+    gr_clear(&colour->gr);
+}
+
+/* The * of a recipe's line says whether it is a favourite, the line of Favourites where in the order; what has no * of its own, a film
+ * or a mode, is in that line alone. Names of recipes that are gone go from the groups here */
+static void rf_groups(struct studio_archive *a, const struct mono_archive *mono)
+{
+    struct groups *g = &a->gr;
+
+    for (u32 k = a->came_n; k-- > 0;)       /* of a recipe that a computer has taken out or named anew */
+        if (!colour_used(a->came[k].look.name, a)) {
+            a->came_n--;
+            for (u32 i = k; i < a->came_n; i++)
+                a->came[i] = a->came[i + 1];
+        }
+    for (int i = 0; i < g->n;)
+        if (g->at[i].set < GR_SETS && ((g->at[i].kind == GK_RECIPE && !colour_used(g->at[i].name, a)) ||
+                                       (g->at[i].kind == GK_MONO && !mono_used(g->at[i].name, (void *)mono))))
+            gr_forget(g, g->at[i].kind, g->at[i].name);
+        else
+            i++;
+    for (u32 i = 0; i < a->count; i++) {
+        const char *n = a->copies[i].look.name;
+
+        if (!a->fav[i]) {
+            gr_out(g, 0, GK_RECIPE, n);
+            if (gr_find(g, GR_EDITED, GK_FILM, n) >= 0)
+                gr_out(g, 0, GK_FILM, n);
+        } else if (gr_find(g, 0, GK_FILM, n) < 0)
+            gr_put(g, 0, GK_RECIPE, n);
+    }
+    for (u32 i = 0; i < mono->count; i++)
+        if (!mono->fav[MONO_PRESETS + i])
+            gr_out(g, 0, GK_MONO, mono->copies[i].name);
+        else
+            gr_put(g, 0, GK_MONO, mono->copies[i].name);
 }
 
 /* t behind the libraries' recipes, a name in use with a number. 0 - no room */
@@ -445,8 +497,10 @@ static int rf_take(struct rf_scan *s, u32 n, struct studio_archive *colour, stru
     film_carry_none();
     rf_scan_of(s, rec_buf, n);
     s->films = 1;
+    s->to = colour;
     while (rf_next(s, &item))
         over += !rf_add(&item, colour, mono);
+    rf_groups(colour, mono);
     return over + s->over;
 }
 
@@ -602,6 +656,22 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
         at += pn_z85(code, 2 + len, (char *)rec_buf + at);
         rf_put(&at, "\r\n");
     }
+    for (int i = 0; i <= GR_EDITED; i++) {
+        u32 n = gr_line(&colour->gr, i, (char *)rec_buf + at);
+
+        at += n;
+        if (n)
+            rf_put(&at, "\r\n");
+    }
+    for (u32 i = 0; i < colour->came_n; i++) {
+        recipe_of(&r, &colour->came[i]);
+        pn_of(&r, &note);
+        if (!pn_line(&note, t))
+            return 0;
+        rf_put(&at, CAME_TAG);
+        rf_put(&at, t);
+        rf_put(&at, "\r\n");
+    }
     for (u32 i = 0; i < colour->count; i++) {
         const struct studio_copy *c = &colour->copies[i];
 
@@ -733,6 +803,7 @@ int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour,
     if (s.over)
         return -1;
     if (answer) {
+        rf_groups(colour, mono);            /* their stars */
         rf.top = s.save;                    /* the numbers go on from the later of the two */
         rf.answer = 1;
     } else

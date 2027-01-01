@@ -4,6 +4,8 @@
  *
  *   # Caduceus recipes 1, save 41          the format, and the number of the camera's last save in it
  *   # Film Teal look: <code>             a film that recipes here are made on, its tables and slider values (film.h film_carry)
+ *   # Favourites, # Group Street, ..   a tab and "Recipe: Golden Hour" for each thing in it (groups.h)
+ *   # As it came Caduceus Teal look: <code>    a recipe with its film before it was changed in the camera (studioarchive.h came)
  *   41* Caduceus Portra 400: <code>        a colour recipe: the save it was last changed in, * a favourite; then the line
  *                                          of photonote.h, with nothing left out
  *   + <code>                               what the recipe above was mixed from (studioarchive.h), which only Studio reads

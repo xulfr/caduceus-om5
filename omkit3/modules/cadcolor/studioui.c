@@ -2,6 +2,8 @@
 #include "effects.h"
 #include "colmap.h"
 #include "stockedit.h"
+#include "filmfit.h"
+#include "toolrow.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/editor.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/draw.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/display.h"
