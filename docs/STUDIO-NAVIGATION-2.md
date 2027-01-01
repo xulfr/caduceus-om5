@@ -46,3 +46,24 @@ version on the card, and the owner's next idea (front dial for the actions) with
 Build: `tools/design/nav3/build.sh`. The colours of its photo are approximate; no table of the camera's is in it.
 
 The owner said yes to it, with a larger tools' row (D338). The page also shows saved photos (Photo), made from its one picture.
+
+## Round four, a mock-up: films and recipes in parts, tools in groups (1 January)
+
+Not in the module and on no card. `tools/design/nav3/films.patch` is laid over a copy of CADCOLOR by `build.sh`; the page compares it with
+the module as it is, both with 32 films. The films' settings are made up (`films.h`). What it proposes:
+
+- **Lists**: no Film list. Films are in Colour and Mono after the favourites and your own recipes, with a cassette by the name; a LUT has a cube.
+  Up opens the same list as a grid (5 columns, the films from a line of their own); a tap on the number beside Art, or a drag up, does too.
+  MENU goes back to the line. A recipe without colour is in Mono and keeps the colour tools.
+- **Parts** (Base's first page): WB, Tone, Colour, Grade, Finish, each with its picture and the film or recipe it is from. The rear dial picks
+  a part, the front dial takes it from another one; None switches it off; All is the whole recipe. It takes the place of Copy a tool in.
+  A tap on the picked part goes into its tool.
+- **Values**: a film is shown with the sliders and curves it amounts to. The colour films fit Studio's sliders closely (tools/filmfit on
+  claude/project-thread-40cxky).
+- **Editing**: always in place, marked with a pencil. Restore (Delete's place) brings a film or an import back as it came; New from this is
+  the only copy.
+- **Tools**, 11 to 7: Base (parts, blend, camera base, ISO), WB, Tone, Colour (HSL, overall Saturation and channel mix), Grade, Finish
+  (Detail, Effects), Undo. INFO goes through a tool's pages. Mono: Base, Tone, Filter (and toning), Finish, Copy in, Undo.
+
+Before it is built: where each part came from has to be kept in the recipe (here it is found again by comparing); the grid's heaviest screen
+is 467 records (budget 480) and 71 KB, which needs checking against the frame's byte budget; a strength per part is not in it.

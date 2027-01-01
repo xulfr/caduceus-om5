@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Studio: front dial for the actions</title>
-<meta name="claude:search" content="An interactive mock-up of a camera's Studio screen with buttons, dials and touch: photo recipes, their actions and the tools that edit them.">
+<title>Studio: films and recipes you can take apart</title>
+<meta name="claude:search" content="An interactive mock-up of a camera's Studio screen: films among the recipes, the parts each is made of, and the editing tools in seven groups.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#121315,#eceef0);--soft:light-dark(#55595f,#a5aab2);--hit:#ff4f00}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -21,7 +21,7 @@ button:active{background:var(--hit)}button:focus-visible{outline:3px solid var(-
 #say{min-height:1.5em;margin:12px 2px 0}
 h2{font-size:20px;margin:30px 0 8px;line-height:1.2}section ul{margin:0;padding-inline-start:20px}li{margin:4px 0}
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.3}th,td{text-align:start;vertical-align:top;padding:7px 10px 7px 0;border-bottom:1px solid light-dark(#cfd2d7,#33363d)}th{font-weight:600}td.x{color:light-dark(#b33600,#ff9a66)}
-.let{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;line-height:1.2}.let span{white-space:nowrap}
+.go{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.go button{background:light-dark(#fff,#212327);padding:0 16px;font-size:15px}.go button:active{background:var(--hit)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}.grid figure{margin:0}.grid figcaption{font-size:14px;margin-top:4px}
 small{display:block;color:var(--soft);font-size:14px;margin-top:10px;max-width:70ch}
 @media(max-width:820px){main{padding:14px 10px 30px}h1{font-size:24px;margin:0 4px 10px}.cam{grid-template-columns:1fr;padding:10px;gap:12px}.dials{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dial{grid-template-columns:48px 1fr 48px;font-size:13px;line-height:1.15}#say,small{margin-inline:4px}}
@@ -36,12 +36,12 @@ small{display:block;color:var(--soft);font-size:14px;margin-top:10px;max-width:7
 <div class="pad"><button class="s" data-k="MENU">MENU</button><button data-k="UP" aria-label="Up">▲</button><button class="s" data-k="INFO">INFO</button><button data-k="LEFT" aria-label="Left">◀</button><button class="ok" data-k="OK">OK</button><button data-k="RIGHT" aria-label="Right">▶</button><span></span><button data-k="DOWN" aria-label="Down">▼</button><button class="s" data-k="BIN" aria-label="Delete button">Bin</button></div>
 </div></div>
 <p id="say" aria-live="polite"></p>
-<section><h2>Who does what</h2>
-<div class="tw"><table><thead><tr><th></th><th>Rear dial</th><th>Front dial</th><th>◀ ▶</th></tr></thead><tbody id="who"></tbody></table></div>
-<h2>Letters</h2><div class="let" id="let"></div>
-<h2>Colours and shapes</h2><ul id="col"></ul>
+<div class="go" id="go" role="group" aria-label="Go to"></div>
+<section><h2>Tools</h2>
+<div class="tw"><table><thead><tr><th>New</th><th>Holds</th><th>Was</th></tr></thead><tbody id="tools"></tbody></table></div>
+<h2>Editing</h2><ul><li>Any change stays on the recipe or film you're in. A small pencil marks an edited film.</li><li>Restore brings the original back. It takes Delete's place while there are changes.</li><li>New from this is the only thing that makes a copy.</li></ul>
 <h2>Every screen</h2><div class="grid" id="grid"></div></section>
-<small>Tap the screen or the buttons. This runs Studio's own code in a mock-up: the photo's colours are close, not the camera's, and effects such as grain don't show.</small>
+<small>The films' settings here are made up, and so are Warm Street (a LUT) and Teal Harbour (a LookLab recipe). Nothing of this is on a card. The page runs Studio's own code in a mock-up: the photo's colours are close, not the camera's, and effects such as grain don't show.</small>
 </main>
 <script id="f0" type="text/plain">@F0@</script>
 <script id="f1" type="text/plain">@F1@</script>
@@ -131,33 +131,28 @@ cv.addEventListener('pointercancel',e=>{if(p0&&moved){M.lift(...at(e));draw()}p0
 window.studio={get M(){return M},key,draw};
 
 /* ---- the sweep ---- */
-const rep4=(n,k)=>Array(n).fill(k),into=(n)=>['DOWN','MENU',...rep4(Math.abs(n),n<0?'LEFT':'RIGHT'),'UP'];     // the HSL page, its row, n along, in
-const mono=n=>['R+','R+',...into(n)];
-const shots=[['Recipes',[]],['An action picked',{now:['F+','F+','F+'],before:['UP','RIGHT','RIGHT']}],['Recipe card',['INFO']],['Camera',['R+','R+','R+']],
- ["The tools' row",['DOWN','MENU']],['Base',into(-3)],['White balance',into(-2)],['White balance, grid',[...into(-2),'INFO']],['Tone curve',into(-1)],['HSL',['DOWN']],
- ['HSL, all',['DOWN','INFO']],['HSL, wheel',['DOWN','INFO','INFO']],['Channel mix',into(1)],['Grade',into(2)],['Detail',into(3)],['Effects',into(4)],['ISO',into(5)],
- ['Mono: filter',mono(-2)],['Mono: toning',mono(-1)],['Mono: tone curve',mono(0)],['A saved photo',{now:[...rep4(5,'F+'),'OK'],before:['UP',...rep4(4,'RIGHT'),'OK']}],['Settings',{now:[...rep4(7,'F+'),'OK'],before:['UP',...rep4(7,'RIGHT'),'OK']}],['A mode\'s settings',['R+','R+','R+','DOWN']]];
-const who={
- now:[['Recipes','lists','actions','recipes'],["Tools' row",'tools','tools','tools'],['A tool','picks','changes the number','picks'],['Wheel, grid, grain','its number','its number','picks'],['Lines without a number','along','along','along'],['Questions, photo','along','along','along']],
- before:[['Recipes','lists','recipes','recipes'],['Actions','!back to the lists','along','along'],["Tools' row",'tools','tools','tools'],['A tool','picks','changes the number','picks'],['Wheel, grid, grain','its number','its number','picks'],['Toning, Settings, Copy in, Art settings','along','!nothing','along'],['Questions, photo','along','along','along']]};
-const letters={now:[[10,'Key caps'],[14,'All words'],[16,'A value'],[20,'What is picked'],[26,'The number']],
- before:[10,11,12,13,14,15,16,17,18,19,20,22,26].map(n=>[n,String(n)])};
-const cols={now:['White is what you pick, orange is a number you change. On both dials, on every screen.','One outline for a picked box, thinner when the keys are elsewhere.','One corner for every box.','The tools are 65 by 72 points each, far easier to touch.','The white tab has air on both sides, and a recipe\'s colours stay in their box.'],
- before:['White and orange mostly mean pick and change; the photo screen\'s dial sign was grey.','Six different outlines for a picked box. HSL\'s columns had none.','Corners of 6, 7, 8, 9 and 10.','The white tab touches the recipes beside it, and strong colours run out of their box.']};
+const rep4=(n,k)=>Array(n).fill(k),into=(n)=>['DOWN','MENU',...rep4(Math.abs(n),n<0?'LEFT':'RIGHT'),'UP'];     // from a recipe: the HSL page, its row, n along, in
+const P400=rep4(18,'RIGHT'),parts=into(-3),swap=[...P400,...parts,...rep4(3,'RIGHT'),...rep4(5,'F+')],edited=[...swap,'MENU','MENU'],trix=['R+',...rep4(12,'RIGHT')];
+const go=[['All films',['UP']],['Portra 400 in parts',[...P400,...parts]],['Swap its colour',swap],['Edited',edited],['Restore',[...edited,...rep4(4,'F+'),'OK']],['Its sliders',[...P400,'DOWN','INFO']],['Tri-X',trix]];
+const shots=[['Recipes',[]],['A film among them',{now:P400,before:['R+',...rep4(14,'RIGHT')]}],['The whole list (▲)',{now:['UP',...P400],before:0}],['Mono, whole list',{now:['R+','UP',...rep4(12,'RIGHT')],before:0}],['Portra 400, taken apart',{now:go[1][1],before:0}],['Its colour from another film',{now:swap,before:0}],['Edited',{now:edited,before:0}],['Restore',{now:go[4][1],before:0}],
+ ['Recipe card',{now:[...P400,'INFO'],before:['INFO']}],['Base: blend',{now:[...parts,'INFO'],before:into(-3)}],['Base: camera',{now:[...parts,'INFO','INFO'],before:[...into(-3),'INFO']}],['Base: ISO',{now:[...parts,'INFO','INFO','INFO'],before:into(5)}],
+ ['White balance',into(-2)],['Tone',{now:[...P400,...into(-1)],before:into(-1)}],['Colour',{now:[...P400,'DOWN'],before:['DOWN']}],['Colour: all',{now:[...P400,'DOWN','INFO'],before:['DOWN','INFO']}],['Colour: wheel',{now:[...P400,'DOWN','INFO','INFO'],before:['DOWN','INFO','INFO']}],
+ ['Colour: overall',{now:[...P400,'DOWN','INFO','INFO','INFO'],before:into(1)}],['Grade',{now:[...P400,...into(1)],before:into(2)}],['Finish: detail',{now:into(2),before:into(3)}],['Finish: effects',{now:[...into(2),'INFO'],before:into(4)}],
+ ['Tri-X in Mono',{now:trix,before:0}],['Mono filter',{now:['R+',...into(1)],before:['R+','R+',...into(-2)]}]];
+const tools=[['Base','Parts, blend, camera base, ISO','Base, Copy in, ISO'],['WB','White balance','WB'],['Tone','Tone curve, red, green, blue','Tone'],['Colour','HSL, overall saturation (new), channel mix','HSL, Mix'],['Grade','Shadow, midtone, highlight colour','Grade'],['Finish','Sharpness, grain, glow, effects, border','Detail, Effects'],['Undo','Back to how it was opened','Undo']];
 const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
+for(const t of tools){const r=el('tr');t.forEach((w,i)=>r.append(el(i?'td':'th',w)));$('tools').append(r)}
 for(const [n] of shots){const f=el('figure'),c=el('canvas');c.width=720;c.height=480;c.style.cursor='default';c.style.touchAction='auto';f.append(c,el('figcaption',n));$('grid').append(f)}
 const drawn={};let run=0;
 async function sweep(){
   const v=ver,mine=++run;
-  $('who').replaceChildren(...who[v].map(r=>{const t=el('tr');r.forEach((w,i)=>{const bad=w[0]=='!',c=el(i?'td':'th',bad?w.slice(1):w);if(bad)c.className='x';t.append(c)});return t}));
-  $('let').replaceChildren(...letters[v].map(([n,w])=>{const e=el('span',w);e.style.fontSize=n*1.25+'px';return e}));
-  $('col').replaceChildren(...cols[v].map(w=>el('li',w)));
   const cv=[...document.querySelectorAll('.grid canvas')];
   for(let i=0;i<shots.length;i++){
     await new Promise(r=>setTimeout(r));if(mine!=run)return;
-    const k=shots[i][1],c=cv[i].getContext('2d');
+    const k=shots[i][1],c=cv[i].getContext('2d'),q=Array.isArray(k)?k:k[v];
+    cv[i].parentNode.hidden=!q;if(!q)continue;
     if(!drawn[v+i]){
-      const m=await studio(v);m.time(1);for(const q of Array.isArray(k)?k:k[v])press(m,q);
+      const m=await studio(v);m.time(1);for(const w of q)press(m,w);
       for(let j=0;j<300&&m.waits();j++)m.wake();
       if(mine!=run)return;
       ground(c,m);if(m.frame_bytes()>0)replayFrame(c,m);
@@ -168,6 +163,9 @@ async function sweep(){
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{
   ver=b.dataset.v;M=both[ver];document.querySelectorAll('[data-v]').forEach(o=>o.setAttribute('aria-pressed',o==b));clock();draw();sweep()}));
+for(const [n,k] of go){const b=el('button',n);$('go').append(b);b.addEventListener('click',async()=>{       // a fresh Studio, taken there
+  both.now=await studio('now');both.now.time(1);if(ver!='now')document.querySelector('[data-v=now]').click();
+  M=both.now;clock();for(const q of k)press(M,q);draw();cv.scrollIntoView({block:'nearest'})})}
 sweep();
 })();
 </script></body></html>

@@ -3,6 +3,7 @@
 #ifndef D_SAT
 #define D_SAT 40
 #endif
+#include "films.h"
 #define FILM_MAIN film_main
 #include "test_filmflow.c"
 static omk_api A;static caddrv_ui U;
@@ -30,6 +31,55 @@ static void d_make(u8 *b,int contrast,int high,int mid,int low,int gain,int warm
         for(int k=0;k<7;k++)for(int n=0;n<16;n++)ff16(b+OMK_ISPB_PROFILES+224*r+32*k+2*n,k==1?1000*n:n<8?2000*n:2000*(15-n));
     }
 }
+/* OM Kit's films for the page: as recipes of Studio's own settings (NEW), or as the film files the card has now */
+#ifdef NEW
+static void nav_block(u8 *b,int gain){d_make(b,0,0,0,0,gain,0,0);}
+static int d_hold(int v,int n){return v<-n?-n:v>n?n:v;}
+static void d_film(int i,struct studio_copy *c){
+    const struct nav_film *f=nav_films+i;signed char *v=c->values,*x=c->x;
+    memset(c,0,sizeof(*c));strcpy(c->look.name,f->name);
+    c->look.contrast=(signed char)d_hold(f->con,2);c->look.highlights=(signed char)d_hold(f->hi,7);c->look.midtones=f->mid;c->look.shadows=(signed char)d_hold(f->lo,7);
+    v[EV_BLACKS]=(signed char)(f->lo>1?f->lo-1:0);v[EV_WHITES]=(signed char)(f->hi<-1?-1:0);
+    for(int k=0;k<12;k++){
+        c->look.sat[k]=f->sat[k];
+        c->look.hue[k]=v[EV_HUE+k]=(signed char)(k==0?f->warm/2:k==11||k==10?-f->g:k==6||k==7?f->b/2:0);
+        c->look.light[k]=v[EV_LIGHT+k]=(signed char)(k==6||k==7?-(f->sat[k]>0?f->sat[k]/2:0):k>8?d_hold(f->sat[k],2)/2:0);
+    }
+    const signed char rgb[3]={f->r,f->g,f->b};
+    for(int k=0;k<3;k++){x[RX_RGB+5*k+1]=rgb[k];x[RX_RGB+5*k+3]=(signed char)(-rgb[k]/2);}
+    x[RX_FILM]=(signed char)(i+1);x[RX_FILM+2]=(signed char)(f->mono?-10:d_hold((f->gain-100)/5,9));x[RX_WB]=RXW_DAYLIGHT;
+    if(!f->mono){
+        v[EV_MIX+1]=(signed char)(f->warm/2);v[EV_MIX+5]=(signed char)(-f->warm/3);
+        v[EV_TINTS]=8;v[EV_TINTS+1]=(signed char)(f->b>0?f->b:0);v[EV_TINTS+4]=1;v[EV_TINTS+5]=(signed char)(f->warm>1?f->warm/2:0);
+    }else if(f->r){v[EV_TINTS]=v[EV_TINTS+2]=1;v[EV_TINTS+1]=v[EV_TINTS+3]=3;}
+    static const unsigned char grain[NAV_FILMS]={1,1,0,0,0,2,1,1,2,1,3,0,1,2,1,2,1,1,2,1,1,3,2,3,2,2,2,1,2,2,2,2};
+    x[RX_GRAIN]=(signed char)grain[i];
+}
+static void d_library(void){
+    static const char *const yours[4]={"Evening Walk","Beach Days","Kids Indoors","Market Hall"};
+    for(u32 i=0;i<library.count&&i<4;i++){memset(library.copies[i].look.name,0,LOOK_NAME+1);strcpy(library.copies[i].look.name,yours[i]);}
+    for(int i=0;i<NAV_FILMS;i++)d_film(i,&nav_orig[i]);
+    struct studio_copy *l=&nav_orig[NAV_FILMS],*q=l+1;       /* a LUT and a LookLab recipe, dropped into LookLab */
+    static const struct nav_film lut={"Warm Street",0,0,1,-2,1,2,4,104,2,0,-2,{1,3,2,1,0,-1,-2,-2,-2,-3,-3,-1}};
+    d_film(0,l);{struct nav_film was=nav_films[0];(void)was;}
+    strcpy(l->look.name,lut.name);l->x[RX_FILM]=NAV_FILMS+1;for(int k=0;k<12;k++)l->look.sat[k]=lut.sat[k];l->look.shadows=2;l->values[EV_BLACKS]=2;l->look.highlights=-2;l->x[RX_FILM+2]=1;l->x[RX_GRAIN]=0;
+    l->values[EV_TINTS]=8;l->values[EV_TINTS+1]=3;l->values[EV_TINTS+4]=1;l->values[EV_TINTS+5]=4;
+    d_film(5,q);strcpy(q->look.name,"Teal Harbour");q->x[RX_FILM]=0;q->values[EV_TINTS]=8;q->values[EV_TINTS+1]=5;q->look.sat[1]=3;q->look.sat[2]=2;q->x[RX_GRAIN]=1;
+    nav_n=NAV_ORIGS;
+    library.copies[library.count++]=*l;library.copies[library.count++]=*q;
+    for(int i=0;i<NAV_FILMS;i++)library.copies[library.count++]=nav_orig[i];
+    library.fav[1]=1;
+    sync_copies();nav_fresh();
+}
+#else
+static void d_films(void){
+    for(int i=0;i<NAV_FILMS;i++)for(u32 k=0;k<KNOWN_FILMS;k++)if(!strcmp(known_films[k].name,nav_films[i].name)){
+        static char n[NAV_FILMS][24];const struct nav_film *f=nav_films+i;
+        strcpy(n[i],known_films[k].stem);strcat(n[i],".ISP");film_names[i]=n[i];film_there[i]=1;
+        film_make(film_files[i].data,100);d_make(film_files[i].data+80,f->con,f->hi,f->mid,f->lo,f->mono?0:100+(f->gain-100)*2,f->warm,f->sat);film_files[i].len=FILM_FILE_SIZE;
+    }
+}
+#endif
 static int d_ask(omk_mod *m,const omk_photo_look *k,u8 *b){
     int v=k->mode==OMK_BASE_VIVID,u=k->mode==OMK_BASE_MUTED;(void)m;
     d_make(b,k->contrast+v-u,k->highlights,k->midtones,k->shadows,v?125:u?75:k->mode==OMK_BASE_PORTRAIT?92:100,0,k->mode==11?k->sat:0);return 0;
@@ -67,11 +117,20 @@ X("init") void d_init(void){
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,.pm_stock_now=stock_now_fake,
         .prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     (void)studio_main;(void)strip_main;(void)film_main;
-    ui_ini="strip";for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100);d_make(film_files[i].data+80,i+1,0,0,i?0:2,i?0:88,i?0:4,0);film_files[i].len=FILM_FILE_SIZE;}
-    film_there[2]=0;photo=&d_service;api=&A;cad=&U;names_on=1;
+    ui_ini="strip";
+#ifdef NEW
+    for(int i=0;i<FILMS;i++)film_there[i]=0;
+#else
+    d_films();
+#endif
+    photo=&d_service;api=&A;cad=&U;names_on=1;
     empty_card();card_recipes();
     block=d_tables;deltas=d_adj;tone=d_tone;camera=d_gam;shown=OMK_PROF_COLOR(1);
-    reboot();ws_base_on=ws_effects_on=mono_effects_on=ws_art_on=1;reopen();to_lists();rear(-9);for(int i=0;i<20;i++)K(OMK_KEY_LEFT);K(OMK_KEY_RIGHT);calm();failed=0;
+    reboot();
+#ifdef NEW
+    d_library();
+#endif
+    ws_base_on=ws_effects_on=mono_effects_on=ws_art_on=1;reopen();to_lists();rear(-9);for(int i=0;i<20;i++)K(OMK_KEY_LEFT);K(OMK_KEY_RIGHT);calm();failed=0;
 }
 X("key") int d_key(int k,int n){
     int was=visit!=0;
