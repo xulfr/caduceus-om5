@@ -315,6 +315,58 @@ static void vd_more(struct display_list *d)
     for(int i=0;i<9;i++)su_chip(d,28+i%5*134,364+i/5*44,128,38,an[i],i==1,1,0,0);
     vd_keys(d,"Back",0,"Recipes","Open");
 }
+/* D and A again, stripped back (the owner, 1 January: less clutter, fewer words, what is open front and centre): one scrim, no
+ * boxes round what is closed, a closed section one quiet word or sign in the middle, no key hints */
+static void q_more(struct display_list *d,int y){for(int k=-1;k<2;k++)st_dot(d,360+k*11,y,2,T_MUTED);}
+static void q_tool(struct display_list *d,int y,int at)
+{
+    const char *n=nn[order[at]];int w=display_advance(15,n),x=360-(w+28)/2;
+    nsign(d,order[at],x+9,y-5,9,T_MUTED);su_txt(d,x+28,y,15,w+4,T_MUTED,n);
+}
+static void q_icons(struct display_list *d,int y,int at)        /* at -1: none picked */
+{
+    for(int i=0;i<9;i++){int t=order[i],on=i==at;if(on)nsign(d,t,68+i*73,t==WT_ISO?y+2:y,27,T_CREAM);else nsign(d,t,68+i*73,y,15,T_MUTED);}
+    if(at<0)return;
+    const char *n=nn[order[at]];int w=display_advance(22,n),x=68+at*73;
+    if(x-w/2<20)x=20+w/2;if(x+w/2>700)x=700-w/2;
+    su_mid(d,x,y+49,22,w+4,T_CREAM,n);
+}
+static void q_views(struct display_list *d,int y)
+{
+    static const char *const v[2][3]={{"One","All","Wheel"},{"Wheels","Blend"}};
+    int g=style.ws_tool==WT_SPLIT,x=692;
+    for(int i=g?1:2;i>=0;i--){int w=display_advance(14,v[g][i]);su_txt(d,x-w,y,14,w+2,i?T_MUTED:T_CREAM,v[g][i]);x-=w+14;}
+}
+static void q_list(struct display_list *d,int concertina)
+{
+    int o=concertina?-2:-10;
+    nscrim(d,270+o);su_tabs(d,&style,293+o);vcards(d,o);
+    if(concertina){q_tool(d,447,3);q_more(d,467);}else q_icons(d,451,-1);
+}
+static void q_tools(struct display_list *d,int at,int concertina)
+{
+    nscrim(d,concertina?330:346);
+    su_mid(d,360,concertina?346:364,15,300,T_MUTED,su_title(&style,C(1)));
+    q_icons(d,concertina?386:406,at);
+    if(concertina)q_more(d,466);
+}
+static void q_round(struct display_list *d,int top,int concertina)
+{
+    if(concertina)for(int i=0;i<8;i++)su_box(d,0,top+14-32+i*4,SU_W,4,0,T_BG,(unsigned)(i<4?24*(i+1):(8-i)*24));       /* the name readable on a bright sky */
+    if(concertina){su_mid(d,360,top+14-6,15,300,T_MUTED,su_title(&style,C(1)));q_more(d,466);q_views(d,471);}
+    else{su_mid(d,360,463,15,200,T_MUTED,su_title(&style,C(1)));q_views(d,463);}
+}
+static void q_more_open(struct display_list *d)
+{
+    static const char *const an[9]={"New from this","Copy a tool in","Undo changes","Recipe card","Favourite","Rename","Delete","Settings","Photo"};
+    nscrim(d,338);
+    su_mid(d,360,354,15,300,T_MUTED,su_title(&style,C(1)));
+    for(int i=0;i<9;i++){
+        int x=92+i%5*134,y=i/5?448:402,on=i==1;
+        if(on){su_box(d,x-64,y-25,128,38,ST_R,T_RAISED,255);su_edge(d,x-64,y-25,128,38,ST_R,T_CREAM,10);}
+        su_mid(d,x,y,16,122,on?T_CREAM:T_MUTED,an[i]);
+    }
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -336,6 +388,10 @@ static void shot(const char *name,int what,int a,int b)
     if(what==13)vd_tools(&d,a);
     if(what==14)vd_page(&d,a,b);
     if(what==15)vd_more(&d);
+    if(what==16)q_list(&d,a);
+    if(what==17)q_tools(&d,a,b);
+    if(what==18)q_round(&d,a,b);
+    if(what==19)q_more_open(&d);
     if(what==5)strip_frame(&d,&style);
     u32 n=display_finish(&d);CHECK(n);
     CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
@@ -391,6 +447,8 @@ int main(void){
     look(C(1));shot("v_list",7,0,0);
     for(int i=0;i<9;i++){char q[3][8];for(int k=0;k<3;k++){snprintf(q[k],8,"v%c%d",'a'+k,i);shot(q[k],8+k,i,0);}}
     shot("d_list",12,0,0);shot("d_tools",13,3,0);shot("d_r3",14,276,3);shot("d_r5",14,178,5);shot("d_more",15,0,0);
+    shot("qd_list",16,1,0);shot("qd_t3",17,3,1);shot("qd_t5",17,5,1);shot("qa_list",16,0,0);shot("qa_t3",17,3,0);shot("qa_t5",17,5,0);shot("q_more",19,0,0);
+    style.ws_tool=WT_COLOUR;shot("qd_r3",18,276,1);shot("qa_r3",18,276,0);style.ws_tool=WT_SPLIT;shot("qd_r5",18,178,1);shot("qa_r5",18,178,0);
     film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }

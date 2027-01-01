@@ -71,3 +71,13 @@ set, and what More holds. Down always goes deeper, Up always back, MENU a panel 
 
 Recommended: A with the recipe's name. D tells better where one is and its keys are simpler to explain, but it covers a tenth more of the
 screen just where the picture is judged, and More is further away.
+
+## Stripped back (the owner, 1 January 2027: less clutter, fewer words, the open section front and centre)
+
+One scrim for the whole stack, no boxes round what is closed, no key hints, no labels, no marks for the tools a recipe uses. A closed section is one quiet
+thing in the middle: the recipe's name, the tool's sign and name, three dots for More. On a tool page the page's own heading names the tool.
+
+- Concertina (`concertina-quiet.jpg`): a tool page takes 8 of 480 lines more than today (48 before): HSL 44 % against 43 %, Colour grade
+  65 % against 63 %. Presses as before. **Recommended now**: what spoke against it was mostly the picture.
+- A (`growing-bar-quiet.jpg`): the recipe's name on the bottom line, tool pages as today; Up opens a tool and Down goes to More.
+- B and C dropped.
