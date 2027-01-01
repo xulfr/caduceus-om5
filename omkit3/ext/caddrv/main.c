@@ -66,7 +66,7 @@ static void on_s1(omk_ev *ev, void *data, void *ctx)
     (void)ev;
     (void)data;
     (void)ctx;
-    if (!cad_visit_any())
+    if (!cad_visit_any())                   /* over the RAW edit: its end says so (cad_raw_close) */
         return;
     rc = x->ui_state(&app, &keys);
     if (pmk_s1_leaves(screen_up(), rc, keys)) {

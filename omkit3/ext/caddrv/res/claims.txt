@@ -21,6 +21,8 @@ word   0x60e3dac8  0x402d01f4                # the picture mode screen's timer: 
 word   0x60e3dacc  0x3505dd1f                # the picture mode screen's timer: mov ms,d1 immediates
 jump   0x614ce874  cd 58 05 00 00          # a RAW edit's parameters filled: call 0x614cedcc,[],0
 word   0x612a162c  0x60f17b99                # the RAW edit's Yes / No over its preview: the dials' method (class table 0x612a161c)
+word   0x612a1628  0x60f3d463                # ... its keys' method
+word   0x61237d40  0x60edbb45                # the record button's action in the GUI state of that screen
 word   0x60bb5d78  0x608e3130                # the RAW edit's end (its object's table 0x60bb5d70, +8)
 word   0x60bb5d90  0x608e35bb                # the RAW edit's start (+32)
 word   0x606d5524  0x018a04c9                # focus stacking's lens rule: bne +4 (not on the list), mov 1,d2

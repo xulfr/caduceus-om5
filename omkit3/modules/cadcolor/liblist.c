@@ -3,7 +3,7 @@
 
 const unsigned char *lib_stock_mode, *lib_stock_hidden;
 int lib_no_art;
-int lib_split;
+int lib_split, lib_raw;
 
 int lib_film_at = -1;
 const unsigned char *lib_bw;
@@ -17,6 +17,8 @@ static int dial_lists(signed char t[LIB_TABS_ALL])
     if (lib_film_at >= 0)
         t[n++] = LT_FILM;
     t[n++] = LT_MONO;
+    if (lib_raw)
+        return n;
     t[n++] = LT_CAMERA;
     if (lib_split && !lib_no_art)
         t[n++] = LT_ART;
@@ -129,11 +131,13 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
         return;
     }
     if (l->tab == LT_COLOUR) {
-        lib_put(l, LR_NEW);
+        if (!lib_raw)
+            lib_put(l, LR_NEW);
         for (int fav = 1; fav >= 0; fav--)      /* favourites first */
             lib_kind_rows(l, colour, 0, fav, 0);
     } else {
-        lib_put(l, LR_NEW_MONO);
+        if (!lib_raw)
+            lib_put(l, LR_NEW_MONO);
         for (int fav = 1; fav >= 0; fav--) {
             lib_kind_rows(l, mono, colour->n, fav, -1);
             lib_kind_rows(l, colour, 0, fav, 1);

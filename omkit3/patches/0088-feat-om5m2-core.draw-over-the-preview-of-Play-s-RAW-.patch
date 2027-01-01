@@ -1,0 +1,409 @@
+From 0cfd1bdf708f1e9b5f71ba3c506002134eff8517 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 1 Jan 2027 21:18:56 +0000
+Subject: [PATCH] feat(om5m2): core.draw over the preview of Play's RAW Data
+ Edit
+
+core.draw version 2: OMK_SCREEN_RAWEDIT, a whole-screen drawing that the owner orders itself (go).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMpoKMLzVe7yq8tUYDL
+---
+ docs/platform/om5m2/events.md      |  2 +-
+ docs/platform/om5m2/ui.md          |  4 ++
+ docs/sdk.md                        | 10 ++--
+ src/core/include/omk_drv.h         |  4 +-
+ src/platform/om5m2/fw1100/drv.c    | 36 ++++++++++-----
+ src/platform/om5m2/fw1100/editor.c | 74 ++++++++++++++++++++++++++----
+ src/sdk/include/omk_draw.h         |  8 +++-
+ 7 files changed, 110 insertions(+), 28 deletions(-)
+
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index 3d0a550..2ac7702 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -47,7 +47,7 @@ toggle or a dial's step, which then comes back through `write`. `keep` once a se
+ `now(&w, &h)` gives 1 and its width : height, cut from the middle of the whole picture, or 0 for one of the camera's own
+ shapes. CPU 0, any task. For whoever works on Live View's picture, which shows more than the photo will have.
+ 
+-`core.draw` (version 1, `omk_draw.h`): a CANI drawing on a screen, drawn by `core`'s Color Creator renderer (editor.c,
++`core.draw` (version 2, `omk_draw.h`): a CANI drawing on a screen, drawn by `core`'s Color Creator renderer (editor.c,
+ CPU 1). On this platform one screen, `OMK_SCREEN_PICTMODE`: the strip (256 x 256, the screen's item 111 given the Color
+ Creator background) or the whole screen (720 x 480: the camera's C3D kind 7, its five kind tables swapped while it is
+ up, the screen's own controls and dial hints left out). One owner, which gives `begin` its `repaint` (draw the panel
+diff --git a/docs/platform/om5m2/ui.md b/docs/platform/om5m2/ui.md
+index 7062090..4404baa 100644
+--- a/docs/platform/om5m2/ui.md
++++ b/docs/platform/om5m2/ui.md
+@@ -23,6 +23,10 @@ comes to the kind-7 renderer; a frame that is not the module's is drawn blank th
+ the strip stops being the current item `core` takes the whole-screen drawing down itself. While a full drawing is up, the panel's own controls and dial hints are
+ left out of its updates.
+ 
++Over the preview of Play's RAW Data Edit the camera draws its Color Creator itself (Custom), from the background kind in
++the shared data its screen is painted from (piece 202, u16 at 440: 0xfff8 the Color Creator, 0xffff none). The same order
++serves `core.draw` there, asked for by the drawing's owner; the tables go back once no C3D background is in force.
++
+ ## 1. Layers and tasks
+ 
+ | Part | What it is | Who draws | Basis |
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 09a365d..6043738 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -401,16 +401,19 @@ Names, not numbers: a new event needs no new `core` code and no event id ([exten
+ 
+ ### 4.14c. Drawing on a screen (`core.draw`)
+ 
+-A platform that can draw on a screen of the camera offers the service `core.draw` (`omk_draw.h`, version 1) from core's
++A platform that can draw on a screen of the camera offers the service `core.draw` (`omk_draw.h`, version 2) from core's
+ start; find it with `svc_find(self, OMK_DRAW_SVC, OMK_DRAW_VERSION, ...)`. A platform that can't doesn't offer it.
+ 
+ - A drawing is a `CANI` ([formats/isp.md](formats/isp.md)), checked whole before the renderer sees it, and drawn in core's
+   own renderer: no module code runs there.
+-- One owner per screen: `begin` makes the caller the owner (once, from its init or the core task). An owner whose init
++- One owner for the screens of a camera: `begin` makes the caller the owner (once, from its init or the core task). An owner whose init
+   fails is dropped with its callbacks and its drawing.
+ - om5m2 fw1100: the picture mode screen (`OMK_SCREEN_PICTMODE`), its strip (256 x 256) or the whole screen (720 x 480,
+   the camera's own full-screen kind), at most 512 records and 96 KB. The first `draw` takes two buffers of 96 KB from the
+-  arena (192 KB, `core`'s, for the run).
++  arena (192 KB, `core`'s, for the run). Version 2: also Play's RAW Data Edit, over its preview (`OMK_SCREEN_RAWEDIT`),
++  the whole screen only. `core` has no hook there: the owner, in the GUI task, calls `draw`, then `go`, and on 1 has the
++  camera's screen ask for its Color Creator background, which then comes as the drawing. For the end it calls `off` and
++  takes the background away. `core` takes the drawing down itself when the GUI has left that screen.
+ 
+ | Function | Where | Meaning |
+ |---|---|---|
+@@ -419,6 +422,7 @@ start; find it with `svc_find(self, OMK_DRAW_SVC, OMK_DRAW_VERSION, ...)`. A pla
+ | `off(m, screen)` | CPU 0, a task | the drawing off, the screen's own picture back |
+ | `state(screen)` | any task on CPU 0 | `OMK_DRAW_FULL_UP` a whole-screen drawing is up; `OMK_DRAW_FULL_ENDING` it went down and the camera's own display is not back yet (at most 1.5 s is reported) |
+ | `settle(m, screen)` | GUI task | at the owner's handling of a key, while `OMK_DRAW_FULL_ENDING`: the display put back there if it can be (about 0.4 s after the drawing's end), then `state` no longer says so. At the screen's own timeout key the screen leaves at once with it; at a key the owner would keep, the key can go through |
++| `go(m, screen)` | GUI task | version 2, `OMK_SCREEN_RAWEDIT` only: 1 the background may be asked for now, 0 not now |
+ 
+ The owner's callbacks, either may be 0: `repaint()` is called in the task of the owner's own `draw` or `off`, on CPU 0,
+ and should only note that the panel must be drawn again. `leaving()` is called in the GUI task and the core task, on CPU
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 1895e84..8ac9a0d 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -635,8 +635,8 @@ extern u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;   /*
+  * the other buffer; -4 not on this firmware or no memory. drv_ui_draw_off: no drawing, the strip its own again */
+ #define DRV_DRAW_RECORDS 512
+ #define DRV_DRAW_BYTES 98304
+-int drv_ui_draw(const void *cani, u32 size);
+-void drv_ui_draw_off(void);
++int drv_ui_draw(u32 screen, const void *cani, u32 size);    /* screen: OMK_SCREEN_* (omk_draw.h) */
++void drv_ui_draw_off(u32 screen);
+ /* core.photo's platform side (omk_photo.h). drv_photo_show: the picture (checked by photo.c) drawn under the module's
+  * whole-screen drawing from the next frame, 0 - none; 0, -4 not on this firmware. drv_photo_busy: 1 while it is the one
+  * shown, or the one of the renderer's last frame. drv_photo_tables: the camera's own tables for a look's settings into an
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index d697870..307608e 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1183,12 +1183,13 @@ int drv_rtc(u32 *sec, u32 *frac1024)
+ }
+ #endif
+ 
+-/* The service "core.draw" (omk_draw.h) on this platform: the picture mode screen only - its strip (256 x 256) or the whole
+- * screen (720 x 480, the camera's C3D kind 7), in core's Color Creator renderer on CPU 1 (editor.c) */
++/* The service "core.draw" (omk_draw.h) on this platform: the picture mode screen - its strip (256 x 256) or the whole
++ * screen (720 x 480, the camera's C3D kind 7) - and the preview of Play's RAW Data Edit, in core's Color Creator renderer on CPU 1 (editor.c) */
+ int drv_edp_strip_want(void);               /* pictprof.c */
+-int drv_edp_full_up(void);                  /* editor.c */
++int drv_edp_full_up(u32 screen);            /* editor.c */
+ int drv_edp_full_ending(void);
+ void drv_edp_settle_key(void);
++int drv_edp_go(void);
+ static omk_mod *draw_owner;
+ static void (*pm_repaint_fn)(void);
+ static int (*pm_leaving_fn)(void);
+@@ -1204,13 +1205,20 @@ int drv_pm_leaving(void)                    /* editor.c: 1 - on the way to shoot
+     return pm_leaving_fn ? pm_leaving_fn() : 0;
+ }
+ 
++static int dr_screen(u32 screen)
++{
++    return screen == OMK_SCREEN_PICTMODE || screen == OMK_SCREEN_RAWEDIT;
++}
++
+ static int dr_begin(omk_mod *m, u32 screen, void (*repaint)(void), int (*leaving)(void))
+ {
+-    if (!m || screen != OMK_SCREEN_PICTMODE || drv_cpu() != 0)
++    if (!m || !dr_screen(screen) || drv_cpu() != 0)
+         return -1;
+     if (draw_owner && draw_owner != m)
+         return -3;
+     draw_owner = m;
++    if (screen == OMK_SCREEN_RAWEDIT)       /* its owner orders each drawing itself (go) */
++        return 0;
+     pm_repaint_fn = repaint;
+     pm_leaving_fn = leaving;
+     drv_edp_strip_want();
+@@ -1221,20 +1229,25 @@ static int dr_draw(omk_mod *m, u32 screen, const void *cani, u32 size)
+ {
+     const char *why;
+ 
+-    if (!cani || screen != OMK_SCREEN_PICTMODE || !m || m != draw_owner || drv_cpu() != 0)
++    if (!cani || !dr_screen(screen) || !m || m != draw_owner || drv_cpu() != 0)
+         return -1;
+     why = cani_check_lim(cani, size, DRV_DRAW_RECORDS, DRV_DRAW_BYTES, 1);
+     if (why) {
+         log_printf(OMK_LOG_WARN, "ui: drawing refused: %s", why);
+         return -1;
+     }
+-    return drv_ui_draw(cani, size);
++    return drv_ui_draw(screen, cani, size);
+ }
+ 
+ static void dr_off(omk_mod *m, u32 screen)
+ {
+-    if (m && m == draw_owner && screen == OMK_SCREEN_PICTMODE && drv_cpu() == 0)
+-        drv_ui_draw_off();
++    if (m && m == draw_owner && dr_screen(screen) && drv_cpu() == 0)
++        drv_ui_draw_off(screen);
++}
++
++static int dr_go(omk_mod *m, u32 screen)
++{
++    return m && m == draw_owner && screen == OMK_SCREEN_RAWEDIT && drv_edp_go();
+ }
+ 
+ /* module.c: the module failed to start - its callbacks go with its memory, its drawing too, the screen is free */
+@@ -1244,16 +1257,16 @@ void drv_draw_drop(omk_mod *m)
+         return;
+     pm_repaint_fn = 0;
+     pm_leaving_fn = 0;
+-    drv_ui_draw_off();
++    drv_ui_draw_off(0);
+     draw_owner = 0;
+     log_printf(OMK_LOG_WARN, "ui: core.draw's owner failed to start, the screen is free again");
+ }
+ 
+ static u32 dr_state(u32 screen)
+ {
+-    if (screen != OMK_SCREEN_PICTMODE)
++    if (!dr_screen(screen))
+         return 0;
+-    return (drv_edp_full_up() ? OMK_DRAW_FULL_UP : 0) | (drv_edp_full_ending() ? OMK_DRAW_FULL_ENDING : 0);
++    return (drv_edp_full_up(screen) ? OMK_DRAW_FULL_UP : 0) | (drv_edp_full_ending() ? OMK_DRAW_FULL_ENDING : 0);
+ }
+ 
+ static void dr_settle(omk_mod *m, u32 screen)
+@@ -1264,6 +1277,7 @@ static void dr_settle(omk_mod *m, u32 screen)
+ 
+ static const omk_draw draw_svc = {
+     OMK_DRAW_VERSION, sizeof(omk_draw), DRV_DRAW_RECORDS, DRV_DRAW_BYTES, dr_begin, dr_draw, dr_off, dr_state, dr_settle,
++    dr_go,
+ };
+ 
+ /* om5m2.settings (omk_om5m2.h): the settings of setlist.h only, written through the editors' setter */
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 2be1e25..1b80d3f 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -22,6 +22,7 @@
+ #include "hint.h"
+ #include "capfont.h"
+ #include "omk_photo.h"
++#include "omk_draw.h"
+ 
+ #define UNCACHED DRV_UNCACHED
+ 
+@@ -583,6 +584,8 @@ void drv_edp_look_none(void)
+  * renderer (CPU 1) cannot log, it only counts; a warning at most every DROP_TOLD_MS while frames keep losing points */
+ #define DROP_TOLD_MS 5000
+ static u32 osd_blanked;                     /* below: the panel updates that left the controls out */
++static u32 on_screen;                       /* OMK_SCREEN_*: the one the published drawing is for */
++static u8 raw_state[2];                     /* the GUI's state as a drawing over the RAW edit was ordered (drv_edp_go) */
+ 
+ void drv_edp_service(void)
+ {
+@@ -602,7 +605,15 @@ void drv_edp_service(void)
+     }
+ 
+     kt_settle(0);
+-    if (mode != EDP_OFF) {
++    if (mode == EDP_MODULE && on_screen == OMK_SCREEN_RAWEDIT) {
++        if (g[0] != raw_state[0] || g[1] != raw_state[1]) {     /* its screen has been left */
++            if (e[EDP_MLIST]) {
++                draw_down();
++                log_printf(OMK_LOG_INFO, "ui: full screen: taken down, the RAW edit's screen is left (state %x %x)", g[0], g[1]);
++            }
++            e[EDP_MODE] = mode = EDP_OFF;
++        }
++    } else if (mode != EDP_OFF) {
+         item = g[0] == 0x04 && g[1] == 0x18 ? drv_look_item_now() : 0;   /* the lens item: 111 stored in its place */
+         if (item != (mode == EDP_LEVEL ? ITEM_LEVEL :
+                      mode == EDP_VIVID || mode == EDP_LOOK_VIVID || mode == EDP_LOOK_GRAIN ? ITEM_VIVID :
+@@ -862,6 +873,7 @@ static void kt_item(void)
+  * camera is out of the picture mode screen and has stayed out (not leaving it, not the screen's state, not a passing
+  * state) for KT_CALM_MS; the GUI task at the strip's handler, between drawings, as before but not while leaving */
+ #define KT_CALM_MS 300
++#define GUI_C3D_KIND 0x61e59190u            /* u16, written by the GUI task (this CPU): the C3D background the GUI has running (0x60f1219d, 0x60f122fe), 0 or 0xffff none */
+ #define APP_PICTMODE 0x5704                 /* the application state of the picture mode screen (camera logs) */
+ static u32 kt_calm_ms;                      /* since when the camera is calm for the core task's flip (0: not) */
+ 
+@@ -874,6 +886,17 @@ static int kt_core_calm(void)
+         kt_calm_ms = 0;
+         return 1;
+     }
++    /* Over the RAW edit in Play: no screen has the GUI draw in C3D */
++    if (on_screen == OMK_SCREEN_RAWEDIT && app != DRV_APP_SHOOTING) {
++        rc = *(const volatile u16 *)GUI_C3D_KIND;
++        if (rc && rc != 0xffff) {
++            kt_calm_ms = 0;
++            return 0;
++        }
++        if (!kt_calm_ms)
++            kt_calm_ms = kt_stamp();
++        return omk_ms() - kt_calm_ms >= KT_CALM_MS;
++    }
+     /* Once only in shooting itself, no picture being made or written (a restart came as the tables went back
+      * 0.3 s after a shot made in the half-press that left the screen, the picture still being saved) */
+     if (rc || app == APP_PICTMODE || app != DRV_APP_SHOOTING || drv_pm_leaving() || drv_card_busy() ||
+@@ -963,9 +986,9 @@ int drv_edp_full_ending(void)
+ }
+ 
+ /* 1 - a module's full-screen drawing is up (published: the kind tables swapped for it, or at the strip's next handler) */
+-int drv_edp_full_up(void)
++int drv_edp_full_up(u32 screen)
+ {
+-    return kt_want && edp()[EDP_MLIST] != 0;
++    return kt_want && on_screen == screen && edp()[EDP_MLIST] != 0;
+ }
+ 
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+@@ -979,11 +1002,13 @@ u32 drv_edp_strip(void)
+ 
+     if (drv_cpu() != 0)                     /* never (the GUI task): not a word of ours touched elsewhere */
+         return 0;
++    if (kt_want && on_screen != OMK_SCREEN_PICTMODE)
++        draw_down();                        /* another screen's, left behind */
+     if (!kt_want)
+         kt_settle(1);                       /* a drawing before this one: the entries back first */
+     full = kt_want && kt_go();
+     st = drv_lock();
+-    on = e[EDP_MLIST] != 0 && full == kt_want;
++    on = e[EDP_MLIST] != 0 && full == kt_want && on_screen == OMK_SCREEN_PICTMODE;
+     mode = e[EDP_MODE];
+     e[EDP_STRIP]++;
+     if (on || mode == EDP_MODULE) {
+@@ -1002,6 +1027,29 @@ u32 drv_edp_strip(void)
+     return on ? (kt_on ? 2 : 1) : 0;        /* 2: a full drawing - the panel's own controls are left out (drv_edp_osd) */
+ }
+ 
++/* core.draw's go, over the RAW edit's preview in Play (GUI task). That screen paints from shared data that its owner sets, and
++ * the camera itself puts the Color Creator's drawing there (RAW Data Edit, Custom: mode 1, as on the strip), so there is no
++ * hook of core's: the owner asks here first, then for the background. 1 - now: what the GUI orders comes as our drawing */
++int drv_edp_go(void)
++{
++    volatile u32 *e = edp();
++    const volatile u8 *g = (const volatile u8 *)GUI_STATE;
++    u32 st;
++
++    if (drv_cpu() != 0 || on_screen != OMK_SCREEN_RAWEDIT || !kt_want || !e[EDP_MLIST] || !kt_go())
++        return 0;
++    raw_state[0] = g[0];
++    raw_state[1] = g[1];
++    st = drv_lock();
++    e[EDP_SEQ]++;
++    e[EDP_MODE] = EDP_MODULE;
++    e[EDP_SEQ]++;
++    kt_started = 1;
++    drv_unlock(st);
++    kt_settle(1);                           /* its log lines */
++    return 1;
++}
++
+ /* GUI task: from _drv_item_strip, in a panel update while a full drawing of ours is published, after the strip's
+  * handler and the Color Creator background. The panel update publishes its blocks after the item handlers (the common
+  * tail at 0x60e49e4a): block 0x115 (panel+16, 252 bytes) holds the column's and the strip's visibility bytes and their
+@@ -1026,7 +1074,7 @@ void drv_edp_osd(u32 panel)
+         log_printf(OMK_LOG_INFO, "ui: full screen: the screen's own controls left out (panel %08x)", panel);
+ }
+ 
+-int drv_ui_draw(const void *cani, u32 size)
++int drv_ui_draw(u32 screen, const void *cani, u32 size)
+ {
+     static u8 copying;
+     volatile u32 *e = edp();
+@@ -1039,9 +1087,9 @@ int drv_ui_draw(const void *cani, u32 size)
+         if (!mbuf[i] && !(mbuf[i] = mem_alloc(DRAW_MAX)))
+             return -4;
+     full = ((const u8 *)cani)[4] == (720 & 0xff) && ((const u8 *)cani)[5] == 720 >> 8;
+-    if (full && !kt_ok)
++    if (full ? !kt_ok : screen != OMK_SCREEN_PICTMODE)
+         return -4;                          /* no full-screen kind on this firmware: never a stretched small layer */
+-    if (full != kt_want && e[EDP_MLIST])
++    if (e[EDP_MLIST] && (full != kt_want || screen != on_screen))
+         return -1;                          /* the other size while one is up: end the drawing first (one size per owner's session) */
+     if (full ? !kt_on && *(const volatile u32 *)C3D_ID : kt_on)
+         return -3;                          /* a drawing of the other kind still runs, or the tables are not back yet */
+@@ -1061,6 +1109,7 @@ int drv_ui_draw(const void *cani, u32 size)
+     st = drv_lock();
+     e[EDP_SEQ]++;
+     e[EDP_MLIST] = (u32)mbuf[back];
++    on_screen = screen;
+     e[EDP_SEQ]++;
+     kt_want = full;                         /* the entries go over at the strip's handler, before its drawing starts */
+     if (full && kt_off_ms) {
+@@ -1072,14 +1121,19 @@ int drv_ui_draw(const void *cani, u32 size)
+     }
+     copying = 0;
+     drv_unlock(st);
+-    drv_pm_repaint_want();
++    if (screen == OMK_SCREEN_PICTMODE)
++        drv_pm_repaint_want();
+     return 0;
+ }
+ 
+-void drv_ui_draw_off(void)
++/* screen's drawing down, 0 whichever is up */
++void drv_ui_draw_off(u32 screen)
+ {
++    if (screen && screen != on_screen)
++        return;
+     draw_down();
+-    drv_pm_repaint_want();
++    if (on_screen == OMK_SCREEN_PICTMODE)
++        drv_pm_repaint_want();
+ }
+ 
+ /* The firmware code the editor calls, as in this firmware: the first 8 bytes of each entry (thunks.s, fw.ld) */
+diff --git a/src/sdk/include/omk_draw.h b/src/sdk/include/omk_draw.h
+index ec043fd..f643460 100644
+--- a/src/sdk/include/omk_draw.h
++++ b/src/sdk/include/omk_draw.h
+@@ -11,6 +11,7 @@
+  *   -4 no memory, or not on this firmware. The full contract, with the keys: docs/sdk.md, 4.14c.
+  * off(m, screen): no drawing; the screen's own picture again.
+  * state(screen): OMK_DRAW_* flags now.
++ *   One owner for both screens; a drawing is on one of them.
+  * settle(m, screen): at the screen's own timeout key while a whole-screen drawing comes down (GUI task) */
+ #ifndef OMK_DRAW_H
+ #define OMK_DRAW_H
+@@ -19,8 +20,9 @@
+ struct omk_mod;
+ 
+ #define OMK_DRAW_SVC "core.draw"
+-#define OMK_DRAW_VERSION 1
++#define OMK_DRAW_VERSION 2
+ #define OMK_SCREEN_PICTMODE 1               /* the picture mode screen: its strip (256 x 256) or the whole screen (720 x 480) */
++#define OMK_SCREEN_RAWEDIT 2                /* version 2: over the preview of Play's RAW Data Edit: 720 x 480 only, ordered by its owner (go) */
+ #define OMK_DRAW_FULL_UP 0x01               /* a whole-screen drawing is up */
+ #define OMK_DRAW_FULL_ENDING 0x02           /* one went down and the camera's own picture is not back yet: no key should
+                                                reach the screen */
+@@ -32,6 +34,10 @@ typedef struct {
+     void (*off)(struct omk_mod *m, u32 screen);
+     u32 (*state)(u32 screen);
+     void (*settle)(struct omk_mod *m, u32 screen);
++    /* Version 2, GUI task, OMK_SCREEN_RAWEDIT: after draw, before the owner has the camera's screen ask for its Color
++     * Creator background (core has no hook there): 1 - ask for it now, it comes as the drawing; 0 not now, again at the
++     * next key */
++    int (*go)(struct omk_mod *m, u32 screen);
+ } omk_draw;
+ 
+ #endif
+-- 
+2.43.0
+

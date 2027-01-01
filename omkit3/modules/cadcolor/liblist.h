@@ -36,6 +36,8 @@ extern const unsigned char *lib_bw;
 /* 1 - four tabs: Stock is Camera (the picture modes) and Art (the filters), and no list holds Settings or the camera's
  * Picture Mode screen. Set by the caller before any of these */
 extern int lib_split;
+/* 1 - over a RAW in Play (rawedit.h): only what its development takes, the recipes and the films; no New recipe */
+extern int lib_raw;
 int lib_tab_count(void);                         /* the tabs there are ... */
 int lib_tab_at(int place);                  /* ... from left to right as the strip shows them */
 int lib_tab_place(int t);

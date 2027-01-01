@@ -92,6 +92,8 @@ int main(void)
     CHECK((c = find("word", 0x61234464)) && c->word == 0x60ed6476);         /* pmkey.c PM_DELETE_WORD, its stock */
     CHECK((c = find("jump", 0x614ce874)) && c->n == 5 && !memcmp(c->b, shot, 5));   /* raw.c SHOT_SITE */
     CHECK((c = find("word", 0x612a162c)) && c->word == 0x60f17b99);         /* raw.c KEY_WORD, END_WORD, START_WORD */
+    CHECK((c = find("word", 0x612a1628)) && c->word == 0x60f3d463);         /* ... PRESS_WORD, REC_WORD */
+    CHECK((c = find("word", 0x61237d40)) && c->word == 0x60edbb45);
     CHECK((c = find("word", 0x60bb5d78)) && c->word == 0x608e3130);
     CHECK((c = find("word", 0x60bb5d90)) && c->word == 0x608e35bb);
     CHECK((c = find("word", STACK_WORD)) && c->word == STACK_STOCK);        /* stack.c: the branch's two bytes alone, to NOPs */

@@ -1,7 +1,8 @@
 /* D120, recipes on a RAW in Play (rawedit.h): the event "caddrv.raw_edit" as CADDRV raises it. Checks: the lists and rows the
  * dials go through and their names, "the profile in use" before the first; what the look carries for a colour recipe, a
  * film and a monochrome one; its tables in force before raw_ready says so, not before; all as it was after CLOSE; no
- * settings, library or profile written. The harness is test_filmflow.c's */
+ * settings, library or profile written. Then Studio over its Yes / No (D390): what opens it, that only the record button and
+ * OK have anything developed, the tools on a draft no recipe sees, and Studio over Live View as it was left. The harness is test_filmflow.c's */
 #define FILM_MAIN film_main
 #include "test_filmflow.c"
 
@@ -35,6 +36,97 @@ static void not_taken(omk_ev *ev){(void)ev;not_mine++;}
 static void ev_raw(u32 what,u32 key,int n){omk_ev_raw_edit d={.what=what,.key=key,.steps=n};on_raw(0,&d,0);}
 static void rfront(int n){ev_raw(OMK_RAW_DIAL,OMK_KEY_DIAL_FRONT,n);}
 static void rrear(int n){ev_raw(OMK_RAW_DIAL,OMK_KEY_DIAL_REAR,n);}
+
+static void rkey(u32 key){ev_raw(OMK_RAW_KEY,key,0);}
+
+/* ---- Studio over the preview ---- */
+static int over_refuse,busy_now,over_up;
+static omk_visit_fn over_fn;
+static u32 over_begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
+    if(screen!=OMK_UI_RAWEDIT)return begin(m,screen,end,ctx);
+    CHECK(raw_on&&!ctx&&!over_up);if(over_refuse)return 0;
+    over_fn=end;over_up=1;return ++generation;
+}
+static int over_end(omk_mod *m,u32 g){if(over_up)over_up=0;return end_visit(m,g);}
+static void sk(u32 key,int n){omk_ev_raw_edit d={.what=OMK_RAW_KEY,.key=key,.steps=n,.busy=(u32)busy_now};on_raw(0,&d,0);}
+#define RED sk(OMK_KEY_REC,0)
+static struct studio_copy lib_was[STUDIO_COPIES+4];
+static prof_t prof_was[PROFILES];
+static struct ws_draft wsd_was;
+static int cursor_was,nlib;
+static int writes_now(void){return writes+mono_writes+se_writes+cp_writes+selects;}
+static void keep_all(void){
+    nlib=(int)library.count;memcpy(lib_was,library.copies,sizeof(*lib_was)*(size_t)nlib);memcpy(prof_was,prof,sizeof(prof_was));
+    wsd_was=wsd;cursor_was=view.cursor;
+}
+static void all_kept(void){
+    CHECK((int)library.count==nlib&&!memcmp(lib_was,library.copies,sizeof(*lib_was)*(size_t)nlib)&&!memcmp(prof_was,prof,sizeof(prof_was)));
+    CHECK(!memcmp(&wsd_was,&wsd,sizeof(wsd))&&view.cursor==cursor_was);
+}
+static void studio_over(void){
+    int n,hue,saved=writes_now();
+    static prof_t first;
+
+    if(visit)shelf_over(visit,0,0);
+    rest();steps(3);not_mine=0;keep_all();
+    /* what opens it: a dial, INFO, the record button; it shows the strip, develops nothing, and that event is used up */
+    static const u32 by[4][2]={{OMK_RAW_DIAL,OMK_KEY_DIAL_FRONT},{OMK_RAW_DIAL,OMK_KEY_DIAL_REAR},{OMK_RAW_KEY,OMK_KEY_INFO},{OMK_RAW_KEY,OMK_KEY_REC}};
+    for(int i=0;i<4;i++){
+        ev_raw(OMK_RAW_OPEN,0,0);n=gives;int f=draws;
+        ev_raw(by[i][0],by[i][1],by[i][0]==OMK_RAW_DIAL);
+        CHECK(rs_on&&over_up&&visit==generation&&draws>f&&!not_mine);EQ(gives,n);EQ(sk_item(),raw_list.row[0]);EQ(lib.tab,LT_COLOUR);
+        CHECK(!strcmp(rs_said,"Preview: profile in use")&&style.photo_sign==2);
+        sk(OMK_KEY_MENU,0);CHECK(!rs_on&&!over_up&&!visit&&raw_on);EQ(gives,n);
+        ev_raw(OMK_RAW_CLOSE,0,0);all_kept();rs_item=-1;
+    }
+    /* the lists: nothing developed by a dial or an arrow; the record button once, then not again for the same */
+    ev_raw(OMK_RAW_OPEN,0,0);rkey(OMK_KEY_INFO);n=gives;
+    sk(OMK_KEY_DIAL_FRONT,1);EQ(sk_item(),raw_list.row[1]);sk(OMK_KEY_RIGHT,0);EQ(sk_item(),raw_list.row[2]);sk(OMK_KEY_LEFT,0);EQ(sk_item(),raw_list.row[1]);
+    EQ(gives,n);RED;EQ(gives,n+1);CHECK(SK.fold&&!strcmp(got_title+8,looks[raw_list.row[1]].name)&&style.photo_sign==1);
+    CHECK(!strncmp(rs_said,"Preview: ",9)&&!strcmp(rs_said+9,got_title+8));
+    steps(4);EQ(ready_gen,gen_now);CHECK(last_block_on);
+    RED;EQ(gives,n+1);CHECK(!SK.fold);
+    sk(OMK_KEY_DELETE,0);CHECK(!SK.sub);                       /* no recipe is deleted here */
+    /* one is still being made: said, not given */
+    sk(OMK_KEY_DIAL_FRONT,1);CHECK(style.photo_sign==2);busy_now=1;RED;EQ(gives,n+1);CHECK(style.message&&strstr(style.message,"Still"));
+    sk(OMK_KEY_OK,0);CHECK(rs_on);EQ(gives,n+1);busy_now=0;
+    sk(OMK_KEY_DIAL_FRONT,-1);CHECK(style.photo_sign==1);      /* back on what is seen: nothing to do */
+    /* the tools, on a draft: seen, changed on, the recipe and every profile as they were */
+    sk(OMK_KEY_DOWN,0);while(style.ws_tool!=WT_COLOUR)sk(OMK_KEY_RIGHT,0);
+    if(SK.rail)sk(OMK_KEY_OK,0);
+    if(!rs_on||SK.rail)fprintf(stderr,"place %d rail %d\n",sk_place(),SK.rail);
+    hue=sk_colour_get(WP_HUE);sk(OMK_KEY_DIAL_FRONT,2);EQ(sk_colour_get(WP_HUE),hue+2);CHECK(wsd.dirty&&style.photo_sign==2);
+    n=gives;RED;EQ(gives,n+1);CHECK(strstr(got_title,", edited")&&rs_want.p.hue[0]==preview.hue[0]);first=preview;
+    for(int i=0;i<6;i++)steps(10);
+    CHECK((int)library.count==nlib&&!memcmp(lib_was,library.copies,sizeof(*lib_was)*(size_t)nlib)&&!memcmp(prof_was,prof,sizeof(prof_was)));
+    EQ(writes_now(),saved);
+    /* out to the lists and in again: the draft is there; the unedited recipe is seen from the list */
+    while(!sk_lib())sk(OMK_KEY_MENU,0);
+    CHECK(rs_on&&wsd.dirty);sk(OMK_KEY_DOWN,0);CHECK(!sk_lib());EQ(sk_colour_get(WP_HUE),hue+2);
+    /* OK takes it: nothing new to develop; the Yes / No; opened again it is where it was */
+    n=gives;sk(OMK_KEY_OK,0);if(rs_on)sk(OMK_KEY_OK,0);
+    CHECK(!rs_on&&!visit&&raw_on);EQ(gives,n);CHECK(raw_gen&&!memcmp(&first,&preview,sizeof(first)));
+    CHECK(!memcmp(&wsd_was,&wsd,sizeof(wsd)));
+    rfront(1);CHECK(rs_on&&!sk_lib());EQ(sk_colour_get(WP_HUE),hue+2);CHECK(style.photo_sign==1);
+    /* the edit ends under it (a half-press): all back */
+    {u32 g=visit;over_up=0;over_fn(g,OMK_VISIT_END_LEAVE,0);CHECK(!rs_on&&!visit&&raw_on);over_fn(g,OMK_VISIT_END_LEAVE,0);}
+    ev_raw(OMK_RAW_CLOSE,0,0);all_kept();steps(3);CHECK(!raw_gen&&preview_k<0);EQ(writes_now(),saved);
+    /* the next photo: on the recipe of the last, no draft */
+    n=raw_list.row[1];ev_raw(OMK_RAW_OPEN,0,0);rfront(1);CHECK(rs_on&&sk_lib()&&!wsd.dirty);EQ(sk_item(),n);
+    /* a film, and a monochrome recipe: the camera's own tables */
+    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_FILM);RED;CHECK(!strncmp(got_title,"Film: ",6));
+    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);RED;CHECK(!strncmp(got_title,"Mono: ",6)&&OMK_PROF_IS_MONO(got.prof));steps(3);CHECK(!last_block_on);
+    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);sk(OMK_KEY_DIAL_REAR,-2);EQ(lib.tab,LT_COLOUR);      /* the last: no camera's modes, no Art */
+    /* refused: said, the sign stays red; MENU keeps the look of the preview */
+    refuse=1;RED;CHECK(rs_on&&style.photo_sign==2&&!raw_gen);refuse=0;
+    sk(OMK_KEY_MENU,0);if(rs_on)sk(OMK_KEY_MENU,0);CHECK(!rs_on);
+    /* closed with Studio up */
+    rfront(1);CHECK(rs_on);over_up=0;ev_raw(OMK_RAW_CLOSE,0,0);CHECK(!rs_on&&!raw_on&&!visit);all_kept();
+    /* the visit refused, its drawing refused: today's dials */
+    ev_raw(OMK_RAW_OPEN,0,0);over_refuse=1;n=gives;rfront(1);CHECK(!rs_on&&!visit);EQ(gives,n+1);over_refuse=0;
+    draw_fail=1;n=gives;rfront(1);CHECK(!rs_on&&!visit&&!over_up);EQ(gives,n+1);draw_fail=0;
+    ev_raw(OMK_RAW_CLOSE,0,0);all_kept();CHECK(!not_mine);steps(3);
+}
 
 static void raw_flow(void){
     static u8 before[OMK_ISPB_SIZE],colour[OMK_ISPB_SIZE];
@@ -130,7 +222,7 @@ int main(void){
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
-        .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
+        .visit_begin=over_begin,.visit_now=now,.visit_end=over_end,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
         .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,
         .raw_look=raw_look_fake,.raw_ready=raw_ready_fake,.raw_note=raw_note_fake};
@@ -145,7 +237,8 @@ int main(void){
     CHECK(studio_on && archive_writable);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    raw_flow();
+    rs_studio=0;raw_flow();                 /* the dials alone: raw_studio = off */
+    rs_studio=1;studio_over();
     free(frame);free(looks);free(film_tables);
     if(failed)return 1;
     puts("ok");return 0;

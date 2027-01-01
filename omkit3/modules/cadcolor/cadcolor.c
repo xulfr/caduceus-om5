@@ -124,6 +124,7 @@ static prof_t preview;
 static volatile int preview_k = -1;
 static volatile int raw_on;                 /* a RAW edit in Play is under way (rawedit.h): it may hold the preview ... */
 static volatile u32 raw_gen;                /* ... and its look's number at CADDRV (raw_look), 0 none */
+static volatile int rs_on;                  /* Studio is up over it (rawedit.h): a look for that photo alone. Nothing is saved, no setting changes */
 static volatile int raw_mono_on;            /* ... a monochrome one: no tables of ours */
 /* A photo's RAW being developed under Studio (photoraw.h): its look's tables in place of profile photo_k's, -1 none. The core
  * task's, which publishes; Live View is behind the photo */
@@ -2225,7 +2226,7 @@ static void sp_follow(int item)
 {
     int k,rc;
     u32 from;
-    if(!stock_live_on || !visit)return;
+    if(!stock_live_on || !visit || rs_on)return;
     if(!LR_IS_MODE(item)){sp_back();return;}
     k=LR_MODE_INDEX(item);
     if(k<0||k>=stocks||!stock_on[k])return;
@@ -2246,7 +2247,7 @@ static void sp_follow(int item)
 static void library_focus(int item)
 {
     u32 p=found_mode(), n=OMK_PROF_NUM(p);
-    int valid=p<0x20u && n>=1 && n<=PROFILES;
+    int valid=p<0x20u && n>=1 && n<=PROFILES && !rs_on;
     int kind=item>=0?item>=nlooks:item==LR_NEW_MONO?1:item==LR_NEW?0:item==LR_SETTINGS?mono_visit:valid && OMK_PROF_IS_MONO(p);
     if(kind!=mono_visit){
         mono_visit=kind;
@@ -3393,6 +3394,7 @@ static int ws_commit(int stay)
     const char *name;
     unsigned gen=ws_gen,id=ws_id;           /* before the draft is read: a key in the middle of the core task's save is a later change */
     __asm__ volatile("" ::: "memory");
+    if(rs_on)return 0;
     if(!wsd.dirty){ws_commit_due=0;return 0;}
     if(mono_visit && !ws_commit_due)return 0;    /* there only the draft left before (D165) */
     if(stay && !ws_autosave_on && visit)return 0;
@@ -3989,6 +3991,7 @@ static void preview_cells(const look_t *l,const struct recipe *r)
 }
 static void preview_follow(void)
 {
+    if(rs_on){style.see_through=style.page==ST_WORKSPACE;return;}     /* the preview is the camera's: rawedit.h */
     {   /* auto-apply: a change to the draft (a key, a sheet's Reset, a discard back to the saved) in force at once */
         static struct ws_draft seen;
         static int live_dirty;
@@ -5344,6 +5347,7 @@ int module_init(const omk_api *a, omk_mod *m)
         api->log(self, OMK_LOG_WARN, "the control panel entry is not available: Studio opens with INFO only");
         scp_on = 0;
     }
+    rs_studio = api->cfg_bool(self, "raw_studio", 1);
     if (studio_on && cad->raw_look && api->on_named(self, CADDRV_EV_RAW_EDIT, OMK_PH_REPLACE, 0, on_raw, 0))
         api->log(self, OMK_LOG_WARN, "the RAW edit event is not available: no recipes on a RAW in Play");
     scope = api->cfg_str(self, "scope", "both");

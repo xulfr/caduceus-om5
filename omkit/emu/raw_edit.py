@@ -27,7 +27,8 @@ START = ('wait:1500 write:0x61e43b88=00f00000 write:0xa26e2694=ff030000 write:0x
          'call:0x605af510:space=runtime wait:3000')
 # Play, a RAW, OK, RAW Data Edit: the list Current / Custom1 / ... (the two writes: the wizard's timers off, as `s2` needs)
 LIST = 'wait:1500 write:0x60f3f559=00cb write:0x60f3f715=cbcb s2 wait:1500 play wait:1000 ok wait:500 ok wait:800'
-FRONT, REAR, OK, MENU = 'main_dial:%+d wait:2500', 'sub_dial:%+d wait:2500', 'ok wait:2500', 'menu wait:1500'
+FRONT, REAR, OK, MENU = 'main_dial:%+d wait:600', 'sub_dial:%+d wait:600', 'ok wait:2500', 'menu wait:1500'
+OPEN, RED = 'main_dial:+1 wait:1000', 'rec wait:2500'
 S_AT, S_SIZE = 0x7000, 0x340
 NOTE_AT, NOTE_SIZE = 0xf7c, 125             # the EXIF UserComment, D130
 FILL = {'fn': '0x614ce7d9', 'space': 'runtime', 'scratch': 36864, 'regs': {'a0': 'scratch'},
@@ -46,33 +47,43 @@ def carried(text):
 OLD, OTHER = 'Caduceus Old: 12345', 'Holiday 2026'
 FILLS = {'fill': FILL, 'old': carried(OLD), 'other': carried(OTHER)}
 ALLOC = 'read:0xa263fbd4:2'
-# Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, Up, Photo, OK, a half-press
-PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 main_dial:+1 wait:1000 '
-         'up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
+# Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, the front dial to its action Photo (D337), OK, a half-press
+PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 right wait:1000 '
+         'main_dial:+1 wait:300 main_dial:+4 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
+SHOOT = 'write:0x608442e6=dff01c ok ok wait:1500 sub_dial:+2 wait:1500'
 UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write method (core's), the object
 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)
 LOOK = 'look'                               # S, the allocator's layout and a picture of the screen
 CASES = {
-    # Colour, Film and Mono, the edit's lists (D290), by the dials (OM-Emu's rear -1 is a step on, as in Studio); the look's name in the heading (*.png); MENU: all back
-    'dials': ([OK, LOOK, FRONT % 1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, REAR % -1, LOOK, FRONT % 1, LOOK, MENU, LOOK],
+    # Studio over the Yes / No (D390): a dial opens it on the first recipe, its dials go through Colour, Film and Mono, the red
+    # button has the preview made (the strip then in one line; the dials go on); MENU opens the strip, goes back to the Yes / No,
+    # then to the list: all back
+    'dials': ([OK, LOOK, OPEN, RED, LOOK, REAR % -1, RED, LOOK, REAR % -1, RED, LOOK, REAR % 1, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU, LOOK],
               [(2, 0, 2), (11, 1, 2), (11, 1, 2), (12, 1, 1), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 403, 405],
-              ['starts with no profile', 'colour tables on', "the camera's own colour tables"]),
-    # Yes: the save; Exit: all back
-    'save': ([OK, FRONT % 1, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
+              ['starts with no profile', 'kind 7', 'colour tables on', "the camera's own colour tables", 'kind tables back']),
+    # nothing is developed while the lists are gone through; OK takes the recipe: its preview, and the Yes / No. Yes: the save; Exit: all back
+    'save': ([OK, OPEN, FRONT % 1, FRONT % 1, OK, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
              [(11, 1, 2), (2, 0, 2)], [402, 403, 403, 404, 405],
-             ['starts with no profile', 'colour tables on', "the camera's own colour tables"]),
+             ['starts with no profile', 'kind tables back', "the camera's own colour tables"]),
+    # its tools: Down, a value changed, seen (red), changed again and taken with OK, then into the tools again, out by MENU; saved. No recipe changes
+    'tools': ([OK, OPEN, 'down wait:600', FRONT % 3, RED, LOOK, FRONT % 1, OK, LOOK, OPEN, MENU, MENU, MENU, MENU, 'ok wait:3500', 'ok wait:2500', OK, LOOK],
+              [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 404, 405, 402, 403],
+              [r'made with the look \(look 1', r'made with the look \(look 2', 'starts with no profile']),
+    # left by a half-press with Studio up; Studio again from the control panel, in shooting
+    'half-press': ([OK, OPEN, 'down wait:600', FRONT % 1, 's1 wait:3000', LOOK, SHOOT, 's1 wait:2000'],
+                   [(2, 0, 2)], [402, 403, 405], ['kind 7', 'kind tables back', 'control panel entry: colour library', 'kind 7', 'kind tables back']),
     # a monochrome look saved, then Reset and a new edit: no look left in it
-    'again': ([OK, REAR % 1, LOOK, 'ok wait:3500', 'ok wait:2500', OK, LOOK], [(12, 1, 1), (2, 0, 2)],
+    'again': ([OK, OPEN, REAR % -1, REAR % -1, OK, LOOK, 'ok wait:3500', 'ok wait:2500', OK, LOOK], [(12, 1, 1), (2, 0, 2)],
               [402, 403, 403, 404, 405, 402, 403], ['starts with no profile', r'made with the look \(look 1', 'starts with no profile']),
-    # a Colour Profile in force: the edit starts with it, before the first recipe it comes back
-    'in-use': (['profile:54', OK, LOOK, FRONT % 1, LOOK, FRONT % -1, LOOK, MENU, LOOK],
-               [(11, 1, 2), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 405], ['starts with the profile in force']),
+    # a Colour Profile in force: the edit starts with it
+    'in-use': (['profile:54', OK, LOOK, OPEN, OK, LOOK, MENU, LOOK],
+               [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 405], ['starts with the profile in force']),
     # recipes with an effect (made by look_file.cjs, Clarity +2): core's subject, the large layout
-    'effects': ([OK, FRONT % 1, LOOK, FRONT % 1, LOOK, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
+    'effects': ([OK, OPEN, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
                 ['starts with no profile', r'subject key 11: .* clarity 2', r'made with the look \(look 1', 'no subject']),
     # a saved photo in Studio (D118), left by a half-press, then the RAW edit: colour, and a monochrome one's memory
-    'after-photo': ([OK, FRONT % 1, LOOK, REAR % 1, LOOK, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
+    'after-photo': ([OK, OPEN, RED, LOOK, REAR % -1, REAR % -1, RED, LOOK, MENU, MENU, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
                     [r'photo: 101OMSYS.PC260002\.JPG shown', 'starts with the profile in force', r'made with the look \(look 2', r'made with the look \(look 3']),
     'in-use-mono': (['profile:57', OK, LOOK, MENU, LOOK], [(12, 1, 1), (2, 0, 1)], [402, 403, 405],
                     ['starts with the profile in force', r'made with the look \(look 1']),
@@ -81,13 +92,13 @@ CASES = {
 
 # the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
 # wait for the camera's gamma, which OM-Emu's edit never tells
-NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
+NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'tools': {0, 1}, 'in-use': {1}, 'after-photo': {0}}
 
 
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters
 # (0x602c8139, past its look-up of the shot's block, with core's hook in it) on an empty block, and the camera's EXIF
 # builder (0x6033085c) on what it gave. OM-Emu's own `s2` photo runs neither
-APPLY = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 main_dial:+1 wait:1000 ok wait:3000')
+APPLY = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 sub_dial:+1 wait:1000 right wait:1000 ok wait:3000')
 BLOCK, HEAD = 36864, 24576
 READER = {'fn': '0x602c8139', 'entry': '0x602c8149', 'space': 'runtime', 'scratch': BLOCK, 'frame': [0xf0, 20],
           'regs': {'d3': 'scratch'}, 'read': [['scratch', BLOCK]], 'limit': 6000000}

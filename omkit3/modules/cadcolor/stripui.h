@@ -619,6 +619,7 @@ static void su_tabs(struct display_list *d,const struct studio_style *s,int y)
         if(!add)hit_add(x-8,y-32,w+15,38,HIT_VIEW,i,-1,-1,0,0,0);
         x+=w+15;
     }
+    if(u->raw){su_ok(d,y-7,"Use this look");return;}
     g_dial_sign(d,SU_ACT-44,y-6,1,T_CREAM);
     for(int i=0;i<SO_COUNT;i++){
         int cx=SU_ACT+i*44,ok=u->can>>so_item[i]&1,fav=i+SP_NEW==SP_FAV&&s->starred;
@@ -648,10 +649,10 @@ static void su_list_top(struct display_list *d,const struct studio_style *s,cons
 }
 static const struct su_key su_card_keys[3]={{OMK_KEY_DOWN,0,"Edit",2},{OMK_KEY_INFO,"INFO","Close",-1},{OMK_KEY_OK,"OK","Shoot",-1}},
     su_back_key={OMK_KEY_MENU,"MENU","Back",-1};
-static void su_list_fold(struct display_list *d,const char *name,unsigned c)
+static void su_list_fold(struct display_list *d,const char *name,unsigned c,const char *ok)
 {
     su_scrim_fold(d);
-    st_tri(d,34,458,6,3,T_CREAM);su_txt(d,48,464,Z_PICK,380,c,name);st_tri(d,62+su_adv(Z_PICK,name,380),458,6,1,T_CREAM);su_ok(d,464,"Shoot");
+    st_tri(d,34,458,6,3,T_CREAM);su_txt(d,48,464,Z_PICK,380,c,name);st_tri(d,62+su_adv(Z_PICK,name,380),458,6,1,T_CREAM);su_ok(d,464,ok);
 }
 /* The tab round the one shown, and under it the tools: its foot says what Down does */
 static void su_pick_tab(struct display_list *d,const struct studio_style *s,int a,int b,const char *down)
@@ -667,7 +668,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     const struct lib_list *l=s->lib;
     int it=s->lib_item,at=l?lib_find(l,it):-1,new=it==LR_NEW||it==LR_NEW_MONO,mono=s->strip.kind==SK_MONO;
     if(at<0)return;
-    if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM);return;}
+    if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM,s->strip.raw?"Use this look":"Shoot");return;}
     unsigned used=d->used;int hits=st_nhits;
     su_list_top(d,s,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
     su_pick_tab(d,s,250,470,new?"Start":"Edit");
@@ -826,7 +827,7 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     const char *name;
     if(at<0)return;
     name=stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&offered);
-    if(s->strip.fold){su_list_fold(d,name,offered?T_CREAM:T_DIM);return;}
+    if(s->strip.fold){su_list_fold(d,name,offered?T_CREAM:T_DIM,"Shoot");return;}
     unsigned used=d->used;int hits=st_nhits;
     su_list_top(d,s,offered?0:"Not in this shooting mode",T_ALERT);
     su_pick_tab(d,s,271,449,"Settings");
@@ -1528,7 +1529,8 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
     int at=lib_find(s->lib,s->lib_item);
     if(at>0&&s->lib->row[at-1]>=0){st_tri(d,34,409,6,3,T_MUTED);su_txt(d,48,414,14,200,T_MUTED,lib_name(s,s->lib->row[at-1]));hit_add(20,392,220,42,HIT_SECTOR,at-1,-1,-1,0,0,0);}
     if(at>=0&&at+1<s->lib->n){st_tri(d,686,409,6,1,T_MUTED);su_rgt(d,674,414,14,T_MUTED,lib_name(s,s->lib->row[at+1]));hit_add(480,392,220,42,HIT_SECTOR,at+1,-1,-1,0,0,0);}
-    su_foot(d,su_card_keys,3);
+    if(s->strip.raw)su_foot(d,(const struct su_key[3]){su_card_keys[0],su_card_keys[1],{OMK_KEY_OK,"OK","Use",-1}},3);
+    else su_foot(d,su_card_keys,3);
 }
 static const char *const su_mono_tools[MT_COUNT]={"Base","Colour filter","Toning","Tone curve","Detail","Effects","ISO"};
 static void su_copy(struct display_list *d,const struct studio_style *s)

@@ -17,6 +17,7 @@
 #include "cad.h"
 #include "omk_draw.h"
 
+#define RAW_TRIES 5
 static const omk_draw *dr;
 
 /* ext_init: the service; 0, or 1 - this core offers none (no drawing, visits still open) */
@@ -32,30 +33,46 @@ int cad_draw_install(void)
         dr = 0;
         return 1;
     }
+    dr->begin(self, OMK_SCREEN_RAWEDIT, 0, 0);
     return 0;
 }
 
 /* 0.2.0 core/ui.c ui_draw: the visit's owner only; the service checks the drawing whole */
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)
 {
-    int rc;
+    int rc, screen, tries = 0;
 
     if (!m || !cani)
         return -1;
-    if (!cad_visit_valid(m, gen))
+    screen = cad_visit_screen(m, gen);
+    if (!screen)
         return -2;
     if (!dr)
         return -4;
+    if (screen == OMK_UI_RAWEDIT) {
+        /* No timer of this screen's brings a refused drawing again: the renderer's few milliseconds with the other buffer
+         * are waited for, here in the GUI task */
+        while ((rc = dr->draw(self, OMK_SCREEN_RAWEDIT, cani, size)) == -3 && ++tries <= RAW_TRIES)
+            cad_sleep(10);
+        return rc ? rc : cad_raw_dress() ? -4 : 0;
+    }
     rc = dr->draw(self, OMK_SCREEN_PICTMODE, cani, size);
     if (rc == -4)
         LOG(OMK_LOG_WARN, "a drawing not shown: not on this firmware or no memory");
     return rc;
 }
 
-void cad_draw_off(void)
+void cad_draw_off(u32 screen)
 {
     if (dr)
-        dr->off(self, OMK_SCREEN_PICTMODE);
+        dr->off(self, screen == OMK_UI_RAWEDIT ? OMK_SCREEN_RAWEDIT : OMK_SCREEN_PICTMODE);
+    if (screen == OMK_UI_RAWEDIT)
+        cad_raw_undress();
+}
+
+int cad_draw_go(void)
+{
+    return dr && dr->go(self, OMK_SCREEN_RAWEDIT);
 }
 
 int cad_full_ending(void)
@@ -104,7 +121,7 @@ u32 cad_touch_seen(const u32 *rec)
     const u16 *xy = (const u16 *)rec[1];
 
     if (rec[0] == 0x10) {
-        UNC(touch_own) = (UNC(touch_on) & TOUCH_HOLD) && cad_full_up();
+        UNC(touch_own) = (UNC(touch_on) & TOUCH_HOLD) && (cad_full_up() || cad_visit_raw());
         if (UNC(touch_own))
             UNC(touch_held)++;
     }

@@ -30,11 +30,12 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0081: `core.stills_fx` 4, a border on the photo and in Live View (D223).
   0084: the crops as values of the camera's own Image Aspect, in place of the service `core.crop` (D280-D282).
   0086: the crops' signs in the bar also when an extension (CADFIND) gives the camera its own copy of the bar's table (D340).
+  0088: core.draw 2, a drawing over the preview of Play's RAW Data Edit (D393).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness,
-  a look on the RAW edit in Play (`raw.c`, D120).
+  a look on the RAW edit in Play (`raw.c`, D120) and a visit over it (D390).
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
   `caddrv.prof_change`, `caddrv.raw_edit`).
 - `modules/` - CADCOLOR, CADWB, CADPMTO and the test modules CADKEYT, CADDRAWT as native 0.3.0 modules: OMKit's API,
