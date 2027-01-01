@@ -123,7 +123,7 @@ C:\birdenv\Scripts\python train.py C:\birds C:\run3 --epochs 60 --echo 2 --small
 C:\birdenv\Scripts\python bench.py C:\birds C:\birdrun C:\run2 C:\run3 C:\teacher
 ```
 
-Step 1 began from a 10-epoch trial with the same settings, not from the first model itself. `bench.py` prints `least`, the score at
+Step 1 began from a 20-epoch trial with the same settings, not from the first model itself. `bench.py` prints `least`, the score at
 which a subject should start (FIND_START): it moves from model to model, so take it over with each. It was 0.11, 0.22 and -0.08.
 Do not measure or export while a training runs: the memory runs out and the training stops.
 
