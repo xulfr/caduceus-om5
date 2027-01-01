@@ -79,6 +79,7 @@ static struct {
 static int open_now;                        /* an edit is under way */
 static int studio;                          /* the look is a photo's under Studio (rawphoto.c), which is no edit */
 static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN, DIAL or KEY, else 0 */
+static int shown;                           /* OMK_RAW_SHOWN was given in this edit */
 static int asked;                           /* a look was given in it */
 static int dressed;                         /* a visit's drawing is in the place of the screen's own (cad_raw_dress) */
 static u8 kept_head[HEAD_SIZE] __attribute__((aligned(4))), kept_items[ITEMS_SIZE] __attribute__((aligned(4)));
@@ -241,7 +242,7 @@ static int on_screen(void)
 
 int cad_raw_window(void)
 {
-    return (window == OMK_RAW_DIAL || window == OMK_RAW_KEY) && on_screen();
+    return window && window != OMK_RAW_OPEN && on_screen();
 }
 
 /* A visit's drawing is published: the screen's own heading, bar and Yes / No away and the Color Creator's background under it,
@@ -471,7 +472,13 @@ void cad_hook_raw_touch(cad_regs *r)
     if (x->cpu() != 0 || !on_screen())
         return;
     if (!cad_visit_raw()) {
-        if (tapped) {
+        if (!shown) {                       /* ... or cad_raw_service's, until the preview is there */
+            if (cad_raw_free()) {
+                shown = 1;
+                tapped = 0;
+                give(OMK_RAW_SHOWN, 0, 0);
+            }
+        } else if (tapped) {
             tapped = 0;
             touch_x = touch_y = 0;
             give(OMK_RAW_KEY, OMK_KEY_TOUCH, OMK_TOUCH_TAP);
@@ -479,6 +486,7 @@ void cad_hook_raw_touch(cad_regs *r)
         return;
     }
     tapped = 0;
+    shown = 1;                              /* a dial was first */
     for (more = cad_touch_next(&g, &tx, &ty); more && cad_visit_raw(); g = next, tx = nx, ty = ny) {
         more = cad_touch_next(&next, &nx, &ny);
         if (more && g == OMK_TOUCH_SLIDE && next == OMK_TOUCH_SLIDE)
@@ -496,7 +504,7 @@ void cad_hook_raw_start(cad_regs *r)
         cad_raw_close();                    /* never two */
         studio = 0;
         open_now = 1;
-        answers = 0;
+        answers = shown = 0;
         own_look();
         tell(OMK_RAW_OPEN, 0, 0);
         LOG(OMK_LOG_INFO, "raw edit: starts %s", !SB->gen ? "with no profile" : given ? "with a module's look" :
@@ -618,6 +626,8 @@ void cad_raw_service(void)
         return;
     if (gen && SB->ready != gen && ((!given && !answers) || mod_ready == gen) && !cad_fx_on_its_way())
         SB->ready = gen;
+    if (!shown && on_screen() && cad_raw_free())            /* looked at in the GUI task, where a visit can begin */
+        cad_gui_post(RAW_TOUCH_EVENT, 0);
     if (open_now && x->ui_state(&app, &keys) >= 0 && app == STATE_SHOOTING) {
         LOG(OMK_LOG_INFO, "raw edit: over (the camera shoots)");
         cad_raw_close();

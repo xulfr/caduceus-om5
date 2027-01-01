@@ -74,4 +74,6 @@ Firmware E148 1.1; *static* from the disassembly, *emulator* seen in OM-Emu. Not
   (`0x60f1175d`; `0xfff8` the Color Creator's, `0xffff` none); block 220, 788 bytes, is the Yes / No. All zeros in them show nothing (*emulator*).
 - The kind in force is at `0x61e59190`. At rest it is 0 or `0xffff`; the change is made by `0x60f1219d` and `0x60f122fe`. So the Color Creator's drawing comes up there as on the camera's own "Custom" edit, and core's
   swapped kind tables make it the whole screen (patch 0088).
+- The list before it is block 220 too: items of 108 bytes from +108, each u16 kind (4 a string's number at +4, 5 its own text from +12). Its strings are 1843 "Current", 1844, 1845 "Custom1", "Custom2",
+  1782 "ART BKT"; the static list is at `0x612a3e8a` and its builder near `0x606b437a`. No other use of 1843 as a string was found in the code (*static*), so changing that one word of the string table renames this entry alone (D395).
 - OM-Emu draws it with `--c3d native`; it develops nothing, so the picture under it is black there.

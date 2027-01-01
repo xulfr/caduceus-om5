@@ -325,13 +325,15 @@ s32 cad_prof_sharp_now(u32 n)
 #define STR_COUNT 4909
 #define STR_SPAN 0x80000
 #define NAME_TEXT 24
+#define NAMES 5
 static const struct {
     u16 mode, text;
-} pm_names[4] = {{MODE_CC, 1270}, {54, 2749}, {55, 2750}, {56, 2751}};
-static u16 *pm_text[4];
-static u16 *pm_buf[4][2];                   /* two a mode: a new name goes into the one the table does not point to */
-static u32 pm_orig[4];
-static u8 pm_on[4], pm_list_ok;
+} pm_names[NAMES] = {{MODE_CC, 1270}, {54, 2749}, {55, 2750}, {56, 2751},
+                     {0, 1843}};            /* "Current" in Play's RAW Data Edit; not a mode. 1844, 1845 are its Custom 1 and 2 */
+static u16 *pm_text[NAMES];
+static u16 *pm_buf[NAMES][2];                   /* two a mode: a new name goes into the one the table does not point to */
+static u32 pm_orig[NAMES];
+static u8 pm_on[NAMES], pm_list_ok;
 static omk_mod *name_owner;
 
 static int pm_names_ok(void)
@@ -389,7 +391,8 @@ static int pm_name_put(u32 k)
 
 int cad_pm_name(omk_mod *m, u32 prof, const char *t)
 {
-    int k = prof == OMK_PROF_CC ? 0 : prof >= OMK_PROF_COLOR(1) && prof <= OMK_PROF_COLOR(3) ? (int)prof : -1;
+    int k = prof == OMK_PROF_CC ? 0 : prof >= OMK_PROF_COLOR(1) && prof <= OMK_PROF_COLOR(3) ? (int)prof :
+            prof == OMK_NAME_RAW_CURRENT ? 4 : -1;
     u32 n, b;
     u16 *w;
 
@@ -483,7 +486,7 @@ void cad_prof_service(void)
         if (v != sharp_now[n] && !still->set(self, OMK_PROF_COLOR(n), OM5M2_STILL_SHARP, v))
             sharp_now[n] = v;
     }
-    for (n = 0; n < 4; n++)
+    for (n = 0; n < NAMES; n++)
         if (pm_on[n] && pm_name_put(n) > 0)
-            LOG(OMK_LOG_INFO, "profiles: the firmware loaded its strings again, mode name %u put back", n);
+            LOG(OMK_LOG_INFO, "profiles: the firmware loaded its strings again, name %u put back", n);
 }

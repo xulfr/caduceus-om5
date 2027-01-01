@@ -32,10 +32,10 @@ G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, 
 T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does a tap open the right one each time? **INFO** goes through a tool's pages (Base: Parts, Blend, ISO). Is anything you use hard to find?
    - **Parts** (Base): the rear dial picks a part, such as Tone, the front dial takes it from another recipe or film. Does the picture follow? **Undo** puts all of it back.
 
-R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Current**. When Yes / No shows, turn the **front dial**: Studio comes up over the photo.
+R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Studio** (it was called Current). Wait a second: Studio comes up over the photo **by itself**. Does it, every time?
    - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. **How many seconds?** Do it for three recipes, one of them a film and one Mono.
    - **Down** for the tools: change the tone curve or a colour, press red. Does the photo follow? OK, then **Yes**. Is there a new JPEG that looks like the preview?
-   - **By touch:** on Yes / No tap the photo: Studio opens. Tap a recipe beside the middle one, Update preview, a tool, drag a slider, and Use this look. Does each do what it says, and does the camera's own screen stay out of it?
+   - **By touch:** MENU once: Yes / No. Tap the photo: Studio is back. Tap a recipe beside the middle one, Update preview, a tool, drag a slider, and Use this look. Does each do what it says, and does the camera's own screen stay out of it?
    - Studio over Live View afterwards: that recipe is **not** changed.
    - Once more, and with Studio up over the photo **half-press**: the camera is ready to shoot, and its screens look as always. Once more, and switch **off** there.
    - If the screen stays wrong (Yes / No missing, Studio's strip left behind), stop and send the log.
@@ -87,7 +87,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
    (Base and Finish, INFO; the border is under Effects, Down). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
 11. **Film.** Portra 400 from Colour and Tri-X 400 from Mono, a photo of each: as in Live View?
-12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: see test A. Then Play, a RAW, OK, RAW Data Edit, Current: see test R.
+12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: see test A. Then Play, a RAW, OK, RAW Data Edit, Studio: see test R.
 
 ## Once, when it suits you
 

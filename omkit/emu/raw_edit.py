@@ -57,40 +57,40 @@ UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)
 LOOK = 'look'                               # S, the allocator's layout and a picture of the screen
 CASES = {
-    # Studio over the Yes / No (D390): a dial opens it on the first recipe, its dials go through the recipes, Colour and Mono, the red
+    # Studio over the Yes / No (D390), up by itself once the preview is made (D395), on the first recipe: its dials go through the recipes, Colour and Mono, the red
     # button has the preview made (the strip then in one line; the dials go on); MENU opens the strip, goes back to the Yes / No,
     # then to the list: all back
-    'dials': ([OK, LOOK, OPEN, RED, LOOK, FRONT % 1, RED, LOOK, REAR % -1, RED, LOOK, REAR % 1, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU, LOOK],
+    'dials': ([OK, LOOK, RED, LOOK, FRONT % 1, RED, LOOK, REAR % -1, RED, LOOK, REAR % 1, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU, LOOK],
               [(2, 0, 2), (11, 1, 2), (11, 1, 2), (12, 1, 1), (11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 403, 403, 405],
               ['starts with no profile', 'kind 7', 'colour tables on', "the camera's own colour tables", 'kind tables back']),
     # nothing is developed while the lists are gone through; OK takes the recipe: its preview, and the Yes / No. Yes: the save; Exit: all back
-    'save': ([OK, OPEN, FRONT % 1, FRONT % 1, OK, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
+    'save': ([OK, FRONT % 1, FRONT % 1, OK, LOOK, 'ok wait:3500', 'down wait:500', 'ok wait:3000', LOOK],
              [(11, 1, 2), (2, 0, 2)], [402, 403, 403, 404, 405],
              ['starts with no profile', 'kind tables back', "the camera's own colour tables"]),
     # its tools: Down, a value changed, seen (red), changed again and taken with OK, then into the tools again, out by MENU; saved. No recipe changes
-    'tools': ([OK, OPEN, 'down wait:600', FRONT % 3, RED, LOOK, FRONT % 1, OK, LOOK, OPEN, MENU, MENU, MENU, MENU, 'ok wait:3500', 'ok wait:2500', OK, LOOK],
+    'tools': ([OK, 'down wait:600', FRONT % 3, RED, LOOK, FRONT % 1, OK, LOOK, OPEN, MENU, MENU, MENU, MENU, 'ok wait:3500', 'ok wait:2500', OK, LOOK],
               [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 404, 405, 402, 403],
               [r'made with the look \(look 1', r'made with the look \(look 2', 'starts with no profile']),
-    # a finger: on the photo opens it, a recipe, Update preview, the strip whole again, a tool, a slider, Update preview, out to the lists, Use this look
-    'touch': ([OK, TAP % '200,200', TAP % '560,320', TAP % '580,24', 'wait:2000', LOOK, TAP % '300,150', TAP % '360,455', 'touch:385,334-520,334 wait:900',
-               TAP % '580,24', 'wait:2000', LOOK, MENU, MENU, MENU, TAP % '630,240', 'wait:2000', MENU, LOOK],
+    # a finger: a recipe, Update preview, the strip whole again, a tool, a slider, Update preview, out to the lists, Use this look, a finger that stirs on the photo: Studio again (D396)
+    'touch': ([OK, TAP % '560,320', TAP % '580,24', 'wait:2000', LOOK, TAP % '300,150', TAP % '360,455', 'touch:385,334-520,334 wait:900',
+               TAP % '580,24', 'wait:2000', LOOK, MENU, MENU, MENU, TAP % '630,240', 'wait:2000', 'touch:200,200-206,203:700 wait:800', MENU, MENU, LOOK],
               [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 405], ['kind 7', r'made with the look \(look 1', r'made with the look \(look 2', 'kind tables back']),
     # left by a half-press with Studio up; Studio again from the control panel, in shooting
-    'half-press': ([OK, OPEN, 'down wait:600', FRONT % 1, 's1 wait:3000', LOOK, SHOOT, 's1 wait:2000'],
+    'half-press': ([OK, 'down wait:600', FRONT % 1, 's1 wait:3000', LOOK, SHOOT, 's1 wait:2000'],
                    [(2, 0, 2)], [402, 403, 405], ['kind 7', 'kind tables back', 'control panel entry: colour library', 'kind 7', 'kind tables back']),
     # a monochrome look saved, then Reset and a new edit: no look left in it
-    'again': ([OK, OPEN, REAR % -1, OK, LOOK, 'ok wait:3500', 'ok wait:2500', OK, LOOK], [(12, 1, 1), (2, 0, 2)],
+    'again': ([OK, REAR % -1, OK, LOOK, 'ok wait:3500', 'ok wait:2500', OK, LOOK], [(12, 1, 1), (2, 0, 2)],
               [402, 403, 403, 404, 405, 402, 403], ['starts with no profile', r'made with the look \(look 1', 'starts with no profile']),
     # a Colour Profile in force: the edit starts with it
-    'in-use': (['profile:54', OK, LOOK, OPEN, OK, LOOK, MENU, LOOK],
+    'in-use': (['profile:54', OK, LOOK, OK, LOOK, MENU, LOOK],
                [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 405], ['starts with the profile in force']),
     # recipes with an effect (made by look_file.cjs, Clarity +2): core's subject, the large layout
-    'effects': ([OK, OPEN, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
+    'effects': ([OK, RED, LOOK, FRONT % 1, RED, LOOK, MENU, MENU, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
                 ['starts with no profile', r'subject key 11: .* clarity 2', r'made with the look \(look 1', 'no subject']),
     # a saved photo in Studio (D118), left by a half-press, then the RAW edit: colour, and a monochrome one's memory
-    'after-photo': ([OK, OPEN, RED, LOOK, REAR % -1, RED, LOOK, MENU, MENU, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
+    'after-photo': ([OK, RED, LOOK, REAR % -1, RED, LOOK, MENU, MENU, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
                     [r'photo: 101OMSYS.PC260002\.JPG shown', 'starts with the profile in force', r'made with the look \(look 2', r'made with the look \(look 3']),
-    'in-use-mono': (['profile:57', OK, LOOK, MENU, LOOK], [(12, 1, 1), (2, 0, 1)], [402, 403, 405],
+    'in-use-mono': (['profile:57', OK, LOOK, MENU, MENU, LOOK], [(12, 1, 1), (2, 0, 1)], [402, 403, 405],
                     ['starts with the profile in force', r'made with the look \(look 1']),
 }
 

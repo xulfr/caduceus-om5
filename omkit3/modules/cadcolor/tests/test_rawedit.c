@@ -64,15 +64,28 @@ static void all_kept(void){
     CHECK(!memcmp(&wsd_was,&wsd,sizeof(wsd))&&view.cursor==cursor_was);
 }
 static int as_film_item(int it){return film_at(it)>=0;}
+/* the list's entry: once for each change, the camera's word back with Studio's strip off; refused: not asked again */
+static char entry_is[24];
+static int entry_calls,entry_refuse;
+static int entry_fake(omk_mod *m,u32 prof,const char *t){
+    if(prof!=OMK_NAME_RAW_CURRENT)return name_fake(m,prof,t);
+    entry_calls++;if(entry_refuse)return -3;
+    snprintf(entry_is,sizeof(entry_is),"%s",t?t:"");return 0;
+}
+static void entry_name_flow(void){
+    steps(3);CHECK(!strcmp(entry_is,"Studio"));EQ(entry_calls,1);
+    rs_studio=0;steps(3);CHECK(!entry_is[0]);EQ(entry_calls,2);
+    entry_refuse=1;rs_studio=1;steps(3);EQ(entry_calls,3);CHECK(!entry_is[0]);
+}
 static void studio_over(void){
     int n,hue,saved=writes_now();
     static prof_t first;
 
     if(visit)shelf_over(visit,0,0);
     rest();steps(3);not_mine=0;keep_all();
-    /* what opens it: a dial, INFO, the record button; it shows the strip, develops nothing, and that event is used up */
-    static const u32 by[4][2]={{OMK_RAW_DIAL,OMK_KEY_DIAL_FRONT},{OMK_RAW_DIAL,OMK_KEY_DIAL_REAR},{OMK_RAW_KEY,OMK_KEY_INFO},{OMK_RAW_KEY,OMK_KEY_REC}};
-    for(int i=0;i<4;i++){
+    /* what opens it: the preview made and seen (D395), a dial, INFO, the record button; it shows the strip, develops nothing, and that event is used up */
+    static const u32 by[5][2]={{OMK_RAW_SHOWN,0},{OMK_RAW_DIAL,OMK_KEY_DIAL_FRONT},{OMK_RAW_DIAL,OMK_KEY_DIAL_REAR},{OMK_RAW_KEY,OMK_KEY_INFO},{OMK_RAW_KEY,OMK_KEY_REC}};
+    for(int i=0;i<5;i++){
         ev_raw(OMK_RAW_OPEN,0,0);n=gives;int f=draws;
         ev_raw(by[i][0],by[i][1],by[i][0]==OMK_RAW_DIAL);
         CHECK(rs_on&&over_up&&visit==generation&&draws>f&&!not_mine);EQ(gives,n);EQ(sk_item(),raw_list.row[0]);EQ(lib.tab,LT_COLOUR);
@@ -138,6 +151,9 @@ static void studio_over(void){
     sk(OMK_KEY_MENU,0);if(rs_on)sk(OMK_KEY_MENU,0);CHECK(!rs_on);
     /* closed with Studio up */
     rfront(1);CHECK(rs_on);over_up=0;ev_raw(OMK_RAW_CLOSE,0,0);CHECK(!rs_on&&!raw_on&&!visit);all_kept();
+    /* opened by itself but refused, or a recipe being saved: the Yes / No, nothing developed, the camera told */
+    ev_raw(OMK_RAW_OPEN,0,0);n=gives;over_refuse=1;ev_raw(OMK_RAW_SHOWN,0,0);over_refuse=0;draw_fail=1;ev_raw(OMK_RAW_SHOWN,0,0);draw_fail=0;
+    ws_commit_due=1;ev_raw(OMK_RAW_SHOWN,0,0);ws_commit_due=0;CHECK(!rs_on&&!visit&&!over_up);EQ(gives,n);EQ(not_mine,3);not_mine=0;ev_raw(OMK_RAW_CLOSE,0,0);
     /* the visit refused, its drawing refused: today's dials */
     ev_raw(OMK_RAW_OPEN,0,0);over_refuse=1;n=gives;rfront(1);CHECK(!rs_on&&!visit);EQ(gives,n+1);over_refuse=0;
     draw_fail=1;n=gives;rfront(1);CHECK(!rs_on&&!visit&&!over_up);EQ(gives,n+1);draw_fail=0;
@@ -242,7 +258,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=over_begin,.visit_now=now,.visit_end=over_end,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=entry_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,
         .raw_look=raw_look_fake,.raw_ready=raw_ready_fake,.raw_note=raw_note_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256],gammas[768];
     (void)studio_main;(void)strip_main;(void)film_main;
@@ -255,8 +271,8 @@ int main(void){
     CHECK(studio_on && archive_writable);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    rs_studio=0;raw_flow();                 /* the dials alone: raw_studio = off */
-    rs_studio=1;studio_over();
+    rs_studio=0;steps(2);EQ(entry_calls,0);raw_flow();                 /* the dials alone: raw_studio = off */
+    EQ(entry_calls,0);rs_studio=1;studio_over();entry_name_flow();
     free(frame);free(looks);free(film_tables);
     if(failed)return 1;
     puts("ok");return 0;

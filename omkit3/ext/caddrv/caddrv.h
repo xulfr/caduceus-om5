@@ -12,11 +12,11 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 13               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 14               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: omk_prof_fx border;
                                                9: iso_get, iso_set; 10: no crop_set, crop_state (the
                                                camera's own Image Aspect has the crops); 11: OMK_KEY_REC;
-                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY); 13: touch there */
+                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY); 13: touch there; 14: OMK_RAW_SHOWN, OMK_NAME_RAW_CURRENT */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -193,6 +193,8 @@ typedef struct omk_prof_fx {
 #define OMK_RAW_DIAL 2
 #define OMK_RAW_CLOSE 3
 #define OMK_RAW_KEY 4
+#define OMK_RAW_SHOWN 5                     /* service version 14: once an edit, its first preview is made and the Yes / No is up: a visit may begin */
+#define OMK_NAME_RAW_CURRENT 0x100          /* pm_name's prof: the item "Current" of the RAW Data Edit list */
 typedef struct {
     u32 what;                               /* OMK_RAW_* */
     u32 key;                                /* DIAL: OMK_KEY_DIAL_FRONT or _REAR; KEY: OMK_KEY_*; else 0 */

@@ -107,11 +107,23 @@ static u32 touch_held;                      /* touches held back (their presses)
 static int touch_on = -1;                   /* TOUCH_LOG | TOUCH_HOLD; 0 - no hook */
 static u32 touch_taken;                     /* the GUI task's place in the ring */
 
+static u32 touch_down;                      /* where the touch under way went down, x | y << 16 */
+
 #define UNC(v) (*(volatile __typeof__(v) *)((u32)&(v) + UNCACHED))
 
 int cad_touch_reserve(void)
 {
     return x->hook_region(cad_claim, TP_CB, 4);
+}
+
+/* A finger that stirs at all gets a slide and a lift from the camera in place of a tap: let go within STIR of where it
+ * went down it is a tap too */
+#define STIR 60
+static int tapped_at(u32 gesture, u32 at)
+{
+    s32 dx = (s32)(at & 0xffff) - (s32)(UNC(touch_down) & 0xffff), dy = (s32)(at >> 16) - (s32)(UNC(touch_down) >> 16);
+
+    return gesture == OMK_TOUCH_TAP || (gesture == OMK_TOUCH_LIFT && dx < STIR && dx > -STIR && dy < STIR && dy > -STIR);
 }
 
 /* The touch task (CPU 0): 1 - not passed on to the camera */
@@ -125,6 +137,7 @@ u32 cad_touch_seen(const u32 *rec)
         UNC(touch_own) = (UNC(touch_on) & TOUCH_HOLD) && (cad_full_up() || cad_visit_raw());
         if (UNC(touch_own))
             UNC(touch_held)++;
+        UNC(touch_down) = xy ? (u32)xy[0] | (u32)xy[1] << 16 : 0xffffffffu;
     }
     r[0] = rec[0];
     r[1] = xy ? (u32)xy[0] | (u32)xy[1] << 16 : 0xffffffffu;
@@ -132,7 +145,9 @@ u32 cad_touch_seen(const u32 *rec)
     r[3] = rec[3];
     r[4] = x->cpu() | UNC(touch_own) << 8;
     UNC(touch_seq) = n + 1;
-    if (UNC(touch_own) ? cad_visit_raw() : rec[0] == OMK_TOUCH_TAP && xy && (UNC(touch_on) & TOUCH_HOLD) && cad_raw_tap(xy[0]))  /* that screen has no timer: an event of the GUI's has cad_hook_raw_touch look here */
+    /* the RAW edit's screen has no timer: an event of the GUI's has cad_hook_raw_touch look here */
+    if (UNC(touch_own) ? cad_visit_raw() : xy && (UNC(touch_on) & TOUCH_HOLD) && tapped_at(rec[0], r[1]) &&
+        cad_raw_tap(UNC(touch_down) & 0xffff))
         cad_gui_post(RAW_TOUCH_EVENT, 0);
     return UNC(touch_own);
 }

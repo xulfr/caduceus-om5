@@ -5389,6 +5389,7 @@ static void step(void *ctx)
     }
     if(custom_on && !visit && !raw_on)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     if(names_on)names_poll();
+    raw_entry_name();
     iso_step();
     raw_publish(target(mode_now()));
 }

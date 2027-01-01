@@ -480,6 +480,17 @@ static void raw_over(void)
     dirty = 1;
 }
 
+/* The entry "Current" of Play's RAW Data Edit, which leads into Studio, by that name */
+static void raw_entry_name(void)
+{
+    static int named;                       /* 1 given, 0 the camera's, -1 refused */
+    int want = rs_studio && studio_on && style.strip.on;
+
+    if (named < 0 || named == want || cad->version < 14 || !cad->pm_name)
+        return;
+    named = cad->pm_name(self, OMK_NAME_RAW_CURRENT, want ? "Studio" : 0) ? -1 : want;
+}
+
 static void on_raw(omk_ev *ev, void *data, void *ctx)
 {
     const omk_ev_raw_edit *d = data;
@@ -501,7 +512,7 @@ static void on_raw(omk_ev *ev, void *data, void *ctx)
         raw_over();
     } else if (d->what == OMK_RAW_KEY && rs_on) {
         rs_key(d);
-    } else if (d->what == OMK_RAW_KEY || (d->what == OMK_RAW_DIAL && d->steps)) {
+    } else if (d->what == OMK_RAW_KEY || d->what == OMK_RAW_SHOWN || (d->what == OMK_RAW_DIAL && d->steps)) {
         if (rs_open() || (d->what == OMK_RAW_DIAL && (d->busy || raw_dial(d))))
             return;                         /* busy: a turn without Studio is not counted */
         api->next(ev);

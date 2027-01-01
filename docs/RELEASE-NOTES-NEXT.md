@@ -43,7 +43,7 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
   or copy it as a line of text to send to someone. Anyone you give the original photo to can read it too.
 - **See a recipe on a saved photo.** In Studio, show one of your JPEGs in place of Live View. It is a preview: the photo
   is not changed, and not every setting is shown.
-- **Use a recipe on a RAW.** In playback, on a RAW: **OK**, **RAW Data Edit**, **Current**, then turn a dial.
+- **Use a recipe on a RAW.** In playback, on a RAW: **OK**, **RAW Data Edit**, **Studio**.
   Studio opens over the photo: go through your recipes, press the red record button to see one, change it with the tools for this photo only, and
   save a new JPEG.
 - **ISO in a recipe.** A recipe can have its own ISO. Your own ISO comes back when you change to a recipe without one.
