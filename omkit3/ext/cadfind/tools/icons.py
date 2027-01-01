@@ -58,6 +58,12 @@ def subject(d):                             # any other: a frame round something
     d.poly([(8.6, 22.4), (9.6, 18.4), (13, 16.2), (19, 16.2), (22.4, 18.4), (23.4, 22.4)])
 
 
+def corners(d):
+    for x, a in ((2, 1), (30, -1)):
+        for y, b in ((2, 1), (26, -1)):
+            d.line([(x, y + 6 * b), (x, y), (x + 6 * a, y)], 2.2)
+
+
 class Draw:
     def __init__(self):
         self.im = Image.new('L', (W * S, H * S))
@@ -75,11 +81,25 @@ class Draw:
             self.dot(x, y, w / 2, on)
 
 
+def framed(f):                              # a subject at 0.72 in a frame's corners
+    d, part = Draw(), Draw()
+    corners(d)
+    f(part)
+    w, h = int(W * S * 0.72), int(H * S * 0.72)
+    small = part.im.resize((w, h), Image.BOX)
+    d.im.paste(small, ((W * S - w) // 2, (H * S - h) // 2), small)
+    return d
+
+
 def main():
     out, pics = [], []
-    for f in (subject, motor, plane, train, bird, dog):     # in the order of the values of 1712 (panel.h)
+    kinds = (subject, motor, plane, train, bird, dog)       # in the order of the values of 1712 (panel.h)
+    for i, f in enumerate(kinds + kinds[1:]):
         d = Draw()
-        f(d)
+        if i < len(kinds):
+            f(d)
+        else:
+            d = framed(f)
         im = d.im.resize((W, H), Image.BOX)
         px = [(v * 3 + 127) // 255 for v in im.tobytes()]
         rows = []
@@ -91,8 +111,10 @@ def main():
         pics.append(Image.frombytes('L', (W, H), bytes(v * 85 for v in px)))
     Path(__file__).resolve().parent.parent.joinpath('icons.h').write_text(
         '/* Made by tools/icons.py: the subjects\' signs, 32 x 28, two bits a pixel, the first pixel lowest */\n'
-        f'#define ICON_W {W}u\n#define ICON_H_ {H}u\n#define ICONS {len(out)}u\n'
-        'static const u8 icons[ICONS][ICON_W * ICON_H_ / 4] = {\n' + '\n'.join(out) + '\n};\n')
+        f'#define ICON_W {W}u\n#define ICON_H_ {H}u\n#define ICONS {len(kinds)}u\n'
+        'static const u8 icons[ICONS][ICON_W * ICON_H_ / 4] = {\n' + '\n'.join(out[:len(kinds)]) + '\n};\n'
+        "/* The same but the first, smaller and in a frame's corners: the shooting screen's */\n"
+        'static const u8 signs_framed[ICONS - 1][ICON_W * ICON_H_ / 4] = {\n' + '\n'.join(out[len(kinds):]) + '\n};\n')
     if len(sys.argv) > 1:
         im = Image.new('L', (len(pics) * 40, 36))
         for i, p in enumerate(pics):

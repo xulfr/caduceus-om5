@@ -622,13 +622,17 @@ static inline int find_lock(find_subject *s, s32 fx, s32 fy)
     return 1;
 }
 
-static inline int find_before(const find_box *a, const find_box *b)     /* in the order of a dial: from the left, then from the top */
+/* In the order of a dial: from the left, then from the top. down: from the top first, as Up and Down go */
+static inline int find_before(const find_box *a, const find_box *b, int down)
 {
-    return a->x != b->x ? a->x < b->x : a->y < b->y;
+    s32 x = a->x - b->x, y = a->y - b->y;
+
+    return down ? y < 0 || (!y && x < 0) : x < 0 || (!x && y < 0);
 }
 
-/* The next subject to the right (up), or to the left, and round; it is locked. 1 - another one than before */
-static inline int find_step(find_subject *s, s32 fx, s32 fy, int up)
+/* The next subject to the right (up), or to the left, and round; it is locked. down: the next one below (up), or above. 1 -
+ * another one than before */
+static inline int find_step(find_subject *s, s32 fx, s32 fy, int up, int down)
 {
     u32 i, next = FIND_BOXES, end = FIND_BOXES;
     find_box was = s->box;
@@ -639,10 +643,10 @@ static inline int find_step(find_subject *s, s32 fx, s32 fy, int up)
     for (i = 0; i < s->others; i++) {
         const find_box *b = &s->other[i];
 
-        if (end == FIND_BOXES || (up ? find_before(b, &s->other[end]) : find_before(&s->other[end], b)))
+        if (end == FIND_BOXES || (up ? find_before(b, &s->other[end], down) : find_before(&s->other[end], b, down)))
             end = i;                        /* where it goes on after the last one */
-        if ((up ? find_before(&was, b) : find_before(b, &was)) &&
-            (next == FIND_BOXES || (up ? find_before(b, &s->other[next]) : find_before(&s->other[next], b))))
+        if ((up ? find_before(&was, b, down) : find_before(b, &was, down)) &&
+            (next == FIND_BOXES || (up ? find_before(b, &s->other[next], down) : find_before(&s->other[next], b, down))))
             next = i;
     }
     if (next == FIND_BOXES)
@@ -846,14 +850,52 @@ static inline find_frame find_to_frame(const find_box *b)
     return f;
 }
 
-/* The further frame round one, kept inside the picture */
-static inline find_frame find_around(const find_frame *f, s32 by)
-{
-    s32 x0 = find_high(f->x - f->w / 2 - by, 1), x1 = find_low(f->x + f->w / 2 + by, 638);
-    s32 y0 = find_high(f->y - f->h / 2 - by, 1), y1 = find_low(f->y + f->h / 2 + by, 478);
-    find_frame a = {(s16)((x0 + x1) / 2), (s16)((y0 + y1) / 2), (s16)(x1 - x0), (s16)(y1 - y0)};
+/* The heads of the other subjects, for their frames: one that is not found for a few whole pictures goes on with its body */
+#define FIND_HEAD_PASSES 10u
+typedef struct {
+    u32 n;
+    struct {
+        find_box body, head;
+        u32 on;                             /* passes it still stands for, 0 none */
+    } of[FIND_BOXES];
+} find_heads;
 
-    return a;
+static inline void find_other_heads(find_heads *h, const find_pool *p, const find_box *other, u32 n, int whole)
+{
+    find_heads was = *h;
+    const find_box *b;
+    u32 i, k;
+
+    h->n = n = n < FIND_BOXES ? n : FIND_BOXES;
+    for (i = 0; i < n; i++) {
+        h->of[i].body = other[i];
+        h->of[i].on = 0;
+        b = whole ? find_best_beak(p, &other[i]) : 0;
+        if (b) {
+            h->of[i].head = *b;
+            h->of[i].on = FIND_HEAD_PASSES;
+            continue;
+        }
+        for (k = 0; k < was.n && !(was.of[k].on && find_inside(&was.of[k].body, &other[i]) && find_inside(&other[i], &was.of[k].body)); k++)
+            ;
+        if (k == was.n)
+            continue;
+        h->of[i].head = was.of[k].head;
+        h->of[i].head.x += other[i].x - was.of[k].body.x, h->of[i].head.y += other[i].y - was.of[k].body.y;
+        h->of[i].on = was.of[k].on - (u32)(whole != 0);
+        was.of[k].on = 0;
+    }
+}
+
+/* The one of a subject that was among the others */
+static inline const find_box *find_known_head(const find_heads *h, const find_box *body)
+{
+    u32 i;
+
+    for (i = 0; i < h->n; i++)
+        if (h->of[i].on && find_inside(&h->of[i].body, body) && find_inside(body, &h->of[i].body))
+            return &h->of[i].head;
+    return 0;
 }
 
 /* The eye's own small frame: a sixth of the subject's, from 16 to 40 */

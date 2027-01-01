@@ -22,6 +22,7 @@ static volatile u32 *model(u32 a)
 #include "../view.h"
 #include "../find.h"
 #include "../label.h"
+#include "../marks.h"
 #include "../model.h"
 #include "../probe.h"
 
@@ -232,7 +233,7 @@ static void test_lock(void)
     u32 i;
 
     memset(&s, 0, sizeof(s));
-    CHECK(!find_lock(&s, MID) && !s.on && !find_step(&s, MID, 1) && !s.locked);     /* nothing there */
+    CHECK(!find_lock(&s, MID) && !s.on && !find_step(&s, MID, 1, 0) && !s.locked);     /* nothing there */
     b[0] = box(0.5, 60, 60, 40, 30), b[1] = box(0.5, 460, 330, 40, 30), b[2] = box(0.5, 60, 330, 40, 30);
     for (i = 0; i < 3; i++)
         CHECK(!find_follow(&s, b, 3, MID, 0, 1) && !s.on);          /* all too far from the target for a frame */
@@ -245,12 +246,19 @@ static void test_lock(void)
     CHECK(find_lock(&s, MID) && s.box.x == 220 * 16);            /* the white one, wherever the target is */
     for (i = 0; i < 20; i++)
         CHECK(find_follow(&s, b, 4, 330 * 16, 200 * 16, 0, 1) && s.box.x == 220 * 16);
-    CHECK(find_step(&s, MID, 1) && s.box.x == 330 * 16 && s.locked && s.others == 3);
-    CHECK(find_step(&s, MID, 1) && s.box.x == 440 * 16);
-    CHECK(find_step(&s, MID, 1) && s.box.x == 100 * 16);        /* round */
-    CHECK(find_step(&s, MID, 0) && s.box.x == 440 * 16);
-    CHECK(find_step(&s, MID, 0) && s.box.x == 330 * 16);
-    CHECK(find_step(&s, MID, 0) && s.box.x == 220 * 16 && s.others == 3);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 330 * 16 && s.locked && s.others == 3);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 1, 0) && s.box.x == 100 * 16);        /* round */
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 440 * 16);
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 330 * 16);
+    CHECK(find_step(&s, MID, 0, 0) && s.box.x == 220 * 16 && s.others == 3);
+    b[0].y = 212 * 16, b[3].y = 188 * 16;                       /* up and down: from the top, then from the left */
+    find_follow(&s, b, 4, MID, 0, 1);
+    CHECK(find_step(&s, MID, 1, 1) && s.box.x == 330 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 100 * 16);
+    CHECK(find_step(&s, MID, 1, 1) && s.box.x == 440 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 220 * 16);
+    CHECK(find_step(&s, MID, 0, 1) && s.box.x == 440 * 16 && find_step(&s, MID, 1, 1) && s.box.x == 220 * 16 && s.locked);
+    b[0].y = b[3].y = 200 * 16;
+    find_follow(&s, b, 4, MID, 0, 1);
     CHECK(find_follow(&s, b, 4, MID, 0, 1) && s.box.x == 220 * 16 && s.others == 3);
 
     a[0] = b[0], a[1] = b[2], a[2] = b[3];                      /* gone: the ones beside it are not it, though near and alike */
@@ -287,7 +295,7 @@ static void test_label(void)
         int x, y, x0 = 999, y0 = 999, x1 = -1, y1 = -1, n = 0;
 
         memset(p, 0, sizeof(p));
-        label_draw(p, 448, 360, 200, at[k][0], at[k][1], 4);
+        label_draw(p, 448, 360, 200, at[k][0], at[k][1], 4, LABEL_BLACK);
         for (y = 0; y < 240; y++)
             for (x = 0; x < 448; x++) {
                 u8 v = p[y * 448 + x];
@@ -302,8 +310,65 @@ static void test_label(void)
         if (!k || k == 5)
             CHECK(x0 == at[k][0] && y1 == at[k][1] - 2);
     }
-    label_draw(p, 448, 20, 200, 0, 0, 4);                       /* no room: nothing, and no write outside */
+    label_draw(p, 448, 20, 200, 0, 0, 4, LABEL_BLACK);                       /* no room: nothing, and no write outside */
     CHECK(!p[448 * 240]);
+}
+
+/* Each mark outside its corner, none of the frame's own pixels, inside the surface, and gone in colour 0 */
+static void test_marks(void)
+{
+    static u8 p[448 * 240 + 1];
+    static const int at[][5] = {{100, 100, 40, 30, 4 * 28}, {100, 100, 9, 9, 4 * 12}, {0, 0, 40, 30, 52}, {330, 180, 40, 30, 28},
+                                {-5, 230, 20, 20, 0}, {65535, 65535, 65535, 65535, 0}, {50, 50, 1, 1, 0}, {50, 50, 0, 9, 0}};
+    u32 k;
+
+    for (k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
+        int x, y, n = 0, fx = at[k][0], fy = at[k][1], w = at[k][2], h = at[k][3];
+
+        memset(p, 0, sizeof(p));
+        marks_draw(p, 448, 360, 200, fx, fy, w, h, 4);
+        for (y = 0; y < 240; y++)
+            for (x = 0; x < 448; x++)
+                if (p[y * 448 + x]) {
+                    n++;
+                    CHECK(p[y * 448 + x] == 4 && x < 360 && y < 200 && (x < fx || x >= fx + w || y < fy || y >= fy + h));
+                    CHECK(x >= fx - 2 && x < fx + w + 2 && y >= fy - 2 && y < fy + h + 2);
+                }
+        CHECK(k > 3 || n == at[k][4]);
+        CHECK(k || (p[98 * 448 + 98] && p[98 * 448 + 105] && !p[98 * 448 + 106] && p[131 * 448 + 141] && p[124 * 448 + 141] && !p[123 * 448 + 141]));
+        marks_draw(p, 448, 360, 200, fx, fy, w, h, 0);
+        for (n = 0; n < 448 * 240 && !p[n]; n++)
+            ;
+        CHECK(n == 448 * 240 && !p[n]);
+    }
+}
+
+/* The others' heads: found, carried along, each its own, and gone after some whole pictures without */
+static void test_other_heads(void)
+{
+    static find_heads h;
+    static find_pool p;
+    find_box o[2];
+    u32 i;
+
+    memset(&h, 0, sizeof(h)), memset(&p, 0, sizeof(p));
+    o[0] = box(1, 100, 100, 60, 40), o[1] = box(1, 300, 200, 60, 40);
+    p.beak[0] = box(1, 120, 90, 16, 14), p.beak[1] = box(1, 200, 90, 16, 14), p.beaks = 2;
+    find_other_heads(&h, &p, o, 2, 1);
+    CHECK(h.n == 2 && h.of[0].on && h.of[0].head.x == 120 * 16 && !h.of[1].on);
+    CHECK(find_known_head(&h, &o[0]) == &h.of[0].head && !find_known_head(&h, &o[1]));
+    p.beaks = 0;
+    o[1] = box(1, 108, 104, 60, 40), o[0] = box(1, 300, 200, 60, 40);      /* in another order, and it moved */
+    for (i = 0; i < 30; i++)
+        find_other_heads(&h, &p, o, 2, 0);                              /* closer looks say nothing about it */
+    CHECK(!h.of[0].on && h.of[1].on == FIND_HEAD_PASSES && h.of[1].head.x == 128 * 16 && h.of[1].head.y == 94 * 16);
+    for (i = 1; i < FIND_HEAD_PASSES; i++)
+        find_other_heads(&h, &p, o, 2, 1);
+    CHECK(h.of[1].on == 1);
+    find_other_heads(&h, &p, o, 2, 1);
+    CHECK(!h.of[1].on);
+    find_other_heads(&h, &p, o, 0, 1);
+    CHECK(!h.n);
 }
 
 static void test_zoom(void)
@@ -343,13 +408,9 @@ static void test_frames(void)
     find_frame f = find_to_frame(&b);
 
     CHECK(f.x >= 374 && f.x <= 375 && f.y >= 249 && f.y <= 250 && f.w >= 74 && f.w <= 76 && f.h >= 49 && f.h <= 51);
-    f = find_around(&f, 7);
-    CHECK(f.w >= 88 && f.w <= 90 && f.h >= 63 && f.h <= 65);
     b = box(1, 508, 2, 40, 30);
     f = find_to_frame(&b);
     CHECK(f.x + f.w / 2 <= 636 && f.y - f.h / 2 >= 3 && f.w >= 16 && f.h >= 16);
-    f = find_around(&f, 7);
-    CHECK(f.x + f.w / 2 <= 639 && f.y - f.h / 2 >= 0);
 }
 
 static void test_head(void)
@@ -668,6 +729,8 @@ int main(void)
     test_follow();
     test_lock();
     test_label();
+    test_marks();
+    test_other_heads();
     test_zoom();
     test_reach();
     test_frames();

@@ -24,8 +24,9 @@ static inline int label_ink(int x, int y)
     return x >= 0 && x < LABEL_W - 2 && y >= 0 && y < LABEL_H_ - 2 && rows[y][x] == '#';
 }
 
-/* Above the frame at x, y of a surface w x h, or in it where there is no room above */
-static inline void label_draw(u8 *surface, int stride, int w, int h, int x, int y, u8 colour)
+/* Above the frame at x, y of a surface w x h, or in it where there is no room above. edge: LABEL_BLACK, or 0 with colour 0 to
+ * take it away again */
+static inline void label_draw(u8 *surface, int stride, int w, int h, int x, int y, u8 colour, u8 edge)
 {
     int i, k, dx, dy, near;
 
@@ -45,7 +46,7 @@ static inline void label_draw(u8 *surface, int stride, int w, int h, int x, int 
                 for (dx = -1; dx <= 1; dx++)
                     near |= label_ink(i - 1 + dx, k - 1 + dy);
             if (near)
-                surface[(y + k) * stride + x + i] = LABEL_BLACK;
+                surface[(y + k) * stride + x + i] = edge;
         }
 }
 

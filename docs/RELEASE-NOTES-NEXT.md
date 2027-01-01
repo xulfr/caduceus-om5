@@ -48,11 +48,12 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 
 **Shooting**
 
-- **Bird detection.** Turn on **Subject Detection**, **Birds**. Frames mark the bird and its eye, and the camera focuses on
+- **Bird detection.** Turn on **Subject Detection**, **Birds**. Frames mark the bird's head and eye, a small bird on the right
+  of the screen shows that it is on, and the camera focuses on
   it, in S-AF and in C-AF. It misses some birds and sometimes frames things that are not birds.
   *Tried on a camera: it found birds. The newest frames and the focus changes have not been tried.*
 - **Lock on to one bird.** Give a button the function **Subject Selection**. A press locks the bird with the white frame,
-  holding the button and turning a dial goes to the next bird, and another press lets go.
+  the arrow pad goes to the next bird, and OK or another press lets go.
 - **5:4, 21:9 and XPan** in the camera's own Aspect setting. The JPEG is cropped; the RAW keeps the whole picture.
   *An earlier version gave correct photos on a camera but showed the wrong frame lines. The fix has not been tried.*
 - **Focus stacking with more lenses.** Lenses the camera did not offer it for can be chosen. Look closely at the result:

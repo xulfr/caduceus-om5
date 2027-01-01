@@ -7,6 +7,7 @@
 
 typedef struct {
     u32 n, holds;                           /* holds: the camera's points give way to these */
+    u32 marks;                              /* the first one has marks at its corners */
     s32 aim_x, aim_y;                       /* the place the autofocus was given */
     find_frame at[FRAMES];
     u32 colour[FRAMES];
@@ -21,7 +22,8 @@ typedef struct {
 } frames_shared;
 
 /* A new set, filled before it is shown */
-static inline void frames_put(volatile frames_shared *s, u32 n, const find_frame *f, const u8 *colour, int holds, s32 x, s32 y)
+static inline void frames_put(volatile frames_shared *s, u32 n, const find_frame *f, const u8 *colour, int marks, int holds,
+                              s32 x, s32 y)
 {
     u32 k = s->last == 1, i;
     volatile frames_set *t = &s->set[k];
@@ -31,6 +33,7 @@ static inline void frames_put(volatile frames_shared *s, u32 n, const find_frame
         t->colour[i] = colour[i];
     }
     t->n = n;
+    t->marks = (u32)marks;
     t->holds = (u32)holds;
     t->aim_x = x, t->aim_y = y;
     if (!holds)

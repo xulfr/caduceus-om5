@@ -4,7 +4,7 @@
 #include <string.h>
 #include "omk_types.h"
 #include "../find.h"
-#define FRAMES (FIND_BOXES + 2u)
+#define FRAMES (FIND_BOXES + 1u)
 #include "../frames.h"
 
 static int failed;
@@ -35,7 +35,7 @@ int main(void)
     bird[0] = frame(300, 200, 90, 67), bird[1] = frame(300, 200, 104, 81), bird[2] = frame(325, 180, 16, 16), bird[3] = frame(100, 90, 80, 60);
 
     CHECK(!frames_points(&s, 9, points) && !frames_list(&s, out) && !frames_of(&s, points, 9));     /* no subject: the camera's */
-    frames_put(&s, 4, bird, colour, 1, 325, 180);
+    frames_put(&s, 4, bird, colour, 1, 1, 325, 180);
     n = frames_list(&s, out);
     CHECK(n == 4 && !memcmp(out, bird, sizeof(bird[0]) * 4) && frames_of(&s, out, n) == &s.set[s.on - 1]);
     CHECK(frames_points(&s, 121, points));                      /* in focus: the nearest of its points, last */
@@ -47,7 +47,7 @@ int main(void)
     memcpy(old, out, sizeof(old)), was = n;                     /* the bird moves: the green one stays until the camera gives new points */
     for (i = 0; i < 4; i++)
         bird[i].x = (s16)(bird[i].x + 8);
-    frames_put(&s, 3, bird, colour, 1, 333, 180);
+    frames_put(&s, 3, bird, colour, 1, 1, 333, 180);
     n = frames_list(&s, out);
     CHECK(n == 4 && same(out[0], bird[0]) && same(out[3], points[3 * 11 + 5]));
     CHECK(frames_of(&s, out, n) == &s.set[s.on - 1] && frames_of(&s, old, was) == &s.set[2 - s.on]);    /* drawn late: still ours */
@@ -56,16 +56,16 @@ int main(void)
     CHECK(frames_points(&s, 0, points) && frames_list(&s, out) == 3 && frames_of(&s, out, 3));      /* not in focus, or let go: ours alone */
 
     frames_points(&s, 1, points);
-    frames_put(&s, 3, bird, colour, 0, 0, 0);                   /* out of its reach: the camera focuses for itself */
+    frames_put(&s, 3, bird, colour, 0, 0, 0, 0);                   /* out of its reach: the camera focuses for itself */
     CHECK(frames_list(&s, out) == 3 && !frames_points(&s, 9, points));
-    frames_put(&s, 3, bird, colour, 1, 325, 180);
+    frames_put(&s, 3, bird, colour, 1, 1, 325, 180);
     CHECK(frames_list(&s, out) == 3);                           /* no green one from before */
     frames_points(&s, 5, points);
     s.on = 0;                                                   /* the bird is gone */
     CHECK(!frames_points(&s, 9, points) && !s.green && !frames_list(&s, out));
     for (i = 0; i < FRAMES; i++)
         bird[i] = points[i];
-    frames_put(&s, FRAMES, bird, colour, 1, 0, 0), frames_points(&s, 1, points + 50);
+    frames_put(&s, FRAMES, bird, colour, 1, 1, 0, 0), frames_points(&s, 1, points + 50);
     CHECK(frames_list(&s, out) == FRAMES + 1 && same(out[FRAMES], points[50]));
     if (!failed)
         puts("ok");

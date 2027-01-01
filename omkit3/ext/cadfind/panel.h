@@ -86,9 +86,8 @@ static inline u32 panel_step(const panel_list *l, u32 value, int up)
 }
 
 /* Pictures: a canvas of palette numbers, a byte a pixel. ink: the palette of full, two thirds, a third */
-static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+static inline void panel_paint(u8 *cv, u32 w, u32 x0, u32 y0, const u8 *p, const u8 *ink)
 {
-    const u8 *p = icons[value % PANEL_KINDS];
     u32 x, y, v;
 
     for (y = 0; y < ICON_H_; y++)
@@ -97,6 +96,17 @@ static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8
             if (v)
                 cv[(y0 + y) * w + x0 + x] = ink[3 - v];
         }
+}
+
+static inline void panel_icon(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+{
+    panel_paint(cv, w, x0, y0, icons[value % PANEL_KINDS], ink);
+}
+
+/* The same smaller, in a frame's four corners: the shooting screen's, as the OM-3 has it */
+static inline void panel_sign(u8 *cv, u32 w, u32 x0, u32 y0, u32 value, const u8 *ink)
+{
+    panel_paint(cv, w, x0, y0, value % PANEL_KINDS ? signs_framed[value % PANEL_KINDS - 1] : icons[0], ink);
 }
 
 /* A closed padlock, 11 x 13 from x0, y0, over what is there: with two empty pixels round it */
