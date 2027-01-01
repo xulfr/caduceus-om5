@@ -32,6 +32,8 @@ Based on:
   (necrostaz/omkit v0.3.0, Apache-2.0), unchanged. OMKit's own notice goes into the card ZIP.
   The camera package's OMKIT/GRAIN/*.GRN are OMKit's film grain tiles (resources/modules/filmlook/grain, CC BY 4.0,
   Copyright 2026 The OMKit Authors), copied unchanged at build time (omkit/build.py), with a README.TXT saying so.
+  LookLab's LUT import is OMKit's ISP fitter in JavaScript, changed: looklab/isp.js and looklab/fit.js (from apps/ispkit,
+  Apache-2.0) and looklab/prior.js (from apps/ispkit/data/prior.npz, CC BY 4.0), at necrostaz/omkit 46af8e3.
 - olympus-firmware-notes (nsud-dev/olympus-firmware-notes, tools/ under the MIT License, Copyright (c) 2026 the
   contributors): tests/gpu_vg_standin.mjs is adapted from its tools/om-emu-c3d/c3d/c3dvg.mjs; the MIT notice is in
   that file.

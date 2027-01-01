@@ -49,6 +49,21 @@ the card, and make sure that it is called `RECIPES.TXT`.
 
 LookLab keeps your black and white recipes as they are; you edit those on the camera.
 
+## Bring in a LUT
+
+LookLab can turn a LUT (a `.cube` file) into a film for the OM-5. Open the **LUTs** page in LookLab.
+
+1. Drop in the file. With more than one, they go over each other in order, each at its own strength.
+2. Check **What the first LUT is made for**: a finished picture, or a log format such as V-Log. Many files say so themselves.
+3. Compare the two halves of the picture: the LUT on one side, the OM-5's version on the other. LookLab also says how close it is.
+4. Give it a name and press **Save the film file**. Put the file in `OMKIT/FILMLOOK` on the card. It is then in Studio's **Film** list.
+
+If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone and saturation. White balance, grain and
+sharpness are not part of a film, so press **Add as a recipe** too and save `RECIPES.TXT`.
+
+The camera cannot copy every LUT exactly, because it has a few curves and twelve colour ranges where a LUT has thousands of points. The
+numbers are calculated, not measured from photos.
+
 ## What happens to my recipes if...
 
 | | |
