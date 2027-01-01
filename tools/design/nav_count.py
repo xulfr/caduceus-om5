@@ -81,8 +81,10 @@ def count(step, start, to_bar):              # to_bar: today Down opens HSL and 
 if __name__ == '__main__':
     c = [count(today, ('bar', 4), 2), count(one, ('bar', 4), 1), count(two, ('bar', FLAT.index('HSL')), 1), count(three, ('w', (0, 3)), 1),
          count(joined, ('bar', 4), 1), count(concertina, ('bar', 4), 1)]
+    up = count(lambda s: grid(s[1], ('m', 0)), ('m', 0), 1)        # D stripped back: Up from the recipes goes round to More
+    c.append({n: min(c[5][n], up.get(n, 99)) for n in c[5]})
     c[0]['HSL'] = 1
-    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}{'A-C':>5}{'D':>5}")
+    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}{'A-C':>5}{'D':>5}{'D2':>5}")
     for n in T + A:
         print(f'{n:16}' + f'{c[0][n]:7}' + ''.join(f'{x[n]:5}' for x in c[1:]))
     for name, l in (('tools', T), ('More', A)):

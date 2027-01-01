@@ -20,27 +20,27 @@ Key presses and dial clicks from a recipe in the list (`tools/design/nav_count.p
 the designs' come from a model of their keys). New, Favourite, Rename, Delete and Photo are also in the list's Options, which is shorter and stays.
 
 ```
-                  today    1    2    3  A-C    D
-Base                  6    5    3    5    3    3
-White balance         5    4    3    4    4    4
-Tone curve            4    3    4    3    3    3
-HSL                   1    2    2    2    2    2
-Channel mix           4    3    3    3    3    3
-Colour grade          5    4    4    4    4    4
-Detail                6    5    3    5    3    3
-Effects               7    6    4    4    4    4
-ISO                   8    7    4    3    4    4
-New from this        10    3    3    4    3    5
-Copy a tool in       11    4    4    5    4    6
-Undo changes         12    5    5    5    5    7
-Recipe card          13    6    6    4    6    8
-Favourite            12    5    5    5    5    7
-Rename               11    4    4    5    4    6
-Delete               12    5    5    6    5    7
-Settings             13    6    6    6    6    8
-Photo                14    7    7    5    7    9
-average, tools      5.1  4.3  3.3  3.7  3.3  3.3
-average, More      12.0  5.0  5.0  5.0  5.0  7.0
+                  today    1    2    3  A-C    D   D2
+Base                  6    5    3    5    3    3    3
+White balance         5    4    3    4    4    4    4
+Tone curve            4    3    4    3    3    3    3
+HSL                   1    2    2    2    2    2    2
+Channel mix           4    3    3    3    3    3    3
+Colour grade          5    4    4    4    4    4    4
+Detail                6    5    3    5    3    3    3
+Effects               7    6    4    4    4    4    4
+ISO                   8    7    4    3    4    4    4
+New from this        10    3    3    4    3    5    2
+Copy a tool in       11    4    4    5    4    6    3
+Undo changes         12    5    5    5    5    7    4
+Recipe card          13    6    6    4    6    8    5
+Favourite            12    5    5    5    5    7    4
+Rename               11    4    4    5    4    6    3
+Delete               12    5    5    6    5    7    4
+Settings             13    6    6    6    6    8    5
+Photo                14    7    7    5    7    9    6
+average, tools      5.1  4.3  3.3  3.7  3.3  3.3  3.3
+average, More      12.0  5.0  5.0  5.0  5.0  7.0  4.0
 ```
 
 Pictures: `tools/design/nav_designs.c` draws the frames with Studio's own code, `nav_sheet.cjs` the sheets. Not worked out yet: the black and white tools' groups, the camera modes' bar, touch.
@@ -81,3 +81,9 @@ thing in the middle: the recipe's name, the tool's sign and name, three dots for
   65 % against 63 %. Presses as before. **Recommended now**: what spoke against it was mostly the picture.
 - A (`growing-bar-quiet.jpg`): the recipe's name on the bottom line, tool pages as today; Up opens a tool and Down goes to More.
 - B and C dropped.
+
+No key bar at all (the owner, 00:26). What the stack does not show by itself:
+- **Options** goes: its five actions are in More already, Add recipes joins them there (ten items, two full rows). Up from the recipes, the top
+  section, goes round to More, the last: 4.0 presses on average against 5.0 in A, and More is also found by going down (column D2).
+- **INFO** keeps the one hint, a small cap by the views on a tool page: their names show that there is more, not which key. The recipe card is in More.
+- OK on the recipes shoots, as it does on the camera's own picture mode screen: no hint.

@@ -336,6 +336,7 @@ static void q_views(struct display_list *d,int y)
     static const char *const v[2][3]={{"One","All","Wheel"},{"Wheels","Blend"}};
     int g=style.ws_tool==WT_SPLIT,x=692;
     for(int i=g?1:2;i>=0;i--){int w=display_advance(14,v[g][i]);su_txt(d,x-w,y,14,w+2,i?T_MUTED:T_CREAM,v[g][i]);x-=w+14;}
+    int kw=display_advance(10,"INFO")+10;su_box(d,x-kw+2,y-14,kw,17,5,T_LINE,0xc0);su_mid(d,x-kw/2+2,y-2,10,kw,T_MUTED,"INFO");     /* the one hint: nothing else says which key */
 }
 static void q_list(struct display_list *d,int concertina)
 {
@@ -358,10 +359,10 @@ static void q_round(struct display_list *d,int top,int concertina)
 }
 static void q_more_open(struct display_list *d)
 {
-    static const char *const an[9]={"New from this","Copy a tool in","Undo changes","Recipe card","Favourite","Rename","Delete","Settings","Photo"};
+    static const char *const an[10]={"New from this","Copy a tool in","Undo changes","Recipe card","Favourite","Rename","Delete","Settings","Photo","Add recipes"};
     nscrim(d,338);
     su_mid(d,360,354,15,300,T_MUTED,su_title(&style,C(1)));
-    for(int i=0;i<9;i++){
+    for(int i=0;i<10;i++){
         int x=92+i%5*134,y=i/5?448:402,on=i==1;
         if(on){su_box(d,x-64,y-25,128,38,ST_R,T_RAISED,255);su_edge(d,x-64,y-25,128,38,ST_R,T_CREAM,10);}
         su_mid(d,x,y,16,122,on?T_CREAM:T_MUTED,an[i]);
