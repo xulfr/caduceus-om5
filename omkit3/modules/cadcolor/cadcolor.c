@@ -4870,9 +4870,9 @@ static int shelf_keys_in(omk_ev_pm_key *d)
     if(studio_on){collect_job();mono_collect();}
     if(key_trace && d->key!=OMK_KEY_OTHER && d->key!=OMK_KEY_WAKE)   /* a wake comes many times a second; round 19's crash: which key, where */
         api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "
-                 "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
+                 "sheet %d mono %d visit %u at %d,%d",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
-                 style.sheet,mono_visit,visit);
+                 style.sheet,mono_visit,visit,(int)d->x,(int)d->y);    /* a touch: where (D435) */
     if(d->key==OMK_KEY_REC && !(studio_on && visit && style.strip.on && ph.on))return 0;      /* D382: the camera's but for a photo */
     if(d->key==OMK_KEY_WAKE)return studio_on?strip_wake(d):1;      /* D118, D150: a photo's work, a write's end */
     if(d->key==OMK_KEY_TOUCH)return style.strip.on && studio_on?strip_touch(d):touch_key(d);   /* API 44: never the camera's */

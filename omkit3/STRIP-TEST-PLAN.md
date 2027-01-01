@@ -26,7 +26,7 @@ with no groups goes to Colour (the dial goes round; the star is empty and is pas
 
 `up down left right ok menu info delete s1` (s1: half-press), `main+N` the front dial, **`sub-N` the rear dial to the
 right, `sub+N` to the left** (the emulator counts that dial the other way round), `wait:MS`, `on:KIND,IDX[,SECTOR]` a tap on something the strip
-drew, `slide:ROW,PICK,PERCENT` a slider dragged there, `soon:main+N` a dial read after 0.3 s, `tap:X,Y`, `drag:X0,Y0,X1,Y1`, `eye:1` the EVF. The `AREAS` lines
+drew, `roll:KIND,IDX[,SECTOR]` the same with a finger that moves 14 pixels while it is down (D435), `slide:ROW,PICK,PERCENT` a slider dragged there, `soon:main+N` a dial read after 0.3 s, `tap:X,Y`, `drag:X0,Y0,X1,Y1`, `eye:1` the EVF. The `AREAS` lines
 of a session.log list what can be touched on each screen.
 
 ### What each step can check

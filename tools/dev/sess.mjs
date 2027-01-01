@@ -76,7 +76,7 @@ const STRIP = ['magic', 'magic2', 'seq', 'visit', 'kind', 'place', 'rail', 'fold
 let stripAt = 0;
 const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item', 'key', 'wheel', 'act', 'home'];
 // on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one; the rear dial's own sliders, on Detail, are not found). The area by name, so
-// that a test does not depend on where a control is drawn
+// that a test does not depend on where a control is drawn. roll:KIND,IDX[,SECTOR]: the same with a finger that moves 14 pixels while it is down (D435)
 const stripAreas = () => {
   if (!stripAt) throw new Error('on:/slide: need --strip and an open Studio');
   const w = Buffer.from(M.dbgRead(stripAt + 4 * STRIP.indexOf('hits'), 8)), h = Buffer.from(M.dbgRead(w.readUInt32LE(0), 52 * w.readUInt32LE(4))), all = [];
@@ -201,7 +201,9 @@ try {
   console.log(`start: ${st()} ${shot('start')}`); n++;
   for (const step of script.split(/\s+/).filter(Boolean)) {
     let tok = step;
+    const roll = tok.startsWith('roll:'); if (roll) tok = 'on:' + tok.slice(5);
     if (tok.startsWith('on:')) { const [k, i, z] = tok.slice(3).split(','); const a = stripArea(k, Number(i), z === undefined ? undefined : Number(z)); tok = `tap:${a.x + (a.w >> 1)},${a.y + (a.h >> 1)}`; }
+    if (roll) tok = tok.replace(/^tap:(\d+),(\d+)$/, (m, x, y) => `drag:${x},${y},${Number(x) + 14},${Number(y) + 6}`);
     if (tok.startsWith('slide:')) { const [i, z, pc] = tok.slice(6).split(',').map(Number); const a = stripArea('bar', i, z), up = a.r < 0;
       const cx = up ? a.x + (a.w >> 1) : a.bx + (a.bw >> 1), cy = up ? a.bx + (a.bw >> 1) : a.y + (a.h >> 1);
       tok = up ? `drag:${cx},${cy},${cx},${Math.round(a.bx + a.bw * (1 - pc / 100))}` : `drag:${cx},${cy},${Math.round(a.bx + a.bw * pc / 100)},${cy}`; }
