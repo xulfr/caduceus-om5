@@ -48,13 +48,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
    owner's go-ahead; merging also puts the new LookLab live. Until then `python3 tools/looklab_onefile.py OUT.html` makes it as one file.
    Pack: `python3 omkit3/pack-card.py OUT card.zip --debug --effects on --find DIR`, DIR with `FRONT.DSP` (`tools/nn/front.py DIR`), `PROBE.DSP` (`tools/nn/probe.py DIR`), `BIRD.BIN`, `BIRD.DSP`; `tools/nn/encoding_check.py` on them first.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
-3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
-   replace `patches/0050` (D107).
-4. One recipe file and the Film list (D270-D273, D290-D293): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side:
-   run `tests/bank_test.cjs` and `test_archive.c`, which share `recipe_file.h`. `tools/profile-studio/camera-copies.mjs` and `tools/migrate_legacy_card.py` know only the older libraries.
-
-5. LookLab's LUT import (branch `claude/project-thread-x22tky`, not combined): `.cube` files, stacked at a strength each, into an `.ISP` film. `looklab/isp.js` (the
-   colour stage, block and file), `fit.js` (OMKit's ISP fitter ported), `lut.js`, `lut-ui.js`; `tests/lut_test.cjs`. No firmware change. **Not camera-tested.**
+3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes, replace `patches/0050` (D107).
+4. One recipe file and the Film list (D270-D273, D290-D293): `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio (`recfile.c`) and LookLab (`looklab/photocode.js`) both read and write. A change to one side: run `tests/bank_test.cjs` and `test_archive.c`, which share `recipe_file.h`. `tools/profile-studio/camera-copies.mjs` and `tools/migrate_legacy_card.py` know only the older libraries.
+5. LookLab's LUT import (branch `claude/project-thread-x22tky`, not combined): `.cube` files, stacked at a strength each, into an `.ISP` film. `looklab/isp.js` (the colour stage, block and file), `fit.js` (OMKit's ISP fitter ported), `lut.js`, `lut-ui.js`; `tests/lut_test.cjs`. No firmware change. **Not camera-tested.**
 
 ## Open
 
