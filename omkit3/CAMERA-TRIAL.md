@@ -1,6 +1,6 @@
 # One card, one list (1 January 2027)
 
-Card `0088-b5d601f3-groups`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0088-da806c0f-groups`. It takes the place of every earlier card, and this list of every earlier list.
 **New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
 **New since `0087-f66eac63-photo-update`**: Studio on a RAW in Play (test R), nothing else.
 **New since `0087-26f44182-raw-animals`**: choosing and editing a saved photo in Studio (test A).

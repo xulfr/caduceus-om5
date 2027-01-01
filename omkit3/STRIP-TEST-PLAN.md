@@ -113,7 +113,7 @@ The tables above are for the tools. In a list the keys are these:
 | tap on a tile, on the chosen one, on a list's name, on "Edit", on an action's sign, on a tool's sign, on the picture | it; its card; that list; Down; picked, a second time done; that tool's page; folds |
 
 - **Actions.** Two rows of four, the one in use on the line. Both dials, Left and Right go along it, its ends joined; OK or a second tap does it. `can` is 1017 on a recipe of
-  your own, others on a film, 384 on a camera mode (388 after a change), 640 on New recipe. What can't be done says why.
+  your own, others on a film, 400 on a camera mode (404 after a change), 640 on New recipe. What can't be done says why.
 - **New from this**: `copies` + 1, `rail` 1 on the tool entered last, "Your copy: NAME 2", no question, `now` and the applied recipe unchanged.
   The next copy is "NAME 3".
 - **Rename**: Name (below), ends in the list, "Renamed"; unchanged "Name unchanged". **Delete**: `choice` 0 first; OK there goes back to the actions; 1

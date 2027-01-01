@@ -1067,12 +1067,12 @@ def stock_settings():
         c(('main+1' if slider else 'sub-1'), value='^' + own)
         changed = c.keep()
         c('menu', rail=1, place=1)
-        c('right', place=2, rail=1, can=388)         # Undo; Photo and Settings above the modes
+        c('right', place=2, rail=1, can=404)         # Undo; the star, Photo and Settings above the modes
         c('right', place=1, rail=1)                  # the two ends join
         c('left', place=2)
         c('down', rail=1, place=2)                   # nothing under it
         c('ok', message='As it was opened', rail=1)
-        c('wait:900', can=384)
+        c('wait:900', can=400)
         c('left', place=1)
         c('up', rail=0, value='$' + own)
         c(('main+1' if slider else 'sub-1'), value='$' + changed)
