@@ -63,6 +63,7 @@ static void all_kept(void){
     CHECK((int)library.count==nlib&&!memcmp(lib_was,library.copies,sizeof(*lib_was)*(size_t)nlib)&&!memcmp(prof_was,prof,sizeof(prof_was)));
     CHECK(!memcmp(&wsd_was,&wsd,sizeof(wsd))&&view.cursor==cursor_was);
 }
+static int as_film_item(int it){return film_at(it)>=0;}
 static void studio_over(void){
     int n,hue,saved=writes_now();
     static prof_t first;
@@ -114,9 +115,11 @@ static void studio_over(void){
     /* the next photo: on the recipe of the last, no draft */
     n=raw_list.row[1];ev_raw(OMK_RAW_OPEN,0,0);rfront(1);CHECK(rs_on&&sk_lib()&&!wsd.dirty);EQ(sk_item(),n);
     /* a film, and a monochrome recipe: the camera's own tables */
-    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_FILM);RED;CHECK(!strncmp(got_title,"Film: ",6));
+    for(int i=0;i<99&&!as_film_item(sk_item());i++)sk(OMK_KEY_RIGHT,0);
+    EQ(lib.tab,LT_COLOUR);CHECK(as_film_item(sk_item()));RED;CHECK(!strcmp(got_title,"Colour: MYSTOCK"));
+    CHECK(!(SK.can&(1u<<SI_FAV|1u<<SI_DELETE)));sk(OMK_KEY_DELETE,0);CHECK(!SK.sub);     /* no group, no Remove from here */
     sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);RED;CHECK(!strncmp(got_title,"Mono: ",6)&&OMK_PROF_IS_MONO(got.prof));steps(3);CHECK(!last_block_on);
-    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_MONO);sk(OMK_KEY_DIAL_REAR,-2);EQ(lib.tab,LT_COLOUR);      /* the last: no camera's modes, no Art */
+    sk(OMK_KEY_DIAL_REAR,1);EQ(lib.tab,LT_COLOUR);      /* round: no camera's modes, no Art */
     /* refused: said, the sign stays red; MENU keeps the look of the preview */
     refuse=1;RED;CHECK(rs_on&&style.photo_sign==2&&!raw_gen);refuse=0;
     sk(OMK_KEY_MENU,0);if(rs_on)sk(OMK_KEY_MENU,0);CHECK(!rs_on);
@@ -172,16 +175,18 @@ static void raw_flow(void){
     /* a recipe on a film: the preset's own tables, byte for byte */
     rfront(-1);CHECK(!strcmp(got_title,"Colour: Portra 400"));EQ(raw_row[0],raw_n-1);steps(4);
     EQ(ready_gen,gen_now);CHECK(as_film(0) && film_on);CHECK(noted(raw_name,1));
-    /* the films, each to develop with as it is */
-    rrear(1);EQ(raw_tab,1);EQ(raw_n,3);EQ(raw_row[1],0);rfront(1);CHECK(!strcmp(got_title,"Film: Portra 400"));steps(4);EQ(ready_gen,gen_now);CHECK(as_film(0));
+    /* the films are among them (D431), each to develop with as it is; the one a recipe stands for is not there twice */
+    rfront(-1);CHECK(!strcmp(got_title,"Colour: MYSTOCK"));EQ(raw_row[0],raw_n-2);rfront(1);
     /* Mono: the camera's own tables, every monochrome setting */
-    rrear(1);EQ(raw_tab,2);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
+    rrear(1);EQ(raw_tab,1);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
     CHECK(got.wb==-1);steps(3);EQ(ready_gen,gen_now);CHECK(!last_block_on);CHECK(!raw_text[0]&&!comment[0]);
     /* and a recipe on a black and white film, which is a colour recipe */
-    rfront(-2);CHECK(!strcmp(got_title,"Mono: Tri-X 400") && got_look && !OMK_PROF_IS_MONO(got.prof));steps(4);EQ(ready_gen,gen_now);CHECK(as_film(1));
-    rfront(2);steps(3);CHECK(OMK_PROF_IS_MONO(got.prof));
+    for(int i=0;i<raw_n && strcmp(got_title,"Mono: Tri-X 400");i++)rfront(-1);
+    CHECK(!strcmp(got_title,"Mono: Tri-X 400") && got_look && !OMK_PROF_IS_MONO(got.prof));steps(4);EQ(ready_gen,gen_now);CHECK(as_film(1));
+    for(int i=0;i<raw_n && !OMK_PROF_IS_MONO(got.prof);i++)rfront(1);
+    steps(3);CHECK(OMK_PROF_IS_MONO(got.prof));
     rrear(1);EQ(raw_tab,0);EQ(raw_row[0],raw_n-1);             /* round; a list is where it was left */
-    rrear(-1);EQ(raw_tab,2);
+    rrear(-1);EQ(raw_tab,1);
 
     /* refused by CADDRV: the camera's dial, no look under way */
     refuse=1;rfront(1);EQ(not_mine,1);CHECK(!raw_gen);refuse=0;not_mine=0;

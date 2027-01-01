@@ -303,7 +303,7 @@ static unsigned su_used(const struct recipe *v,const struct mono_look *l,int ble
     for(int c=1;c<WS_CHANNELS;c++)k|=rgb_any(v,c);
     u|=(unsigned)(k!=0)<<WT_TONE;
     k=0;for(int i=0;i<6;i++)k|=v->v[EV_MIX+i];
-    u|=(unsigned)(k!=0)<<WT_MIX;
+    u|=(unsigned)((k|v->x[RX_SAT])!=0)<<WT_MIX;
     k=v->x[RX_GR_SAT]|v->x[RX_GR_GLUM];for(int b=0;b<3;b++)k|=v->v[EV_TINTS+2*b+1]|v->x[RX_GR_LUM+b];
     u|=(unsigned)(k!=0)<<WT_SPLIT;
     k=v->v[EV_SHARP]|v->x[RX_GRAIN];if(ws_effects_on)k|=v->x[RX_HALATION]|v->x[RX_GLOW]|v->x[RX_CLARITY];
@@ -770,7 +770,9 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     su_raise(d,used,hits);
     const struct mono_look *m=mono&&!new&&s->lib_mono?s->lib_mono(it-s->colour_count):0;
     int got=!mono&&!new&&s->lib_recipe&&!s->lib_recipe(it,&r_);
-    su_below(d,s->strip.kind,su_used(got?&r_:0,m,0));
+    static struct recipe seen;              /* a film's parts as its sliders show them, here as in the tools */
+    if(got)ff_shown(&r_,&seen);
+    su_below(d,s->strip.kind,su_used(got?&seen:0,m,0));
 }
 /* What each thing that can be done with a recipe does, or why it cannot be done now */
 static const char *su_explain(const struct studio_style *s,int g,const char *name)
@@ -1609,7 +1611,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
     const char *name=lib?lib_name(s,s->lib_item):su_edited(s);
     const struct mono_look *l=!mono?0:lib?(s->lib_mono?s->lib_mono(s->lib_item-s->colour_count):0):&s->mono_ui->draft;
     if(mono&&!l)return;
-    if(!mono&&lib){if(!s->lib_recipe||s->lib_recipe(s->lib_item,&r))return;v=&r;}
+    if(!mono&&lib){static struct recipe seen;if(!s->lib_recipe||s->lib_recipe(s->lib_item,&r))return;ff_shown(&r,&seen);v=&seen;}
     for(int i=0;i<7;i++)val[i][0]=0;
     su_scrim(d,176);
     su_txt(d,x,206,26,320,T_CREAM,name);x+=su_adv(26,name,320)+16;
@@ -1667,8 +1669,8 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
     }
     if(!lib)return;
     int at=lib_find(s->lib,s->lib_item);
-    if(at>0&&s->lib->row[at-1]>=0){st_tri(d,34,409,6,3,T_MUTED);su_txt(d,48,414,14,200,T_MUTED,lib_name(s,s->lib->row[at-1]));hit_add(20,392,220,42,HIT_SECTOR,at-1,-1,-1,0,0,0);}
-    if(at>=0&&at+1<s->lib->n){st_tri(d,686,409,6,1,T_MUTED);su_rgt(d,674,414,14,T_MUTED,lib_name(s,s->lib->row[at+1]));hit_add(480,392,220,42,HIT_SECTOR,at+1,-1,-1,0,0,0);}
+    if(at>0&&(s->lib->row[at-1]>=0||LR_IS_MODE(s->lib->row[at-1]))){st_tri(d,34,409,6,3,T_MUTED);su_txt(d,48,414,14,200,T_MUTED,su_title(s,s->lib->row[at-1]));hit_add(20,392,220,42,HIT_SECTOR,at-1,-1,-1,0,0,0);}
+    if(at>=0&&at+1<s->lib->n){st_tri(d,686,409,6,1,T_MUTED);su_rgt(d,674,414,14,T_MUTED,su_title(s,s->lib->row[at+1]));hit_add(480,392,220,42,HIT_SECTOR,at+1,-1,-1,0,0,0);}
     if(s->strip.raw)su_foot(d,(const struct su_key[3]){su_card_keys[0],su_card_keys[1],{OMK_KEY_OK,"OK","Use",-1}},3);
     else su_foot(d,su_card_keys,3);
 }

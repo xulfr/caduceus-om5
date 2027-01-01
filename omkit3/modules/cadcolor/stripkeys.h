@@ -743,7 +743,7 @@ static void sk_info(void)
 static void sk_name_from(char *to,const char *name)
 {
     int end=0;
-    for(int j=0;j<LOOK_NAME;j++){if(!name[j])end=1;to[j]=end?' ':name[j];}
+    for(int j=0;j<LOOK_NAME;j++){if(!end&&!name[j])end=1;to[j]=end?' ':name[j];}
     to[LOOK_NAME]=0;
 }
 static int sk_same(const char *a,const char *b)     /* a, padded with spaces, is b */

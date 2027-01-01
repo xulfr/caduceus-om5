@@ -2732,6 +2732,7 @@ static void sync_copies(void)
     int was=nlooks;
     nlooks=imported+(int)library.count;
     for(int t=0;t<LIB_TABS_ALL;t++)if(was && tab_item[t]>=was)tab_item[t]+=nlooks-was;     /* the mono recipes come after these (D332) */
+    for(int i=0;i<GR_SETS+NK_COUNT;i++)if(was && grp_last[i]>was && grp_last[i]<=was+mono.count)grp_last[i]+=nlooks-was;
     lib_bw=colour_bw;
     nav_sync();
 }
@@ -2780,8 +2781,10 @@ static void collect_job_as(int state)
                 if(at==op_index)held[k].index=0;
                 else if(at>op_index)held[k].index--;
             }
-        if(archive_op==OP_DELETE)           /* a recipe on a black and white film, in Mono, after it */
+        if(archive_op==OP_DELETE){          /* a recipe on a black and white film, in Mono, after it */
             for(int t=0;t<LIB_TABS_ALL;t++)if(tab_item[t]>op_index && tab_item[t]<nlooks)tab_item[t]--;
+            for(int i=0;i<GR_SETS+NK_COUNT;i++)if(grp_last[i]>op_index+1 && grp_last[i]<=nlooks)grp_last[i]--;
+        }
         if(archive_op==OP_RENAME){
             held_name(renamed_was,shelf_names[op_index]);
             renamed=op_index+1;
@@ -3014,10 +3017,16 @@ static int colour_named(const char *name,void *ctx)
     return 0;
 }
 /* The name of the draft's new recipe: the one it was given, that of what it was added from, else an automatic one */
+static int copy_has_name(const char *name)
+{
+    for(u32 i=0;i<library.count;i++)if(same_name(library.copies[i].look.name,name))return 1;
+    return 0;
+}
 static void new_name(void)
 {
     if(wsd.src<0 && ws_named[0]){for(int j=0;j<=LOOK_NAME;j++)draft_name[j]=ws_named[j];return;}
-    if(style.strip.on && film_at(wsd.src)>=0 && colour_film[wsd.src]!=LF_EDITED){     /* an edit of a film is the film, edited (D432) */
+    if(style.strip.on && film_at(wsd.src)>=0 && !copy_has_name(shelf_names[wsd.src])){     /* an edit of a film is the film, edited (D432) - unless a
+                                               recipe of another make has its name: then a number, as any copy */
         for(int j=0,end=0;j<LOOK_NAME;j++){end|=!shelf_names[wsd.src][j];draft_name[j]=end?' ':shelf_names[wsd.src][j];}
         draft_name[LOOK_NAME]=0;
         return;
@@ -3544,7 +3553,7 @@ static void sheet_open(int kind)
         static char reset_text[32];
         u32 q=0;
         reset_text[0]=0;put_text(reset_text,sizeof(reset_text),&q,"Reset ");
-        put_text(reset_text,sizeof(reset_text),&q,mono_visit?mono_tools[mono.tool]:ws_tool_names[style.ws_tool]);
+        put_text(reset_text,sizeof(reset_text),&q,mono_visit?mono_tools[mono.tool]:ws_tool_names[strip_at(style.ws_tool,WT_COUNT)]);
         style.reset_label=reset_text;
     }
     static char title[24];
@@ -3576,7 +3585,7 @@ static void sheet_open(int kind)
         if(style.ws_tool!=WT_BASE && nlooks>1){
             u32 q=0;
             paste_text[0]=0;put_text(paste_text,sizeof(paste_text),&q,"Paste ");
-            put_text(paste_text,sizeof(paste_text),&q,ws_tool_names[style.ws_tool]);put_text(paste_text,sizeof(paste_text),&q," from");
+            put_text(paste_text,sizeof(paste_text),&q,ws_tool_names[strip_at(style.ws_tool,WT_COUNT)]);put_text(paste_text,sizeof(paste_text),&q," from");
             style.paste_label=paste_text;style.sheet_rows[n++]=SR_PASTE;
         }
         style.sheet_title=style.ws_title;

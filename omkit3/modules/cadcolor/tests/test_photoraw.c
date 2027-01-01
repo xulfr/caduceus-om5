@@ -116,7 +116,7 @@ static void raw_look_flow(void){
     to_lists();rest();pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();
     rear(1);EQ(lib.tab,LT_MONO);side(1);pass(200);
     CHECK(OMK_PROF_IS_MONO(cam_look.prof)&&cam_ready==cam_gen);EQ(photo_k,-1);cam_made();pass(200);EQ(pr.shown,1);CHECK(note_drawn());
-    rear(1);EQ(lib.tab,LT_CAMERA);
+    rear(2);EQ(lib.tab,LT_CAMERA);
     for(int r=0;r<lib.n;r++){
         side(-20);side(r);pass(200);
         if(ph_now.kind!=PHL_MODE)continue;
@@ -124,8 +124,8 @@ static void raw_look_flow(void){
         if(cam.state==OMK_RAWPH_MAKE)cam_made();
         pass(200);EQ(pr.shown,1);
     }
-    rear(1);EQ(lib.tab,LT_ART);{int n=cam_looks;pass(200);EQ(ph_now.kind,PHL_SAME);EQ(cam_looks,n);EQ(pr.shown,0);CHECK(!style.photo_note&&!ph_waits());}
-    rear(-3);EQ(lib.tab,LT_COLOUR);pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();pass(200);EQ(pr.shown,1);
+    rear(-1);EQ(lib.tab,LT_ART);{int n=cam_looks;pass(200);EQ(ph_now.kind,PHL_SAME);EQ(cam_looks,n);EQ(pr.shown,0);CHECK(!style.photo_note&&!ph_waits());}
+    rear(-2);EQ(lib.tab,LT_COLOUR);pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();pass(200);EQ(pr.shown,1);
 }
 static void raw_none_flow(void){
     int n=cam_opens;

@@ -7,6 +7,7 @@
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
 #include "film_fixture.h"
+#include "film_lines.h"
 #ifndef FILM_MAIN
 #define FILM_MAIN main                      /* test_bankfilm.c and others take the harness and have their own */
 #endif
@@ -41,46 +42,61 @@ static void reboot(void){                    /* the module loaded again on the c
     memset(held,0,sizeof(held));memset(own,0,sizeof(own));memset(own_x,0,sizeof(own_x));memset(own_cells,0,sizeof(own_cells));
     memset(prof,0,sizeof(prof));memset((void *)stepped,0,sizeof(stepped));memset(tab_item,-100,sizeof(tab_item));
     for(int i=0;i<LIB_TABS_ALL;i++)tab_item[i]=-100;
+    memset(grp_last,0,sizeof(grp_last));grp_open=SK.adding=0;
     load_looks();late_state=2;ws_autosave_on=1;
 }
 /* The library as RECIPES.TXT holds it: none, one kind or the other */
 static void empty_card(void){file_text(F_TXT,NO_RECIPES);files[F_BAK].len=0;reboot();CHECK(archive_writable && !library.count && !mono_lib.count);}
 #define FILM(i) (bank_n+(i))                /* what the Film list has, by name */
 
-static void film(int i){tab(LT_FILM);side(lib_find(&lib,FILM(i))-lib_find(&lib,sk_item()));EQ(sk_item(),FILM(i));}
+static void film(int i){tab(films[i].mono?LT_MONO:LT_COLOUR);side(lib_find(&lib,FILM(i))-lib_find(&lib,sk_item()));EQ(sk_item(),FILM(i));}
 
-static void tabs_flow(void){
-    static const int order[]={LT_COLOUR,LT_FILM,LT_MONO,LT_CAMERA,LT_ART};
+static void tabs_flow(void){                 /* D431: a film is in Colour or Mono, from A to Z with the other recipes */
+    static const int order[]={LT_COLOUR,LT_MONO,LT_ART,LT_CAMERA};
     CHECK(bank_n==BANK_STARTERS && film_looks==3 && imported==FILM(3) && nlooks==imported);
     EQ(place_of("MYSTOCK"),FILM(0));EQ(place_of("Tri-X 400"),FILM(2));CHECK(!strcmp(shelf_names[FILM(1)],"Portra 400"));
     for(int i=0;i<BANK_STARTERS;i++)for(int k=0;k<3;k++)CHECK(strcmp(shelf_names[i],films[k].name));     /* one Portra 400 (D291) */
     open_visit();
     CHECK(film_opens==0);                                 /* no file read before a film is looked at */
-    EQ(lib.tab,LT_FILM);                                  /* no recipe yet: on what there is to pick from */
-    tab(LT_COLOUR);EQ(lib.n,1);                           /* New recipe alone */
-    for(int i=1;i<5;i++){rear(1);EQ(lib.tab,order[i]);}
-    rear(1);EQ(lib.tab,LT_ART);tab(LT_ADD);EQ(lib.n,BANK_STARTERS+MONO_PRESETS);snapshot("add_list");
+    EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,FILM(0));     /* no recipe yet: on what there is to pick from */
+    EQ(lib.n,3);EQ(lib.row[0],LR_NEW);EQ(lib.row[1],FILM(0));EQ(lib.row[2],FILM(1));
+    for(int i=1;i<4;i++){rear(1);EQ(lib.tab,order[i]);}
+    tab(LT_MONO);EQ(lib.n,2);EQ(lib.row[1],FILM(2));
+    tab(LT_ADD);EQ(lib.n,BANK_STARTERS+MONO_PRESETS);snapshot("add_list");
     for(int r=0;r<lib.n;r++)CHECK(lib_src_cb(lib.row[r])==LS_STARTER);
-    tab(LT_FILM);EQ(lib.n,3);
-    for(int r=0;r<3;r++){EQ(lib.row[r],FILM(r));CHECK(lib_src_cb(FILM(r))==LS_FILM);}
+    for(int r=0;r<3;r++){EQ(nav_state(FILM(r)),IT_CAME);CHECK(lib_src_cb(FILM(r))==LS_FILM);}
     film(0);CHECK(!mono_visit);snapshot("films");
-    CHECK(!(SK.can>>SI_FAV&1) && (SK.can>>SI_NEW&1) && !(SK.can>>SI_DELETE&1) && !(SK.can>>SI_RENAME&1));
+    CHECK((SK.can>>SI_FAV&1) && (SK.can>>SI_NEW&1) && (SK.can>>SI_DELETE&1) && !(SK.can>>SI_RENAME&1));
     K(OMK_KEY_INFO);CHECK(SK.sub==SB_CARD);snapshot("film_card");K(OMK_KEY_INFO);
     front(2);CHECK(SK.sub==SB_OPTIONS);snapshot("film_options");K(OMK_KEY_MENU);
-    K(OMK_KEY_DELETE);CHECK(!SK.sub && !strcmp(style.message,"Films stay as they are"));
-    CHECK(tap(HIT_VIEW,2,-1));EQ(lib.tab,LT_MONO);CHECK(tap(HIT_VIEW,1,-1));EQ(lib.tab,LT_FILM);
+    K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);snapshot("film_remove");K(OMK_KEY_OK);CHECK(!SK.sub && !archive_job);      /* Keep it */
+    CHECK(tap(HIT_VIEW,stop_of(LT_MONO),-1));EQ(lib.tab,LT_MONO);CHECK(tap(HIT_VIEW,stop_of(LT_COLOUR),-1));EQ(lib.tab,LT_COLOUR);
+}
+/* A film off the lists and back (Remove, D431): its place in a group too */
+static void remove_flow(void){
+    open_visit();to_lists();film(1);in_group(0);
+    film(1);act(SI_DELETE);K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
+    EQ(colour_film[FILM(1)],LF_GONE);EQ(lib.n,2);EQ(sk_item(),FILM(0));EQ(nav_stop_any(0),0);CHECK(!SK.sub && visit);snapshot("film_removed");
+    K(OMK_KEY_MENU);CHECK(!visit);reboot();EQ(colour_film[FILM(1)],LF_GONE);      /* and after the power was off */
+    open_visit();to_lists();tab(LT_ADD);EQ(lib.row[0],FILM(1));side(-99);EQ(sk_item(),FILM(1));snapshot("film_add_back");
+    K(OMK_KEY_OK);rest();CHECK(visit);EQ(colour_film[FILM(1)],LF_FILM);EQ(lib.tab,LT_COLOUR);EQ(sk_item(),FILM(1));EQ(nav_in(FILM(1),0),1);EQ(library.count,0);
+    K(OMK_KEY_OK_UP);in_group(0);EQ(library.gr.n,0);
+    /* the card refuses: as it was, and said */
+    film(0);busy=1;act(SI_DELETE);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);busy=0;rest();to_lists();
+    if(colour_film[FILM(0)]==LF_GONE){tab(LT_ADD);side(-99);K(OMK_KEY_OK);rest();}
+    EQ(colour_film[FILM(0)],LF_FILM);K(OMK_KEY_OK_UP);K(OMK_KEY_MENU);if(visit)K(OMK_KEY_MENU);CHECK(!visit);
 }
 static void apply_flow(void){
     open_visit();film(1);steps(2);
     CHECK(as_film(0) && film_opens>0 && film_on==films[1].id);      /* over Live View as FILMLOOK gives it */
     int n=film_opens;steps(3);EQ(film_opens,n);
-    side(1);steps(2);CHECK(as_film(1));side(-1);steps(2);CHECK(as_film(0));
+    film(2);steps(2);CHECK(as_film(1));film(1);steps(2);CHECK(as_film(0));
     /* OK: shot with as it is, no recipe made, nothing written to the recipe file (D290) */
     K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);
     EQ(library.count,0);EQ(nlooks,imported);CHECK(held[0].index==FILM(1)+1 && stepped[0]==FILM(1)+1);
     CHECK(as_film(0) && prof[0].film==films[1].id && !shown_partial && !dirty);
     CHECK(wb_mode==rx_wb_camera(RXW_DAYLIGHT));
-    open_visit();EQ(lib.tab,LT_FILM);EQ(style.lib_item,FILM(1));EQ(style.applied_item,FILM(1));K(OMK_KEY_MENU);
+    open_visit();EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,FILM(1));EQ(style.applied_item,FILM(1));K(OMK_KEY_MENU);
     /* opened for editing and left as it is: the same */
     open_visit();K(OMK_KEY_DOWN);CHECK(!sk_lib());K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);EQ(library.count,0);CHECK(as_film(0) && held[0].index==FILM(1)+1);
     /* a C1-C4 recall or a power-off: the state gives the film back, at another place of the list too */
@@ -135,12 +151,12 @@ static void edit_flow(void){
     CHECK(memcmp(last_block+OMK_ISPB_TONE,film_isp(0)+OMK_ISPB_TONE,512));
     static u8 kept[OMK_ISPB_SIZE];memcpy(kept,last_block,sizeof(kept));
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();
-    /* a recipe with the next number of the film's name; the film is as it was */
-    EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,C(0));CHECK(library.count==1 && !strcmp(shelf_names[C(0)],"Portra 400 2"));disk_matches();
+    /* a recipe of the film's own name, in the film's place (D432) */
+    EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,C(0));CHECK(library.count==1 && !strcmp(shelf_names[C(0)],"Portra 400"));disk_matches();
+    EQ(nav_state(C(0)),IT_CHANGED);EQ(colour_film[FILM(1)],LF_EDITED);EQ(lib.n,3);CHECK(lib_find(&lib,FILM(1))<0);
     CHECK((int)film_id_get(library.copies[0].x+RX_FILM)==id);
     CHECK(lib_src_cb(C(0))==LS_YOURS && (SK.can>>SI_FAV&1));snapshot("film_edited");
     K(OMK_KEY_OK);rest();steps(3);CHECK(!visit && !memcmp(kept,last_block,sizeof(kept)));
-    open_visit();film(1);steps(3);CHECK(as_film(0));K(OMK_KEY_MENU);
     reboot();                               /* the file read again: the same recipe, the same tables */
     CHECK(library.count==1 && nlooks==C(1));
     open_visit();look(C(0));steps(3);
@@ -148,26 +164,30 @@ static void edit_flow(void){
     /* a copy holds the film too */
     front(1);K(OMK_KEY_OK);rest();tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();
     CHECK(library.count==2 && (int)film_id_get(library.copies[1].x+RX_FILM)==id);
-    EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,C(1));CHECK(!strcmp(shelf_names[C(1)],"Portra 400 3"));
+    EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,C(1));CHECK(!strcmp(shelf_names[C(1)],"Portra 400 2"));EQ(nav_state(C(1)),IT_OWN);
+    /* Restore: the recipe in the film's place goes, and the film is there again, in its groups */
+    look(C(0));in_group(0);EQ(nav_in(C(0),0),1);
+    act(SI_DELETE);snapshot("film_restore");K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);snapshot("film_restore_ask");rear(1);K(OMK_KEY_OK);rest();
+    EQ(library.count,1);EQ(style.lib_item,FILM(1));EQ(nav_state(FILM(1)),IT_CAME);EQ(nav_in(FILM(1),0),1);CHECK(!strcmp(style.message,"Restored"));steps(3);K(OMK_KEY_LEFT);K(OMK_KEY_RIGHT);steps(3);CHECK(as_film(0));
+    CHECK(gr_find(&library.gr,GR_EDITED,GK_FILM,"Portra 400")<0);disk_matches();K(OMK_KEY_OK_UP);in_group(0);
     K(OMK_KEY_MENU);
 }
 /* A black and white film: its recipes are in Mono, among the Monochrome Profiles' own */
 static void mono_film_flow(void){
-    int m;
-    open_visit();to_lists();film(2);steps(2);CHECK(as_film(1));K(OMK_KEY_OK);CHECK(!visit);rest();EQ(library.count,2);
-    open_visit();EQ(lib.tab,LT_FILM);front(1);K(OMK_KEY_OK);rest();CHECK(!sk_lib());tool(WT_TONE);front(1);to_lists();rest();
-    EQ(library.count,3);EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));CHECK(!mono_visit && !strcmp(shelf_names[C(2)],"Tri-X 400 2"));snapshot("film_mono");
-    tab(LT_COLOUR);EQ(lib.n,3);CHECK(lib_find(&lib,C(2))<0);
-    tab(LT_MONO);EQ(style.lib_item,C(2));EQ(lib.row[lib.n-1],C(2));
-    m=lib.n;side(-1);CHECK(m==2?mono_visit:1);side(1);EQ(style.lib_item,C(2));                      /* from one kind to the other */
-    K(OMK_KEY_DOWN);CHECK(!sk_lib() && wsd.src==C(2));tool(WT_COLOUR);K(OMK_KEY_MENU);to_lists();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));
+    open_visit();to_lists();film(2);steps(2);CHECK(as_film(1));K(OMK_KEY_OK);CHECK(!visit);rest();EQ(library.count,1);
+    open_visit();EQ(lib.tab,LT_MONO);front(1);K(OMK_KEY_OK);rest();CHECK(!sk_lib());tool(WT_TONE);front(1);to_lists();rest();
+    EQ(library.count,2);EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(1));CHECK(!mono_visit && !strcmp(shelf_names[C(1)],"Tri-X 400 2"));snapshot("film_mono");
+    tab(LT_COLOUR);EQ(lib.n,4);CHECK(lib_find(&lib,C(1))<0);
+    tab(LT_MONO);EQ(style.lib_item,C(1));EQ(lib.row[1],C(1));EQ(lib.row[2],FILM(2));      /* theirs first, then the films */
+    side(1);EQ(sk_item(),FILM(2));side(-1);EQ(style.lib_item,C(1));                      /* from one kind to the other */
+    K(OMK_KEY_DOWN);CHECK(!sk_lib() && wsd.src==C(1));tool(WT_COLOUR);K(OMK_KEY_MENU);to_lists();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(1));
     /* in use, over the power-off too */
-    K(OMK_KEY_OK);CHECK(!visit);rest();EQ(held[0].index,C(2)+1);open_visit();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));K(OMK_KEY_MENU);
-    reboot();open_visit();tab(LT_COLOUR);tab(LT_MONO);CHECK(lib_find(&lib,C(2))>0);
-    side(lib_find(&lib,C(2))-lib_find(&lib,sk_item()));
+    K(OMK_KEY_OK);CHECK(!visit);rest();EQ(held[0].index,C(1)+1);open_visit();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(1));K(OMK_KEY_MENU);
+    reboot();open_visit();tab(LT_COLOUR);tab(LT_MONO);CHECK(lib_find(&lib,C(1))>0);
+    side(lib_find(&lib,C(1))-lib_find(&lib,sk_item()));
     /* a favourite of its list; deleted: still on Mono, the colour recipes stay */
-    front(2);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);EQ(lib.row[1],C(2));EQ(sk_item(),C(2));
-    K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,2);EQ(lib.tab,LT_MONO);CHECK(mono_visit && !SK.sub);snapshot("film_mono_gone");
+    in_group(0);EQ(lib.row[1],C(1));EQ(sk_item(),C(1));
+    K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,1);EQ(lib.tab,LT_MONO);EQ(sk_item(),FILM(2));CHECK(!SK.sub);EQ(nav_stop_any(0),0);snapshot("film_mono_gone");
     disk_matches();K(OMK_KEY_MENU);rest();
 }
 static void film_base_flow(void){                /* Start from a film, blend with one: the larger share's film */
@@ -178,7 +198,65 @@ static void film_base_flow(void){                /* Start from a film, blend wit
     struct recipe v;
     wsd.share=40;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[1].id);
     wsd.share=60;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[2].id);
-    ws_discard();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();EQ(library.count,2);
+    ws_discard();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();EQ(library.count,1);
+}
+/* A recipe from an older card with a film's name, not made on it: an edit of the film is saved all the same, under the next number */
+static void same_name_flow(void){
+    struct studio_archive was=library;
+    if(visit)leave_menu();
+    library.count=0;library.copies[library.count++]=was.copies[0];
+    struct studio_copy *c=&library.copies[0];strcpy(c->look.name,"Portra 400");film_id_put(c->x+RX_FILM,0);sync_copies();CHECK(recipes_write(api,NULL,&library,&mono_lib));
+    open_visit();to_lists();EQ(nav_state(C(0)),IT_OWN);EQ(nav_state(FILM(1)),IT_CAME);
+    film(1);K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,2);EQ(sk_item(),C(1));CHECK(!strcmp(shelf_names[C(1)],"Portra 400 2"));
+    EQ(nav_state(C(1)),IT_OWN);EQ(colour_film[FILM(1)],LF_FILM);EQ(colour_film[C(0)],LF_NONE);disk_matches();
+    K(OMK_KEY_MENU);CHECK(!visit);library=was;CHECK(recipes_write(api,NULL,&library,&mono_lib));reboot();
+}
+/* The groups (D430): made, named, filled with things of every kind, renamed, deleted; on the card and back */
+static void group_make(const char *name){    /* the recipe shown into a new group of that name */
+    act(SI_FAV);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETS);rear(99);EQ(SK.choice,library.gr.sets);snapshot("group_new");K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME && grp_naming);snapshot("group_name");
+    char *to=mono_visit?mono.name:draft_name;sk_name_from(to,name);K(OMK_KEY_OK);rest();EQ(SK.sub,SB_NONE);EQ(grp_naming,0);
+}
+static void groups_flow(void){
+    short row[GR_ITEMS];
+    open_visit();to_lists();film(1);group_make("Street");EQ(library.gr.sets,2);CHECK(!strcmp(library.gr.name[1],"Street"));EQ(nav_in(FILM(1),1),1);
+    int mine=-1;look(C(0));in_group(1);mine=C(0);
+    film(2);in_group(1);tab(LT_ART);side(-99);int art=sk_item();in_group(1);
+    EQ(grp_items(1,row),4);EQ(row[0],FILM(1));EQ(row[1],mine);EQ(row[2],FILM(2));EQ(row[3],art);
+    /* its list: on the dial before Colour, every kind in the order it was put in; no New recipe */
+    sk_to_stop(1);sk_draw();EQ(nav_stop(),1);EQ(lib.n,4);side(-99);EQ(sk_item(),FILM(1));snapshot("group");
+    side(1);EQ(sk_item(),mine);side(1);EQ(sk_item(),FILM(2));EQ(nav_stop(),1);side(1);EQ(sk_item(),art);EQ(nav_stop(),1);CHECK(sk_kind()==SK_STOCK);snapshot("group_mode");
+    rear(1);EQ(lib.tab,LT_COLOUR);rear(-1);EQ(nav_stop(),1);EQ(sk_item(),art);       /* left on that */
+    K(OMK_KEY_INFO);side(-1);EQ(sk_item(),FILM(2));K(OMK_KEY_INFO);EQ(SK.sub,SB_CARD);snapshot("group_card");K(OMK_KEY_MENU);
+    /* an edit of a film keeps it there */
+    side(-9);EQ(sk_item(),FILM(1));K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,2);EQ(nav_stop(),1);EQ(sk_item(),C(1));EQ(lib.n,4);
+    act(SI_DELETE);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();EQ(sk_item(),FILM(1));EQ(nav_stop(),1);EQ(library.count,1);K(OMK_KEY_OK_UP);
+    /* out of it while its list is up: on to the next */
+    in_group(1);EQ(sk_item(),mine);EQ(lib.n,3);EQ(nav_stop(),1);
+    /* INFO: another name, the same taken is refused */
+    group_make("Travel");EQ(library.gr.sets,3);CHECK(!strcmp(library.gr.name[2],"Travel"));
+    act(SI_FAV);K(OMK_KEY_OK);rear(1);K(OMK_KEY_INFO);CHECK(SK.sub==SB_NAME);sk_name_from(draft_name,"Travel");K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME && style.message);
+    sk_name_from(draft_name,"Town 9");K(OMK_KEY_OK);rest();CHECK(SK.sub==SB_SETS && !strcmp(library.gr.name[1],"Town 9"));K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    disk_matches();
+    /* after the power was off: the same */
+    struct groups was=library.gr;if(visit)for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
+    reboot();EQ(library.gr.n,was.n);
+    for(int k=0;k<=GR_EDITED;k++){static char a[GR_LINE],b[GR_LINE];gr_line(&was,k,a);gr_line(&library.gr,k,b);if(strcmp(a,b)){fprintf(stderr,"%s\n%s\n",a,b);failed++;}}
+    /* the trash: asked first; Keep it, then Delete - what is in it stays */
+    open_visit();to_lists();look(C(0));int n=library.gr.n;
+    act(SI_FAV);K(OMK_KEY_OK);K(OMK_KEY_DELETE);CHECK(SK.sub==SB_SETS);      /* Favourites stays */
+    rear(1);K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DROP && !SK.choice);snapshot("group_delete");K(OMK_KEY_OK);CHECK(SK.sub==SB_SETS && SK.choice==1);EQ(library.gr.sets,3);
+    K(OMK_KEY_DELETE);K(OMK_KEY_MENU);CHECK(SK.sub==SB_SETS);EQ(library.gr.sets,3);
+    K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.gr.sets,2);CHECK(!strcmp(library.gr.name[1],"Travel"));EQ(library.gr.n,n-3);EQ(library.count,1);CHECK(SK.sub==SB_SETS);snapshot("group_deleted");
+    /* deleted while its own list is up */
+    K(OMK_KEY_MENU);K(OMK_KEY_MENU);sk_to_stop(1);sk_draw();EQ(nav_stop(),1);EQ(lib.n,1);
+    act(SI_FAV);K(OMK_KEY_OK);rear(1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.gr.sets,1);EQ(grp_open,0);EQ(library.gr.n,0);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    CHECK(visit);EQ(sk_item(),C(0));EQ(lib.tab,LT_COLOUR);disk_matches();
+    /* six of them is all: no New group then */
+    for(int i=1;i<GR_SETS;i++){char t[]="Group 0";t[6]=(char)('0'+i);group_make(t);}
+    EQ(library.gr.sets,GR_SETS);act(SI_FAV);K(OMK_KEY_OK);rear(99);EQ(SK.choice,GR_SETS-1);snapshot("groups_full");
+    while(library.gr.sets>1 && !failed){K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();}
+    K(OMK_KEY_MENU);K(OMK_KEY_MENU);EQ(library.gr.n,0);
+    for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
 }
 static int waits;
 static u32 state_fake(omk_stillready_state *s){s->waiting=(u32)waits;return 0;}
@@ -205,14 +283,31 @@ static void card_flow(void){
 }
 static void absent_flow(void){              /* the folder without a file a recipe names; no service; the old panels */
     film_there[0]=0;reboot();
-    CHECK(film_looks==2 && imported==FILM(2) && library.count==2);
-    open_visit();look(C(1));snapshot("film_gone");K(OMK_KEY_INFO);snapshot("film_gone_card");K(OMK_KEY_INFO);
+    CHECK(film_looks==2 && imported==FILM(2) && library.count==1);
+    open_visit();look(C(0));snapshot("film_gone");K(OMK_KEY_INFO);snapshot("film_gone_card");K(OMK_KEY_INFO);
     K(OMK_KEY_MENU);rest();
     film_there[0]=1;no_service=1;reboot();CHECK(!film_looks && lib_film_at<0 && nlooks==bank_n+(int)library.count);
     open_visit();tab(LT_COLOUR);rear(1);EQ(lib.tab,LT_MONO);rear(-1);   /* no Film list */
     tab(LT_ADD);EQ(lib.n,BANK_STARTERS+MONO_PRESETS);tab(LT_COLOUR);EQ(lib.n,1+(int)library.count);
     K(OMK_KEY_MENU);rest();no_service=0;
     ui_ini="classic";reboot();CHECK(!film_looks && films_n==3 && imported==bank_n);ui_ini="strip";
+}
+/* A recipe that brought its film (D433): among the films; changed it keeps its name, and Restore gives it back as it came, also after a restart */
+static void import_flow(void){
+    static char t[4096];static struct studio_copy came;
+    if(visit)leave_menu();
+    snprintf(t,sizeof(t),"# Caduceus recipes 2, save 1\r\n%s\r\n%s\r\n# End: 1 recipes\r\n",film_line,film_recipes[0].line);
+    file_text(F_TXT,t);files[F_BAK].len=0;reboot();EQ(library.count,1);came=library.copies[0];
+    open_visit();to_lists();EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);look(C(0));in_group(0);
+    CHECK((SK.can>>SI_RENAME&1) && (SK.can>>SI_DELETE&1));snapshot("import");K(OMK_KEY_INFO);snapshot("import_card");K(OMK_KEY_MENU);
+    EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);
+    K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,1);EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);EQ(library.came_n,1);CHECK(copy_same(&library.came[0],&came));
+    act(SI_RENAME);K(OMK_KEY_OK);sk_name_from(draft_name,"Teal");K(OMK_KEY_OK);rest();if(sk_ack)K(OMK_KEY_OK);CHECK(named(C(0),"Teal"));EQ(nav_in(C(0),0),1);EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);disk_matches();
+    leave_menu();reboot();EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);
+    open_visit();to_lists();look(C(0));act(SI_DELETE);snapshot("import_restore");K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
+    EQ(library.count,1);EQ(sk_item(),C(0));CHECK(copy_same(&library.copies[0],&came) && named(C(0),"Teal"));EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);EQ(nav_in(C(0),0),1);disk_matches();K(OMK_KEY_OK_UP);
+    act(SI_DELETE);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,0);EQ(library.came_n,0);EQ(library.gr.n,0);     /* as it came: Delete */
+    K(OMK_KEY_OK_UP);leave_menu();
 }
 int FILM_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
@@ -232,7 +327,9 @@ int FILM_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     empty_card();CHECK(studio_on && SK.on && archive_writable);
     block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    tabs_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();card_flow();absent_flow();
+    tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();card_flow();absent_flow();import_flow();
+    for(int i=0;i<2;i++){open_visit();to_lists();film(i);group_make(i?"Two":"One");}
+    random_flow();                          /* keys at random over films and groups */
     free(film_tables);
     if(failed)return 1;
     puts("ok");return 0;

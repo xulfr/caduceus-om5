@@ -128,13 +128,17 @@ assert.equal(readBank(Buffer.from('OM5F')), null);
   }
   const [cam, lab] = fs.readFileSync(header, 'latin1').split('lab_file').map((p) => text([...p.matchAll(/^ {4}"(.*)",$/gm)].map((m) => m[1].replace(/\\(.)/g, '$1'))));
   assert.equal(save(open(cam)), cam); assert.equal(edited(cam), lab); assert.equal(save(open(lab)), lab);
+  // Studio's groups go through it, with a recipe's new name in them and in what Restore goes back to
+  const g = open(cam); assert.equal(g.own.kept.length, 6); g.films[0].name = 'Holiday'; const gl = save(g);
+  assert.ok(gl.includes('# Group Street\tRecipe: Holiday\tFilm: Tri-X 400\r\n') && gl.includes('# Group Empty\r\n') && gl.includes('# Off the lists\tFilm: Solarised\r\n') && /# As it came Caduceus Holiday: /.test(gl) && !/Portra 400/.test(gl));
+  assert.deepEqual([open(gl).own.kept.length, open(gl).note], [6, '']);
   // a favourite that is edited stays one, but is new to the camera and has no mix any more
-  const o = open(cam); o.films[1].file.fav = true; o.films[1].contrast = o.films[1].contrast ? 0 : 1; const l = save(o).split('\r\n'); assert.ok(/^\* Caduceus Night 9: /.test(l[2]) && l[3].startsWith('5* '));
+  const o = open(cam); o.films[1].file.fav = true; o.films[1].contrast = o.films[1].contrast ? 0 : 1; const l = save(o).split('\r\n'); assert.ok(/^\* Caduceus Night 9: /.test(l[8]) && l[9].startsWith('5* '));
   // damaged, cut short, later, empty, and typed by hand
-  assert.match(open(cam.replace('Portra 400: ', 'Portra 400: x')).note, /1 damaged line is left out/); assert.match(open(cam.slice(0, cam.indexOf('# End'))).note, /missing/);
-  assert.match(open(cam.split('\r\n').filter((_, i) => i !== 4).join('\r\n')).note, /missing/);
+  assert.match(open(cam.replace('3 Caduceus Portra 400: ', '3 Caduceus Portra 400: x')).note, /1 damaged line is left out/); assert.match(open(cam.slice(0, cam.indexOf('# End'))).note, /missing/);
+  assert.match(open(cam.split('\r\n').filter((_, i) => i !== 10).join('\r\n')).note, /missing/);
   assert.throws(() => open(cam.replace('recipes 1', 'recipes 3')), /newer/); assert.throws(() => open('# notes\n'), /no recipes/);
-  const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[1].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
+  const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[7].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
   // LookLab's ten starters are Studio's
   const studio = [...fs.readFileSync(path.join(header, '../../starters.h'), 'latin1').matchAll(/"(Caduceus (?!-BW).*?: .*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));
   assert.equal(studio.length, 10); assert.deepEqual(starters(library).map(C.line).sort(), studio.sort());

@@ -238,7 +238,7 @@ function openFile(buf) {
     const r = CODE.readRecipes(text), damage = [r.bad && `${r.bad} damaged ${r.bad > 1 ? 'lines are' : 'line is'} left out`, r.cut && 'some recipes at its end are missing'].filter(Boolean);
     if (!r.looks.length && !r.mono.length) throw new Error('There are no recipes in this file.');
     const came = r.films.map(Films.addLine), hurt = came.filter((id) => !id).length; if (hurt) damage.push(`${hurt} damaged ${hurt > 1 ? 'films are' : 'film is'} left out`);
-    return { films: r.looks, camera: 'recipes', own: { save: r.save, mono: r.mono, came: came.filter(Boolean) }, note: damage.length ? ` The file is damaged: ${damage.join(', and ')}. The camera's safety copy, RECIPES.BAK beside it, may have them: open that one.` : '' };
+    return { films: r.looks, camera: 'recipes', own: { save: r.save, mono: r.mono, kept: r.kept, came: came.filter(Boolean) }, note: damage.length ? ` The file is damaged: ${damage.join(', and ')}. The camera's safety copy, RECIPES.BAK beside it, may have them: open that one.` : '' };
   }
   const other = BANK.readBank(buf);
   if (!other) throw new Error('This is not a recipe file of an OM-5, OM-3 or E-P7 with Caduceus.');

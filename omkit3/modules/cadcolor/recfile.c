@@ -353,8 +353,12 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
                 s->bad += !got;
                 s->over += got < 0;
             } else if (s->to && rf_word(&p, e, CAME_TAG)) {
-                if (s->to->came_n < FILM_CARRY && colour_read(p, e, &s->to->came[s->to->came_n]))
-                    s->to->came_n++;
+                if (s->to->came_n < FILM_CARRY) {
+                    int got = colour_read(p, e, &s->to->came[s->to->came_n]);
+
+                    s->to->came_n += got;
+                    s->bad += !got;
+                }
             } else if (s->to)
                 gr_read(&s->to->gr, p, e);
             continue;

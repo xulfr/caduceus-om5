@@ -441,6 +441,11 @@ static void sample(void)                    /* "test_archive sample": the lines 
     lib.fav[2]=1;lib.copies[0].look.contrast=0;
     any_copy(&lib.blends[1].base,"Portra 400");any_copy(&lib.blends[1].b,"Gold");lib.blends[1].share=30;lib.blends[1].on=1;
     any_mono(&mlib.copies[mlib.count++],"Red Filter");any_mono(&mlib.copies[mlib.count++],"Bw 2");mlib.copies[1].saved=4;mlib.fav[MONO_PRESETS+1]=1;
+    gr_clear(&lib.gr);                      /* D430: groups, a film off the lists, a film's recipe, an import as it came */
+    gr_put(&lib.gr,0,GK_MODE,"Dramatic Tone II");gr_put(&lib.gr,0,GK_RECIPE,"Gold");gr_put(&lib.gr,0,GK_MONO,"Bw 2");
+    int g=gr_new(&lib.gr,"Street");gr_put(&lib.gr,g,GK_RECIPE,"Portra 400");gr_put(&lib.gr,g,GK_FILM,"Tri-X 400");gr_new(&lib.gr,"Empty");
+    gr_put(&lib.gr,GR_GONE,GK_FILM,"Solarised");gr_put(&lib.gr,GR_EDITED,GK_FILM,"Ektar 100");
+    lib.came[lib.came_n++]=lib.copies[0];lib.came[0].look.contrast=-2;lib.came[0].saved=0;
     CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
 }
 #define N(a) (sizeof(a)/sizeof(a[0]))

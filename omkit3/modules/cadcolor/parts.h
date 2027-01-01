@@ -57,6 +57,7 @@ static void np_sync(void)                   /* before a frame of the page, and b
     for(int i=imported;i<nlooks && np.n<(int)(sizeof(np.src)/sizeof(np.src[0]));i++)if(colour_film[i]==LF_NONE)np.src[np.n++]=(short)i;
     ws_value(&wsd,&v);
     for(int p=0;p<NP_COUNT;p++)np.from[p]=np_find(p,&v);
+    for(int p=1,all=np.from[1];np.from[0]<0 && np.from[p]==all;)if(++p==NP_COUNT){np.from[0]=all;break;}    /* each of them from one */
 }
 static const char *np_name(int s){return s<1 || s>=np.n?"None":shelf_names[np.src[s]];}
 static int nav_take(int part,int s)         /* s -1: as the recipe was opened. 0 - no slider gives it */
