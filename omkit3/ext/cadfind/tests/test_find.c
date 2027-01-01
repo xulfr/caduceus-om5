@@ -143,7 +143,7 @@ static void test_boxes(void)
     put(1, 10, 5, 2.0, 0.25, -0.25, 2, 1.5);          /* 64 x 36 round (172, 84) */
     put(1, 11, 5, 1.0, -0.25, -0.25, 2, 1.5);         /* the same one, seen by its neighbour 8 further right */
     put(2, 12, 8, 0.5, 0, 0, 1, 1);                   /* another one, 32 x 32 round (400, 272) */
-    put(0, 3, 3, -0.2, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
+    put(0, 3, 3, -0.1, 0, 0, 2, 2);                   /* good enough to go on with, not to start with */
     n = find_boxes(&head, net.b, FIND_KEEP, &pool, b, &top);
     want = 172 + 8 * q * q / (p * p + q * q);
     CHECK(n == 3 && abs(top - 0x20000) < 200 && pool.cells == 4);

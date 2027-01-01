@@ -1,7 +1,8 @@
 # One card, one list (1 January 2027)
 
-This card takes the place of every earlier one, `0085-06953373` too, and this list of every earlier list.
-**New since `0085-06953373`**: moving around Studio (test 5). **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
+This card takes the place of every earlier one, `0085-de9039f7` too, and this list of every earlier list.
+**New since `0085-de9039f7`**: a new bird detector, which finds more birds, small ones above all, and knows a bird's head (tests 1 to 4). Nothing else changed.
+**Since `0085-06953373`** also: moving around Studio (test 5). **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
 **Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
 
 **Put it on**
@@ -18,8 +19,9 @@ number of the test. If that happens with Birds on, do not choose Birds again.
 
 Real birds if you can: a monitor's fine stripes hide them. **OK** for the control panel, Subject Detection, **Birds**.
 
-1. **Frames.** One bird, then two. The one it goes for is white with a small frame on its eye, the others are grey. It goes for the bird at your focus target, else the one nearest
+1. **Frames.** One bird, then two. The one it goes for is white with a small frame on its eye, or on its head when no eye shows; the others are grey. It goes for the bird at your focus target, else the one nearest
    the middle. Try a small bird too: does the frame go round the bird, and how long does it take?
+   Then a scene without a bird: does a frame come up where there is none?
 2. **S-AF, new.** Focus target away from the bird, half-press: the focus and the green frame go to the bird. Move the target by hand: it is where you put it. No bird in the picture: S-AF as always.
 3. **C-AF**, half-press held, then C-AF+TR. The bird moves, goes behind a branch for a moment, goes to the edge: the focus stays on it, and another bird does not take over. Take a few
    photos: is the eye sharp?

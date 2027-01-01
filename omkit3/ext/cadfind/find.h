@@ -10,8 +10,8 @@
 #define FIND_EARLY 0x4e4e4557u              /* its list was not there after the first wait: it ended before it did anything */
 #define FIND_HEAD_BYTES 256u
 #define FIND_MEMORY_MAX 0x200000u
-#define FIND_START 7864                     /* a new subject's least value (find_value), 16.16 before the sigmoid: 0.12 (D300) */
-#define FIND_KEEP (-19661)                  /* the present one's: -0.3 */
+#define FIND_START 14418                    /* a new subject's least value (find_value), 16.16 before the sigmoid: 0.22 (D334) */
+#define FIND_KEEP (-13107)                  /* the present one's: -0.2 */
 #define FIND_CELL_LEAST (-163840)           /* a cell of the maps that takes part in a box: -2.5 */
 #define FIND_EYE_LEAST (-55525)             /* an eye that is shown: 30 % */
 #define FIND_EYE_FAINT (-229376)            /* an eye that speaks for its box: -3.5; what it adds: a fifth of what it has over that, */
