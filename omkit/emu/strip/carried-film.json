@@ -9,7 +9,7 @@
   ["wait:3000", {"state": "0x108", "film": "!0"}],
   ["ok", {"state": "0x403"}],
   ["ok", {"state": "0x418", "visit": 2, "kind": 0, "item": 4, "copies": 0, "film": "!0"}],
-  ["main+1", {"sub": 6, "grid": 0, "can": 905}],
+  ["main+1", {"sub": 6, "grid": 0, "can": 1017}],
   ["down", {"sub": 0, "rail": 0}],
   ["on:rail,4", {"rail": 0, "dirty": 0}],
   ["turn:main+2", {"dirty": 1}],
