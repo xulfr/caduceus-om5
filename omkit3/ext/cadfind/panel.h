@@ -145,13 +145,14 @@ static inline u32 panel_bytes(u32 codes)
 
 static inline u32 panel_encode(const u8 *cv, u32 w, u32 h, volatile u8 *out)
 {
-    u32 x, y, n = 0, run, code, bit, at, i;
+    u32 x, y, n = 0, run, code, bit, at, i, size;
 
     if (out) {
+        size = panel_bytes(panel_encode(cv, w, h, 0));      /* once: it goes over the whole picture */
         code = (h - 1) | (w - 1) << 12 | 0x0bu << 24;
         for (i = 0; i < 4; i++)
             out[i] = (u8)(code >> 8 * i);
-        for (i = 4; i < panel_bytes(panel_encode(cv, w, h, 0)); i++)
+        for (i = 4; i < size; i++)
             out[i] = 0;
     }
     for (y = 0; y < h; y++)

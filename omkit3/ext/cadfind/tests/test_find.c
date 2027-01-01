@@ -646,6 +646,14 @@ static void test_trial(void)
     CHECK(u.n == MODELS && trial_passed(&u, 119) && trial_passed(&u, 112) && !trial_passed(&u, 111));
     u.trying = 1;
     CHECK(trial_text(&u, text) == TRIAL_BYTES);
+
+    /* trial 5 under way: the next start after a switch-off, and after the camera went down (the store then has an older one) */
+    t.trying = 1, t.number = 5;
+    CHECK(!trial_went_down(&t, trial_ended(&t, 0, 0)) && trial_went_down(&t, 4) && trial_went_down(&t, 0));
+    CHECK(trial_went_down(&t, trial_ended(&t, 1, 0)));          /* it failed and never worked here: off */
+    CHECK(!trial_went_down(&t, trial_ended(&t, 1, 1)));         /* it failed after it had worked: kept */
+    t.trying = 0;
+    CHECK(!trial_ended(&t, 0, 1) && !trial_went_down(&t, 0));
 }
 
 static void test_crop(void)

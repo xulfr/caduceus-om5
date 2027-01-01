@@ -97,7 +97,7 @@ static u8 values[1 + PANEL_MAX];
 static bar_entry bar[BAR_N + 1];
 static bar_row bar_pics[1 + PANEL_MAX], bar_titles[1 + PANEL_MAX];
 
-/* The pictures, made one a step by the core task */
+/* The pictures, all made in the core task's first step with the camera's picture table there */
 #define PICS (3 + 2 * PANEL_MAX)
 static u16 pic_number[PICS];
 static u32 pic_n, pic_made;
@@ -373,7 +373,7 @@ void controls_tick(u32 now)
 
     if (!svc)
         return;
-    if (pic_made < pic_n && *(const volatile u32 *)IMG_RECORD0 == IMG_TABLE) {
+    while (pic_made < pic_n && *(const volatile u32 *)IMG_RECORD0 == IMG_TABLE) {
         o = picture_make(pic_made);
         if (!o || svc->picture(self, pic_number[pic_made], (const void *)(uptr)o)) {
             api->log(self, OMK_LOG_WARN, "picture %u not in: its place stays empty", (u32)pic_number[pic_made]);
