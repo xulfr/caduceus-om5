@@ -149,7 +149,7 @@ const line = (f) => writeNote(note(f));
 
 // ---------------------------------------------------------------- RECIPES.TXT, the camera's own file (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
 //     # Caduceus recipes 1, save 41          the format (2 with films in it), the camera's last save
-//     # Film Hib-Kit mix: <code>             the tables a recipe below is made on (filmpack.js)
+//     # Film Teal look: <code>             the tables a recipe below is made on (filmpack.js)
 //     41* Caduceus Portra 400: <code>        the save it was changed in, * a favourite
 //     + <code>                               what Studio mixed the recipe above from
 //     Caduceus-BW Red Filter: <code>         black and white: Studio's alone, kept as it is

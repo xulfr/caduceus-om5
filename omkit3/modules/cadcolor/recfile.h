@@ -3,7 +3,7 @@
  * RECIPES.BAK. docs/FORMATS.md "RECIPES.TXT" has the lines:
  *
  *   # Caduceus recipes 1, save 41          the format, and the number of the camera's last save in it
- *   # Film Hib-Kit mix: <code>             a film that recipes here are made on, its tables and slider values (film.h film_carry)
+ *   # Film Teal look: <code>             a film that recipes here are made on, its tables and slider values (film.h film_carry)
  *   41* Caduceus Portra 400: <code>        a colour recipe: the save it was last changed in, * a favourite; then the line
  *                                          of photonote.h, with nothing left out
  *   + <code>                               what the recipe above was mixed from (studioarchive.h), which only Studio reads
