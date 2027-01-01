@@ -18,7 +18,7 @@ const STOCK = (() => {
   const gamma = Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round(4095 * full * x ** A / (x ** (A * B) + K) ** (1 / B)); });
   const tone = Array.from({ length: 256 }, (_, i) => Math.min(1023, Math.round(4 * i - (i > 194 && i < 254 ? 23 * Math.sin(Math.PI * (i - 194) / 60) : 0))));
   // A Colour Profile's step on one of the twelve colours grows with the colour's strength up to 3/8 of the range and is gone at 2/3
-  const strength = Array.from({ length: 16 }, (_, n) => { const c = 42.5 * n; return Math.round(Math.min(c / 6, (683 - c) / 4.67)); });
+  const strength = Array.from({ length: 16 }, (_, n) => { const c = 42.5 * n; return Math.min(63, Math.round(Math.min(c / 6, (683 - c) / 4.67))); });
   return I.writeBlock({ m: [128, 0, 0, 0, 128, 0, 0, 0, 128], gamma: [...gamma, ...gamma, ...gamma], tone, cb: 158, cr: 200,
     sec: I.H0.map((h, s) => ({ h0: h, hw: I.HW[s], cw: 680, yw: 0, add: [0, 0, 0], ph: [0, 1, 2].map(() => I.HUE64[s]), pc: [0, 1, 2].map(() => strength), py: Array(16).fill(63) })) });
 })();

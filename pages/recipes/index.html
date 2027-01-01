@@ -74,7 +74,7 @@ film's name on it. (A recipe made on a black and white film opens with the colou
 </tbody>
 </table></div>
 <p>You can have 100 colour and 100 black and white recipes. <strong>Camera</strong> and <strong>Art</strong> are the camera's own picture modes, not recipes;
-changes to them stay in the camera. A recipe made on a film needs that film's file, so leave the <code>OMKIT/FILMLOOK</code> folder on the card.</p>
+changes to them stay in the camera. A recipe made on one of OM Kit's films needs that film's file, so leave the <code>OMKIT/FILMLOOK</code> folder on the card. One made from a LUT needs no file.</p>
 <p>A recipe can also hold its own <strong>ISO</strong> (the ISO tool) and a <strong>border</strong> (Effects, then Down).</p>
 </section>
 <section class="card">
@@ -92,19 +92,26 @@ you update. <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEAS
 </ol>
 <p>In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
 the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
-<p>LookLab keeps your black and white recipes as they are; you edit those on the camera.</p>
+<p><strong>Add a recipe</strong> lists everything you can start from: LookLab's own recipes, OM Kit's films, and the LUTs you brought in. They all become recipes, and you
+edit them with the same sliders, in LookLab and in Studio.</p>
+<p>A recipe made on a film or a LUT looks exactly like it until you change something. Its sliders and curves already show what the film does. When you
+move one, that part of the film (each colour, saturation, colour mix or tone curve) becomes sliders. That is close to the film, but not exactly it; the
+other parts stay exact. <strong>Back to the film</strong> undoes it. Solarised has no slider values, and some black and white films have them for the tone only.</p>
+<p>LookLab keeps the black and white recipes you made in Studio as they are; you edit those on the camera.</p>
 </section>
 <section class="card">
 <h2 id="bring-in-a-lut">Bring in a LUT</h2>
-<p>LookLab can turn a LUT (a <code>.cube</code> file) into a film for the OM-5. Open the <strong>LUTs</strong> page in LookLab.</p>
+<p>LookLab can turn a LUT (a <code>.cube</code> file) into a recipe for the OM-5. Open the <strong>LUTs and mixes</strong> page in LookLab.</p>
 <ol>
-<li>Drop in the file. With more than one, they go over each other in order, each at its own strength.</li>
+<li>Drop in the file. With more than one, they go over each other in order, each at its own strength. You can also choose one of your recipes here, to
+   mix it with a LUT or with another recipe.</li>
 <li>Check <strong>What the first LUT is made for</strong>: a finished picture, or a log format such as V-Log. Many files say so themselves.</li>
 <li>Compare the two halves of the picture: the LUT on one side, the OM-5's version on the other. LookLab also says how close it is.</li>
-<li>Give it a name and press <strong>Save the film file</strong>. Put the file in <code>OMKIT/FILMLOOK</code> on the card. It is then in Studio's <strong>Film</strong> list.</li>
+<li>Give it a name and press <strong>Add to your recipes</strong>. Then save <code>RECIPES.TXT</code> as usual. The colours are in it, so there is no other file to copy.</li>
 </ol>
-<p>If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone and saturation. White balance, grain and
-sharpness are not part of a film, so press <strong>Add as a recipe</strong> too and save <code>RECIPES.TXT</code>.</p>
+<p>If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone, saturation, white balance, grain and sharpness. They are
+all in the one recipe.</p>
+<p>An <code>.ISP</code> film file opens in LookLab too, with <strong>Open a file</strong>. The card has room for about 20 films of your own.</p>
 <p>The camera cannot copy every LUT exactly, because it has a few curves and twelve colour ranges where a LUT has thousands of points. The
 numbers are calculated, not measured from photos.</p>
 </section>

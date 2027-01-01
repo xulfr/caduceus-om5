@@ -52,6 +52,7 @@ if (process.argv[2] === 'lines') {
   const text = Buffer.from(C.recipesTxt([r, own], undefined, F.lines([r, own]))).toString('latin1'), back = C.readRecipes(text); assert.match(text, /^# Caduceus recipes 2, save 0\r\n# Film Made up: /); assert.deepEqual(back.films, [K.line(film)]); assert.equal(F.idOf(back.looks[1]), id);
   assert.match(Buffer.from(C.recipesTxt([r], undefined, F.lines([r]))).toString('latin1'), /^# Caduceus recipes 1, /); assert.deepEqual(F.lines([r], [id]), [K.line(film)]);      // OMKit's need no line; one that came stays
   const flat = F.flat(r); assert.ok(!F.idOf(flat) && flat.sat.some(Boolean) && F.idOf(r) === portra.id);          // for another camera
+  F.presets().forEach((f) => assert.equal(F.refused(f.film().block), '')); assert.equal(F.refused(T.STOCK), ''); { const b = block.slice(); b[2376 + 51] = 64; assert.match(F.refused(b), /weights/); assert.throws(() => F.fromBlock('x', b), /would not take/); }
   const isp = I.writeFile('x', block); assert.equal(F.fromBlock('Again', I.readFile(isp).block), id);
   const many = Array.from({ length: F.CARRY + 1 }, (_, k) => { const b = block.slice(); b[40] = k; return F.recipe(F.add({ name: `F${k}`, block: b, sliders: null, mono: false })); }); assert.throws(() => F.lines(many), /room for/);
 }

@@ -24,9 +24,17 @@ function add({ name, block, sliders, mono, rgb = 0x808080, line }) {
 }
 /** A line of RECIPES.TXT or of a code: the film's number, 0 - damaged */
 function addLine(line) { const f = K.readLine(line.trim()); if (!f) return 0; if (!films.has(f.id)) add({ ...f, line: line.trim() }); return f.id; }
+/** Why the camera would refuse these tables, '' - it takes them (OMKit's ispdrv.c, block_bad): then the photo has no look at all */
+function refused(block) {
+  const v = new DataView(block.buffer, block.byteOffset, block.byteLength), at = (a) => v.getUint16(a, true); if (block.length !== T.STOCK.length || at(0) !== 1 || (at(2) & 31) !== 31) return 'it has not all of the five tables that recipes work on';
+  for (let k = 0; k < 3; k++) { const sum = [0, 2, 4].reduce((s, a) => s + v.getInt16(8 + 6 * k + a, true), 0); if (sum < 32 || sum > 512) return 'its colour mix is out of range'; }
+  for (let k = 0; k < 12; k++) if (at(2080) >> k & 1 && [32768, 32768, 1023, 1023, 1023, 1023].some((most, i) => at(2088 + 24 * k + 2 * i) > most)) return 'its colour ranges are out of range';
+  for (let a = 2376; a < block.length; a += 2) if (at(a) >= 16384 && at(a) < 49152) return 'its weights are out of range';
+  return '';
+}
 /** A film's tables alone: with its slider values worked out, and whether it is black and white */
 function fromBlock(name, block) {
-  const v = new DataView(block.buffer, block.byteOffset, block.byteLength); if (block.length !== T.STOCK.length || v.getUint16(0, true) !== 1 || (v.getUint16(2, true) & 31) !== 31) throw new Error('This film has not all of the five tables that recipes work on.');
+  const v = new DataView(block.buffer, block.byteOffset, block.byteLength), why = refused(block); if (why) throw new Error(`The camera would not take this film: ${why}.`);
   const mono = !v.getUint16(28, true) && !v.getUint16(30, true); return add({ name, block, mono, rgb: band(block), sliders: S.fit(block, { mono }).sliders });
 }
 /** The colour a film is shown with: what it makes of a warm mid tone */
@@ -47,8 +55,8 @@ function lines(looks, came = []) {
 
 // ---------------------------------------------------------------- a recipe on a film
 const noteOf = (f) => f.from && f.from.om5, idOf = (f) => (noteOf(f) ? noteOf(f).film : 0), filmOf = (f) => get(idOf(f));
-/** A recipe on a film, nothing set over it: as Studio shoots with the film itself, the white balance stays the camera's */
-function recipe(id, name = get(id).name) { const n = CODE.empty(); n.name = name; n.film = id; return CODE.look(n); }
+/** A recipe on a film, nothing set over it: daylight stock, as Studio shoots with the film itself */
+function recipe(id, name = get(id).name) { const n = CODE.empty(); n.name = name; n.film = id; n.wb = [2, 0]; return CODE.look(n); }
 // f takes over n, as it is the same recipe still; start: what "Reset" goes back to, null - the library's
 function become(f, n) { const { name, file, from = {}, start } = f, was = start !== undefined ? start : from.om5 ? CODE.copy(from.om5) : null; Object.assign(f, CODE.look(n), { name, from: { ...from, om5: n } }, file ? { file } : {}, { start: was }); }
 /** The recipe as its sliders show it: what the film does is in them */
@@ -61,6 +69,6 @@ function close(f, part) { const n = CODE.note(f), film = filmOf(f); if (film && 
 /** For a camera without films: as sliders, where all of the film can be. A black and white one stays named: its greys need more than that */
 function flat(f) { const film = filmOf(f), n = film && shown(f); if (!film || film.mono || n.parts[0] !== P.ALL) return f; const o = CODE.copy(f); n.film = 0; n.parts = [0]; become(o, n); return o; }
 
-const api = { get, presets, carried, add, addLine, fromBlock, band, number, lines, idOf, filmOf, recipe, shown, open, edit, close, flat, CARRY };
+const api = { get, presets, carried, add, addLine, refused, fromBlock, band, number, lines, idOf, filmOf, recipe, shown, open, edit, close, flat, CARRY };
 if (node) module.exports = api; else root.Films = api;
 })(typeof window !== 'undefined' ? window : globalThis);

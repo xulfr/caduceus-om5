@@ -35,7 +35,7 @@ const LutView = (() => {
   function takeRecipe(f) {
     try {
       const film = Films.filmOf(f), lut = Preview.asLut(Preview.change(PhotoCode.note(f), film && film.block), f.wb); put([{ name: f.name, lut: { ...lut, title: f.name, base: 'picture' }, amount: 100 }]);
-      if (layers.length === 1) base = 'picture'; if (!named) $('lutname').value = `${f.name.slice(0, NAME_MAX - 4).trim()} mix`; changed(true);
+      if (layers.length === 1) base = 'picture'; if (!named) $('lutname').value = `${(/^.{1,8}(?=$| )/.exec(f.name) || [f.name.slice(0, NAME_MAX - 4)])[0].trim()} mix`; changed(true);
     } catch (e) { tell(e.message, true); }
   }
   // The LUTs in the order and at the strength a posted recipe says
@@ -141,7 +141,7 @@ const LutView = (() => {
   function addRecipe() {
     const bad = nameProblem(name()); if (bad) { tell(bad, true); return; }
     try {
-      const n = PhotoCode.note({ ...blank(name()), wb_mode: 'camera', ...(extra ? { wb: extra.wb, grain: extra.grain, sharpness: extra.sharpness, ...(extra.mode ? { wb_mode: extra.mode } : {}) } : {}) });
+      const n = PhotoCode.note({ ...blank(name()), ...(extra ? { wb: extra.wb, grain: extra.grain, sharpness: extra.sharpness, ...(extra.mode ? { wb_mode: extra.mode } : {}) } : {}) });
       n.film = Films.add({ name: name(), block, sliders, mono: !!mono, rgb: Films.band(block) }); addOn(n.film, n);
       say(`${name()} is added. Its colours are saved with it: edit it like any other recipe.`);
     } catch (e) { tell(e.message, true); }
