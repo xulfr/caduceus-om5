@@ -1147,6 +1147,21 @@ def more():
     c('menu', visit=0)
     yield c
 
+    c = Case('touch-roll', 'A finger that moves a little while it is down is a tap all the same (D435): signs, a list, a page, a wheel only picked')
+    c('sub+3', kind=0, item=0)
+    for p in (1, 3, 5):
+        c(f'roll:rail,{p}', place=p, rail=0, dirty=0, item=0)
+    c('roll:wheel,2', place=5, pick=2, dirty=0)
+    c('roll:rail,4', place=4, rail=0)
+    c('roll:view,1', place=4, view=1, dirty=0)
+    c('drag:360,120,374,126', fold=1, dirty=0)
+    c('tap:360,120', fold=0)
+    c('drag:360,120,470,120', fold=0, dirty=0)        # further: no tap
+    c('roll:home,0', place=0, rail=0, item=0)
+    c('roll:sector,2', item=1)
+    c('menu', visit=0)
+    yield c
+
     c = Case('gen-more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names')
     c('sub+3', kind=0, item=0)
     c('main+1', sub=6, grid=0)

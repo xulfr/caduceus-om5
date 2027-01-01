@@ -973,7 +973,7 @@ static void su_stock_ed(struct display_list *d,const struct studio_style *s)
 
 /* ---- the colour tools ---- */
 static const char *const su_hsl_rows[3]={"Hue","Saturation","Lightness"};
-static void su_disc(struct display_list *d,int cx,int cy,int r);
+static void su_disc(struct display_list *d,int cx,int cy,int r,int on);
 /* HSL's wheel (D104): each colour a point, round its hue and out its saturation, as far as the recipe moves it from its own
  * place on the ring */
 static void su_hsl_point(const struct recipe *v,int k,int r,int moved,int *x,int *y)
@@ -1006,7 +1006,7 @@ static void su_hsl_wheel(struct display_list *d,const struct studio_style *s,con
     unsigned a[24];
     su_scrim(d,180);
     su_head2(d,s,206,"HSL",ws_sectors[k],"Hue",su_text(v,WP_HUE+k,b[0]),su_hsl_rows[su.row?2:1],su_text(v,q,b[1]));
-    su_disc(d,cx,cy,r);st_circle(d,cx,cy,r+1,(su.hot?T_CREAM:T_LINE)<<8|255u,8);
+    su_disc(d,cx,cy,r,1);st_circle(d,cx,cy,r+1,(su.hot?T_CREAM:T_LINE)<<8|255u,8);
     st_circle(d,cx,cy,(r-STRIP_WHEEL_IN)*10/17,T_BG<<8|0x90u,5);      /* where the colours stand unchanged */
     int n=st_nhits;
     hit_add(cx-r-8,cy-r-4,2*r+16,2*r+8,HIT_WHEEL,k,-1,k,cx,r,0);
@@ -1258,14 +1258,14 @@ static void su_mix(struct display_list *d,const struct studio_style *s,const str
     for(;nh<st_nhits;nh++)st_hits[nh].a.idx++;
     for(int i=0;i<3;i++){
         int x=152+i*182,on=su.hot&&i==su.pick;
-        unsigned a[14];
+        unsigned a[12];
         su_box(d,x,316,174,108,8,on?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,x,316,174,108,8,T_CREAM,10);
         st_dot(d,x+16,332,6,hsl(hu[i],70,55));su_txt(d,x+28,337,14,140,on?T_CREAM:T_MUTED,n[i]);
         hit_add(x-4,316,182,108,HIT_SECTOR,i,su.row?su.row:1,-1,0,0,0);
         for(int j=0;j<2;j++){
             int p=WP_MIX+2*i+j,y=362+j*40,hot=on&&su.row==j+1;
-            if(j)su_ramp(a,14,hsl(hu[i],0,50),hsl(hu[i],45,50),hsl(hu[i],90,52));else su_sweep(a,14,hu[i]);
-            su_track(d,x+16,y,108,a,14,9,su_ppos(v,p),1,hot);su_rgt(d,x+166,y+5,16,hot?T_GOLD:T_CREAM,su_num(ws_get(v,p)));
+            if(j)su_ramp(a,12,hsl(hu[i],0,50),hsl(hu[i],45,50),hsl(hu[i],90,52));else su_sweep(a,12,hu[i]);
+            su_track(d,x+16,y,108,a,12,9,su_ppos(v,p),1,hot);su_rgt(d,x+166,y+5,16,hot?T_GOLD:T_CREAM,su_num(ws_get(v,p)));
             su_bar_hit(x+16,y,108,j+1,i,ws_lo(p),ws_hi(p));
         }
     }
@@ -1283,15 +1283,16 @@ int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue)
     return far>10?10:far;
 }
 /* A zone's wheel: round is the hue, out from the grey middle the saturation; on the one picked a line shows the hue, also at none */
-static void su_disc(struct display_list *d,int cx,int cy,int r)
+static void su_disc(struct display_list *d,int cx,int cy,int r,int on)
 {
-    for(int q=0;q<18;q++)st_seg(d,cx,cy,0,r,q*20-100,q*20-79,rgba(hsl(q*20,84,50)));
-    for(int g=7;g>0;g--)st_circle(d,cx,cy,r*g/8,0x7c8088u<<8|0x48u,0);      /* fades to grey */
+    int by=on?20:24,rings=on?8:7;           /* the wheels not picked lie dimmed: fewer pieces, for the frame's budget */
+    for(int q=0;q<360;q+=by)st_seg(d,cx,cy,0,r,q-100,q-99+by,rgba(hsl(q,84,50)));
+    for(int g=rings-1;g>0;g--)st_circle(d,cx,cy,r*g/rings,0x7c8088u<<8|(on?0x48u:0x50u),0);      /* fades to grey */
 }
 static void su_wheel(struct display_list *d,const struct recipe *v,int z,int cx,int cy,int r,int on)
 {
     int h=zone_hue(v,z),sat=zone_sat(v,z),c=mcos(h-90),s=isin(h-90),rr=(r-STRIP_WHEEL_IN)*sat/10,px=cx+rr*c/1000,py=cy+rr*s/1000;
-    su_disc(d,cx,cy,r);
+    su_disc(d,cx,cy,r,on);
     if(!on)st_circle(d,cx,cy,r+1,T_BG<<8|0x78u,0);
     st_circle(d,cx,cy,r+1,(on?T_CREAM:T_LINE)<<8|255u,8);
     if(on)st_line(d,cx,cy,cx+(r-2)*c/1000,cy+(r-2)*s/1000,10,T_CREAM);

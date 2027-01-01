@@ -62,13 +62,16 @@ static void view_to(int v){int t=sk_tool();for(int i=0;i<8 && (sk_view()!=v || s
 static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
 static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
 static int touch(int x,int y,int what){omk_ev_pm_key d={0};d.key=OMK_KEY_TOUCH;d.steps=what;d.x=(u16)x;d.y=(u16)y;return shelf_keys(&d);}
+static int stirs;                            /* D435: a finger that moved this far while it was down: a slide and a lift, no tap */
 static int tap(int kind,int idx,int sector){    /* the middle of what a finger can reach of it */
     struct st_hit h;int n=0,sx=0,sy=0;
     for(int y=0;y<480;y+=4)for(int x=0;x<720;x+=4)
         if(studio_hit(x,y,&h)==kind && h.idx==idx && (sector<0||h.sector==sector)){sx+=x;sy+=y;n++;}
     if(!n)fprintf(stderr,"no area: kind %d idx %d sector %d\n",kind,idx,sector);
     CHECK(n>0);if(!n)return 0;
-    touch(sx/n,sy/n,OMK_TOUCH_PRESS);return touch(sx/n,sy/n,OMK_TOUCH_TAP);
+    touch(sx/n,sy/n,OMK_TOUCH_PRESS);
+    if(stirs){touch(sx/n+stirs,sy/n-stirs/2,OMK_TOUCH_SLIDE);return touch(sx/n+stirs,sy/n-stirs/2,OMK_TOUCH_LIFT);}
+    return touch(sx/n,sy/n,OMK_TOUCH_TAP);
 }
 static int val(int p){struct recipe v;ws_value(&wsd,&v);return ws_get(&v,p);}
 static void to_lists(void){for(int i=0;i<4 && !(sk_lib() && !sk_place() && !SK.sub && !SK.fold);i++)K(OMK_KEY_MENU);CHECK(visit && sk_lib());}
@@ -730,6 +733,25 @@ static void touch_strip_flow(void){
     tap(HIT_ITEM,2,0);CHECK(style.home[0]==2);tap(HIT_ITEM,0,0);CHECK(style.home[0]==0);
     rest();to_lists();rest();
 }
+/* D435, the camera's log of 2 January 2027: 27 of 38 presses came as press, one slide, lift - every move by touch again with such a finger */
+static void stirring_finger_flow(void){
+    stirs=12;touch_strip_flow();stirs=0;
+    open_visit();look(C(0));
+    touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_LIFT);CHECK(SK.fold);         /* let go without a tap or a slide, as one press of that log */
+    touch(360,80,OMK_TOUCH_PRESS);touch(400,90,OMK_TOUCH_SLIDE);touch(400,90,OMK_TOUCH_LIFT);CHECK(!SK.fold);
+    touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);touch(360,80,OMK_TOUCH_LIFT);CHECK(SK.fold);      /* a tap is done once */
+    touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.fold);
+    touch(360,80,OMK_TOUCH_PRESS);touch(440,80,OMK_TOUCH_SLIDE);touch(362,80,OMK_TOUCH_SLIDE);touch(362,80,OMK_TOUCH_LIFT);CHECK(!SK.fold);     /* away and back: a swipe, nothing */
+    touch(200,350,OMK_TOUCH_PRESS);touch(100,350,OMK_TOUCH_SLIDE);{int at=style.lib_item;CHECK(at!=C(0));touch(100,350,OMK_TOUCH_LIFT);CHECK(style.lib_item==at && !SK.sub);}     /* the recipes pushed along: the lift picks none */
+    look(C(1));K(OMK_KEY_DOWN);open_tap(WT_SPLIT);tap(HIT_WHEEL,0,-1);
+    {   struct recipe r;int sat,hue;struct st_hit h={0};
+        ws_value(&wsd,&r);sat=zone_sat(&r,2);hue=zone_hue(&r,2);
+        stirs=12;tap(HIT_WHEEL,2,-1);stirs=0;ws_value(&wsd,&r);CHECK(sk_at()==2 && zone_sat(&r,2)==sat && zone_hue(&r,2)==hue);       /* only picked */
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL && st_hits[k].a.idx==1)h=st_hits[k].a;
+        CHECK(h.w);touch(h.x,h.y,OMK_TOUCH_PRESS);touch(h.x+h.w,h.y,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);CHECK(sk_at()==1 && zone_sat(&r,1)==10);touch(h.x+h.w,h.y,OMK_TOUCH_LIFT);
+    }
+    undo();rest();K(OMK_KEY_MENU);rest();wipe();look(C(0));K(OMK_KEY_MENU);rest();
+}
 /* D98: the screen stays whole while a number changes, by the dial or a finger; MENU in the lists goes to shooting (D93) */
 static int bars(void){int n=0;for(int k=0;k<st_nhits;k++)n+=st_hits[k].a.kind==HIT_BAR;return n;}
 static void number_flow(void){
@@ -1004,7 +1026,7 @@ int STRIP_MAIN(void){
     card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();damaged_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
-    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();restore_flow();random_flow();mono_fx_flow(&fake);
+    touch_strip_flow();stirring_finger_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();restore_flow();random_flow();mono_fx_flow(&fake);
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

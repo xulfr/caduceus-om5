@@ -1,0 +1,16 @@
+{"name": "touch-roll", "about": "A finger that moves a little while it is down is a tap all the same (D435): signs, a list, a page, a wheel only picked",
+ "steps": [
+  ["turn:sub+3", {"kind": 0, "item": 0}],
+  ["roll:rail,1", {"place": 1, "rail": 0, "dirty": 0, "item": 0}],
+  ["roll:rail,3", {"place": 3, "rail": 0, "dirty": 0, "item": 0}],
+  ["roll:rail,5", {"place": 5, "rail": 0, "dirty": 0, "item": 0}],
+  ["roll:wheel,2", {"place": 5, "pick": 2, "dirty": 0}],
+  ["roll:rail,4", {"place": 4, "rail": 0}],
+  ["roll:view,1", {"place": 4, "view": 1, "dirty": 0}],
+  ["drag:360,120,374,126", {"fold": 1, "dirty": 0}],
+  ["tap:360,120", {"fold": 0}],
+  ["drag:360,120,470,120", {"fold": 0, "dirty": 0}],
+  ["roll:home,0", {"place": 0, "rail": 0, "item": 0}],
+  ["roll:sector,2", {"item": 1}],
+  ["menu", {"visit": 0}]
+ ]}

@@ -29,7 +29,7 @@ G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, 
    - Off and on: are the groups, the changed film and the removed one still as you left them?
    - Set a Colour Profile of your own in the camera, open Studio from it, look through a few recipes, MENU: the profile is **unchanged**. The same from Natural: the camera is in Natural.
 
-T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does a tap open the right one each time? **INFO** goes through a tool's pages (Base: Parts, Blend, ISO). Is anything you use hard to find?
+T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does **one** tap open the right one each time, also with a thumb or a careless finger (on the last card many taps were lost: fixed, D435)? **INFO** goes through a tool's pages (Base: Parts, Blend, ISO). Is anything you use hard to find?
    - **Parts** (Base): the rear dial picks a part, such as Tone, the front dial takes it from another recipe or film. Does the picture follow? **Undo** puts all of it back.
 
 R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Current**. When Yes / No shows, turn the **front dial**: Studio comes up over the photo.

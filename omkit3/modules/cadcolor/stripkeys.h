@@ -1052,8 +1052,17 @@ static void sk_probe(void)
 
 /* ---- touch: the same moves under a finger ---- */
 static struct st_hit sk_held;
-static int sk_holding,sk_x0,sk_y0;
+static int sk_near(const struct st_hit *h,int x,int y){struct recipe r;ws_shown(&wsd,&r);return strip_hsl_near(h,&r,x,y);}
+enum {SH_UNDECIDED,SH_VALUE,SH_LOOSE,SH_DONE};   /* the finger: laid down; on a slider or a wheel; on neither; what it did is done */
+static int sk_holding=SH_DONE,sk_x0,sk_y0,sk_far;
 #define SK_SWIPE 60                         /* pixels: a finger that only trembles is no swipe */
+#define SK_NUDGE 20                         /* a wheel that is not the one picked: only picked until the finger pulls this far */
+static int sk_moved(int x,int y,int by){int a=x-sk_x0,b=y-sk_y0;return a>=by||a<=-by||b>=by||b<=-by;}
+/* A wheel or a colour's dot under the press that is not the one picked: a tap there only picks it */
+static int sk_other_wheel(const struct st_hit *h)
+{
+    return h->kind==HIT_WHEEL&&(SK.rail||sk_at()!=(sk_tool()==WT_COLOUR?sk_near(h,sk_x0,sk_y0):h->idx));
+}
 /* A grade's wheel under a finger: round its hue, by 10 degrees as the dial counts them, and out from the middle its saturation */
 static void sk_wheel(const struct st_hit *h,int x,int y)
 {
@@ -1120,7 +1129,6 @@ static int sk_now(void)
     default:return sk_colour_get(WP_EFFECT);
     }
 }
-static int sk_near(const struct st_hit *h,int x,int y){struct recipe r;ws_shown(&wsd,&r);return strip_hsl_near(h,&r,x,y);}
 static void sk_tap(omk_ev_pm_key *d,int x,int y)
 {
     struct st_hit h;
@@ -1206,8 +1214,17 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     if(!visit||cad->visit_now(self)!=visit)return 1;
     switch((u32)d->steps){
     case OMK_TOUCH_PRESS:
-        sk_x0=x;sk_y0=y;sk_holding=0;return 1;
-    case OMK_TOUCH_TAP:case OMK_TOUCH_DOUBLE:case OMK_TOUCH_SLIDE:break;
+        sk_x0=x;sk_y0=y;sk_far=0;sk_holding=SH_UNDECIDED;return 1;
+    case OMK_TOUCH_TAP:case OMK_TOUCH_DOUBLE:
+        sk_holding=SH_DONE;break;
+    case OMK_TOUCH_SLIDE:
+        if(sk_holding==SH_DONE)return 1;
+        if(sk_moved(x,y,SK_SWIPE))sk_far=1;
+        break;
+    case OMK_TOUCH_LIFT:                    /* D435: the camera calls a touch a tap only when the finger never stirred; one
+                                               that did, and was let go about where it went down, comes as a slide and this */
+        if(sk_holding==SH_VALUE||sk_holding==SH_DONE||sk_far){sk_holding=SH_DONE;return 1;}
+        sk_holding=SH_DONE;x=sk_x0;y=sk_y0;break;
     default:return 1;
     }
     if(mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
@@ -1216,13 +1233,15 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     if((u32)d->steps==OMK_TOUCH_SLIDE){
         if(SK.sub==SB_PHOTO){               /* a photo pushed aside, as in Play: one for each finger laid down */
             if(sk_holding||(x-sk_x0<SK_SWIPE&&sk_x0-x<SK_SWIPE))return 1;
-            sk_holding=2;ph_browse(x<sk_x0?1:-1);sk_draw();return 1;
+            sk_holding=SH_DONE;ph_browse(x<sk_x0?1:-1);sk_draw();return 1;
         }
         if(!sk_holding){                    /* the slider under the press is held; from anywhere else a slide is nothing */
             int k=studio_hit(sk_x0,sk_y0,&sk_held);
-            sk_holding=(k==HIT_BAR||k==HIT_GRID||k==HIT_WHEEL)&&!style.sheet&&!SK.sub?1:2;
+            int value=(k==HIT_BAR||k==HIT_GRID||k==HIT_WHEEL)&&!style.sheet&&!SK.sub;
+            if(value&&!sk_moved(x,y,SK_NUDGE)&&sk_other_wheel(&sk_held))return 1;
+            sk_holding=value?SH_VALUE:SH_LOOSE;
         }
-        if(sk_holding==2){                  /* the recipes follow a finger along them */
+        if(sk_holding==SH_LOOSE){                /* the recipes follow a finger along them */
             if(!sk_listing())return 1;
             int dx=x-sk_x0;
             if(sk_y0<290||sk_y0>430)return 1;
