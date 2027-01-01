@@ -258,6 +258,13 @@ static void groups_flow(void){
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);EQ(library.gr.n,0);
     for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);
 }
+static void mono_gone_flow(void)             /* a black and white recipe deleted: said, and the next one shown */
+{
+    int n=(int)mono_lib.count;
+    open_visit();to_lists();add_to(nlooks+4);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();to_lists();rest();
+    tab(LT_MONO);EQ((int)mono_lib.count,n+1);mono_look_to(MONO_PRESETS+n);K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
+    EQ((int)mono_lib.count,n);CHECK(!SK.sub&&!strcmp(mono_visit?mono.message:style.message,"Deleted"));
+}
 static int waits;
 static u32 state_fake(omk_stillready_state *s){s->waiting=(u32)waits;return 0;}
 static void card_flow(void){
@@ -327,7 +334,7 @@ int FILM_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     empty_card();CHECK(studio_on && SK.on && archive_writable);
     block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();card_flow();absent_flow();import_flow();
+    tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();mono_gone_flow();card_flow();absent_flow();import_flow();
     for(int i=0;i<2;i++){open_visit();to_lists();film(i);group_make(i?"Two":"One");}
     random_flow();                          /* keys at random over films and groups */
     free(film_tables);

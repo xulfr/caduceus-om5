@@ -1,7 +1,7 @@
 {"name": "gen-grade-lum", "about": "Colour grade, row 1: the four wheels, both dials (D104), touch; blending and balance",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
-  ["on:rail,6", {"place": 6, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 5}],
+  ["turn:sub+3", {"kind": 0, "place": 0, "item": 0}],
+  ["on:rail,5", {"place": 5, "rail": 0, "tool": 5, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"row": 1}],
   ["wait:100", {"pick": 0, "row": 1}],
   ["wait:100", {"pick": 0, "param": 96}],
@@ -73,7 +73,7 @@
   ["delete", {"message": "Reset"}],
   ["up", {"rail": 0, "value": 0}],
   ["on:view,0", {"view": 0}],
-  ["menu", {"rail": 1, "place": 6}],
+  ["menu", {"rail": 1, "place": 5}],
   ["menu", {"place": 0, "rail": 0, "visit": 1}],
   ["menu", {"visit": 0}],
   ["wait:2000", {"visit": 0, "state": "0x108"}]

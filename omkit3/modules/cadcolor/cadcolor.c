@@ -2155,7 +2155,11 @@ static void mono_collect(void)
         mono_sync();
         if(mono_job_ui.op==MO_DELETE){
             mono_aside_deleted(mono_job_ui.op_index);
-            if(same_visit)nav_landed(nlooks+mono_job_ui.op_index);
+            if(same_visit){                 /* the list it lands on starts without a message: this one is said there */
+                const char *said=mono.message;
+                nav_landed(nlooks+mono_job_ui.op_index);
+                *(mono_visit?&mono.message:&style.message)=said;
+            }
         }
     }
     mono_stay=0;

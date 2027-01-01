@@ -1,6 +1,6 @@
 {"name": "gen-photo", "about": "A photo from the card: opened, changed with the recipe, the other one, Live View, the lists, leaving", "photos": true,
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0, "photo": 0, "photoNum": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0, "photo": 0, "photoNum": 0}],
   ["right", {"item": 1}],
   ["main+1", {"sub": 6, "grid": 0}],
   ["on:act,4", {"grid": 4}],
@@ -34,7 +34,8 @@
   ["wait:1000", {"photo": 3}],
   ["sub-1", {"kind": 2}],
   ["wait:1000", {"photo": 3}],
-  ["turn:sub+2", {"kind": 0}],
+  ["sub+1", {}],
+  ["sub+1", {"kind": 0}],
   ["down", {"place": 4, "rail": 0}],
   ["wait:1000", {"photo": 3, "keep": "m2"}],
   ["turn:main+3", {"dirty": 1}],

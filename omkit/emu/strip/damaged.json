@@ -7,7 +7,7 @@
   ["ok", {"state": "0x418", "visit": 2, "sub": 9}],
   ["sub+1", {"sub": 9, "choice": 0}],
   ["ok", {"sub": 0}],
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["main+1", {"sub": 6, "grid": 0}],
   ["on:act,0", {"sub": 0, "rail": 1, "message": "Your copy: Portra 400 2"}],
   ["wait:3000", {}],

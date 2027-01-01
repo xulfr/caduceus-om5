@@ -1,6 +1,6 @@
 {"name": "gen-apply-mono", "about": "Mono from Natural: OK goes to the home Monochrome Profile unasked; Studio opens on Mono",
  "steps": [
-  ["sub+1", {"kind": 1, "item": 0}],
+  ["turn:sub+2", {"kind": 1, "item": 0}],
   ["right", {}],
   ["right", {"item": 2}],
   ["ok", {"sheet": 0, "visit": 0}],

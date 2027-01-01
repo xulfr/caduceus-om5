@@ -1,6 +1,6 @@
 {"name": "gen-more-name", "about": "New from this and Rename: the letters, both dials, the trash, empty and used names",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["main+1", {"sub": 6, "grid": 0}],
   ["on:act,0", {"sub": 0, "place": 4, "rail": 1, "message": "Your copy: Portra 400 2"}],
   ["wait:3000", {}],

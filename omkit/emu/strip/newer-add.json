@@ -9,7 +9,7 @@
   ["wait:3000", {}],
   ["info", {"copies": 1, "job": 0}],
   ["info", {"sub": 0}],
-  ["turn:sub+9", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["right", {}],
   ["right", {}],
   ["right", {}],

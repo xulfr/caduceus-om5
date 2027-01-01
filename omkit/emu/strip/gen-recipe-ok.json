@@ -1,6 +1,6 @@
 {"name": "gen-recipe-ok", "about": "On the recipe card OK shoots (D90)",
  "steps": [
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["info", {"sub": 7}],
   ["right", {"sub": 7, "item": 1}],
   ["ok", {"visit": 0}],

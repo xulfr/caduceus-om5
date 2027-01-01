@@ -1,6 +1,6 @@
 {"name": "gen-add", "about": "Add recipes, from the options (D290), and back: a starter used becomes a recipe, once; one that is edited too; a black and white one goes to Mono",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["right", {"item": 1}],
   ["main+1", {"sub": 6}],
   ["on:act,5", {"grid": 5}],

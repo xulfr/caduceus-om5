@@ -1,6 +1,6 @@
 {"name": "gen-photo-none", "about": "No photo on the card: said so, and Live View again",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["right", {"item": 1}],
   ["main+1", {"sub": 6}],
   ["on:act,4", {"grid": 4}],

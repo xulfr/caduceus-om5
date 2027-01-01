@@ -1,7 +1,7 @@
 {"name": "gen-hsl-light", "about": "HSL, row 2: the twelve colours to their limits and back, the three views, touch",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
-  ["on:rail,4", {"place": 4, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 3}],
+  ["turn:sub+3", {"kind": 0, "place": 0, "item": 0}],
+  ["on:rail,4", {"place": 4, "rail": 0, "tool": 3, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"row": 1}],
   ["down", {"row": 2}],
   ["turn:sub+12", {"row": 2, "pick": 0, "param": 24, "keep": "m1"}],

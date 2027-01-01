@@ -131,7 +131,7 @@ The tables above are for the tools. In a list the keys are these:
 ### Colour tools
 | Place | Tool | Pages (INFO) | Rows | Along the line |
 |---|---|---|---|---|
-| 1 | Base | Parts, Blend, Camera, ISO | Parts: one; Blend: Start from, Blend with; Camera: one; ISO: one | Parts: WB, Tone, Colour, Grade, Finish, All; the front dial takes the part from the next recipe or film, the trash gives it back. Blend: looks (`now` = look + 8, None 7), the front dial on Blend with the share by 5 (`param` 1000). ISO: `param` 106, 0 none, 1 L64, 2 L100, 3 200 .. 24 25600 (D230) |
+| 1 | Base | Parts, Blend, ISO | Parts: one; Blend: Start from, Blend with; ISO: one (with `camera_base = on` a page Camera before it) | Parts: WB, Tone, Colour, Grade, Finish, All; the front dial takes the part from the next recipe or film, the trash gives it back. Blend: looks (`now` = look + 8, None 7), the front dial on Blend with the share by 5 (`param` 1000). ISO: `param` 106, 0 none, 1 L64, 2 L100, 3 200 .. 24 25600 (D230) |
 | 2 | White balance | Sliders, Grid | Mode; Tint. The grid: grid, Mode (D104) | six modes, Kelvin has a number (65); Tint: amber, green. Grid by touch: corners give the limits of both |
 | 3 | Tone curve | Curve, Sliders | RGB, Red, Green, Blue | RGB six picks (contrast last), a channel five |
 | 4 | Colour | One, All, Wheel, Overall | Hue, Saturation, Lightness. The wheel: wheel, Lightness (D104). Overall: Saturation, and the channel mix's Hue and Strength | twelve colours, round; the same colour and row in the first three pages. The mix: red, green, blue |

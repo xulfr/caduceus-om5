@@ -1,7 +1,7 @@
 {"name": "gen-tone-red", "about": "Tone curve, row 1: every number to its limits and back, both views, touch",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
-  ["on:rail,3", {"place": 3, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 2}],
+  ["turn:sub+3", {"kind": 0, "place": 0, "item": 0}],
+  ["on:rail,3", {"place": 3, "rail": 0, "tool": 2, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"row": 1}],
   ["turn:sub+12", {"pick": 0, "row": 1}],
   ["wait:100", {"pick": 0, "param": 78, "keep": "m1"}],

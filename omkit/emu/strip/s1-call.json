@@ -1,6 +1,6 @@
 {"name": "s1-call", "about": "the camera's half-press function called with the shutter not pressed (26 callers, most of them no press): the visit stays (D100); a real half-press ends it",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "visit": 1, "state": "0x418"}],
+  ["turn:sub+3", {"kind": 0, "visit": 1, "state": "0x418"}],
   ["call:60323a64,c0,36", {"visit": 1, "state": "0x418"}],
   ["right", {"item": "+1", "visit": 1}],
   ["wait:2000", {"visit": 1, "state": "0x418"}],

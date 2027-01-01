@@ -1,6 +1,6 @@
 {"name": "gen-ok-rail", "about": "OK on the tools' row goes into the page, and from there it shoots",
  "steps": [
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["down", {"rail": 0, "place": 4}],
   ["menu", {"rail": 1, "place": 4}],
   ["ok", {"rail": 0, "place": 4, "visit": 1}],

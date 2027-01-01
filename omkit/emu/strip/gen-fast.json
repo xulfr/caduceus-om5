@@ -1,6 +1,6 @@
 {"name": "gen-fast", "about": "Fast input: bursts of both dials and quick keys end at their sum",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["right", {}],
   ["right", {}],
   ["right", {}],
@@ -42,6 +42,8 @@
   ["quick:right", {}],
   ["quick:left", {}],
   ["wait:1500", {"pick": 2, "param": 14}],
+  ["quick:info", {}],
+  ["quick:info", {}],
   ["quick:info", {}],
   ["quick:info", {}],
   ["quick:info", {}],

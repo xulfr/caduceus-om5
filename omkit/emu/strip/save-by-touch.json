@@ -1,6 +1,6 @@
 {"name": "save-by-touch", "about": "saves that end with no key after them (D150): the line about the card goes by itself",
  "steps": [
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["main+1", {"sub": 6}],
   ["on:act,0", {"sub": 0, "place": 4, "rail": 1, "message": "Your copy: Portra 400 2"}],
   ["wait:3000", {}],
@@ -8,12 +8,13 @@
   ["wait:1000", {"copies": 1, "job": 0}],
   ["main+1", {"sub": 6}],
   ["on:act,2", {"grid": 2}],
-  ["on:act,2", {}],
-  ["wait:3000", {"job": 0, "message": "Favourite updated"}],
-  ["menu", {"sub": 0}],
+  ["on:act,2", {"sub": 10}],
+  ["ok", {"sub": 0}],
+  ["wait:3000", {"job": 0, "message": "!Saving to card"}],
   ["sub-1", {"kind": 1}],
   ["main+1", {"sub": 6}],
   ["on:act,2", {"grid": 2}],
-  ["on:act,2", {}],
+  ["on:act,2", {"sub": 10}],
+  ["ok", {"sub": 0}],
   ["wait:3000", {"job": 0, "message": "!Saving to card"}]
  ]}

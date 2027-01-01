@@ -1,6 +1,6 @@
 {"name": "menu-shooting", "about": "The strip stays while a number changes (D98); MENU from the lists goes to shooting (D93), and Studio opens again",
  "steps": [
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["down", {"rail": 0, "place": 4, "tool": 3}],
   ["down", {"row": 1, "nhits": ">0", "keep": "whole"}],
   ["soon:main+1", {"value": "+1", "nhits": "$whole", "visit": 1}],

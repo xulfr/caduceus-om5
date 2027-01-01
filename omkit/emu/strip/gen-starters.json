@@ -1,6 +1,6 @@
 {"name": "gen-starters", "about": "A new card, no recipe file: ten colour and six black and white recipes; the first change makes the folder and the file", "recipes": false,
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["right", {}],
   ["right", {}],
   ["right", {}],

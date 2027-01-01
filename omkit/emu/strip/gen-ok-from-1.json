@@ -1,6 +1,6 @@
 {"name": "gen-ok-from-1", "about": "OK and half-press shoot from a tool",
  "steps": [
-  ["turn:sub+2", {"kind": 0}],
+  ["turn:sub+3", {"kind": 0}],
   ["on:rail,1", {"place": 1}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}],

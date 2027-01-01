@@ -1,6 +1,6 @@
 {"name": "first-tool", "about": "The first recipe opens on HSL (mono: Tone curve), the next ones on the tool used last, each on its first row and place (D98, D336)",
  "steps": [
-  ["turn:sub+2", {"kind": 0, "item": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
   ["down", {"place": 4, "rail": 0, "row": 0, "pick": 0}],
   ["down", {"row": 1}],
   ["turn:sub-3", {"pick": 3}],
@@ -13,10 +13,10 @@
   ["on:rail,4", {"place": 4, "row": 0, "pick": 0}],
   ["up", {"place": 0, "rail": 0, "item": 1}],
   ["sub-1", {"kind": 1}],
-  ["down", {"place": 4, "tool": 3, "rail": 0, "pick": 0}],
-  ["on:rail,6", {"tool": 5}],
+  ["down", {"place": 2, "tool": 3, "rail": 0, "pick": 0}],
+  ["on:rail,4", {"tool": 4}],
   ["on:home,0", {"place": 0, "rail": 0}],
   ["right", {"item": 1}],
-  ["down", {"place": 6, "tool": 5, "rail": 0}],
+  ["down", {"place": 4, "tool": 4, "rail": 0}],
   ["s1", {"visit": 0, "state": "0x108"}]
  ]}

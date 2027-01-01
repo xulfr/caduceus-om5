@@ -1,7 +1,7 @@
 {"name": "gen-stock-popart", "about": "Stock, popart: its own settings, each changed to both ends and put back",
  "steps": [
   ["wait:100", {"kind": 2, "item": -18}],
-  ["sub-1", {"item": -26}],
+  ["sub+1", {"item": -26}],
   ["down", {"place": 1, "rail": 0, "row": 0}],
   ["wait:100", {"row": 0, "keep": "m1"}],
   ["sub-1", {"value": "^m1"}],

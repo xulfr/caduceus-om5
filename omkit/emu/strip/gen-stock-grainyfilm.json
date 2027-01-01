@@ -1,7 +1,7 @@
 {"name": "gen-stock-grainyfilm", "about": "Stock, grainyfilm: its own settings, each changed to both ends and put back",
  "steps": [
   ["wait:100", {"kind": 2, "item": -18}],
-  ["sub-1", {"item": -26}],
+  ["sub+1", {"item": -26}],
   ["right", {}],
   ["right", {}],
   ["right", {}],
