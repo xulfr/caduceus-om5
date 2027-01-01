@@ -32,6 +32,17 @@ dial has one. Everything also works by touch.
 A **film** is what you start from and never changes. A **recipe** is what you make. Choose either and press **OK** to shoot with it.
 Change a film and your version is saved as a recipe: [Your recipes](RECIPES.md).
 
+## Three colour and three mono slots
+
+The camera has Color Profiles 1 to 3 and Monochrome Profiles 1 to 3 (C1 to C3 and M1 to M3), and a recipe is put into one of them.
+Studio starts with C1 and M1.
+
+- **To fill C2 or C3:** in the recipe list, **Up**, **Settings**, **Colour**: choose 1, 2 or 3 (**Mono** for M1 to M3). Opened from one of the
+  camera's own picture modes, Studio puts the next recipe there.
+- **From a profile that is already on,** Studio puts the recipe into that one.
+- **To change between them:** the camera's menu, **Picture Mode**. Turning a dial on Picture Mode in the Super Control Panel does not reach
+  them: the camera's list there has only its own modes.
+
 ## ISO and border
 
 Both belong to a recipe.

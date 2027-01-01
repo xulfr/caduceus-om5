@@ -6,6 +6,7 @@ static struct {
     int n;                                  /* the oldest first */
     struct aside{
         unsigned id,gen;                    /* ws_id, ws_gen as it was put aside: its save may still be under way (D164) */
+        int to;                             /* ws_dest (D450) */
         char name[LOOK_NAME+1];             /* ws_named */
         struct ws_draft d;
     } at[DRAFTS];
@@ -37,7 +38,7 @@ static void ws_aside(void)
     for(int i=aside.n-1;i>=0;i--)if(wsd.src>=0&&aside.at[i].d.src==wsd.src)aside_drop(i);
     if(aside.n==DRAFTS){api->log(self,OMK_LOG_WARN,"studio: %u recipes not saved: the oldest is dropped",DRAFTS);aside_drop(0);}
     a=&aside.at[aside.n++];
-    a->id=ws_id;a->gen=ws_gen;a->d=wsd;
+    a->id=ws_id;a->gen=ws_gen;a->to=ws_dest;a->d=wsd;
     for(int j=0;j<=LOOK_NAME;j++)a->name[j]=ws_named[j];
     wsd.dirty=0;ws_commit_due=0;
 }
@@ -47,7 +48,7 @@ static int ws_again(int src)
     int i=aside.n-1;
     while(i>=0&&aside.at[i].d.src!=src)i--;
     if(i<0)return 0;
-    wsd=aside.at[i].d;ws_id=aside.at[i].id;ws_gen++;
+    wsd=aside.at[i].d;ws_id=ws_seen_id=aside.at[i].id;ws_dest=aside.at[i].to;ws_gen++;    /* seen: shown, not changed, here */
     for(int j=0;j<=LOOK_NAME;j++)ws_named[j]=aside.at[i].name[j];
     aside_drop(i);
     for(i=imported;src<0&&i<nlooks;i++)if(named_as(ws_named,shelf_names[i]))ws_named[0]=0;     /* taken since: an automatic one */

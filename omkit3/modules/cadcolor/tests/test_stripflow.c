@@ -857,6 +857,112 @@ static void mono_fx_flow(omk_api *a)
     a->file_open=open_file;memcpy(mono_fx,was,sizeof(was));
     signed char x[RX_COUNT]={0};x[RX_BORDER]=3;EQ(fx_of(x).border,3);EQ(fx_of(0).border,0);
 }
+/* Issue 39 (D450 to D452): what the camera holds after Studio, whichever way it is left */
+#define KEPT 21
+static u16 kept_cell(int k,int i){
+    u16 c[LOOK_CELLS];s16 v[LOOK_CELLS];look_t z={0};
+    look_cells(&z,(u32)k,c,v);
+    return i<LOOK_CELLS?c[i]:(u16)(i==17?1580+wb_index(18):i==18?1593+wb_index(18):0);
+}
+static s16 kept_get(int k,int i){return i==19?fake_wb:i==20?fake_kelvin:cell_store[kept_cell(k,i)];}
+static void kept_own(int k){               /* settings of its own, none of a recipe's here */
+    fake_wb=18;fake_kelvin=5400;
+    for(int i=0;i<19;i++)cell_store[kept_cell(k,i)]=(s16)(i<12?-4:i==12||i==13?2:i<17?-3:5);
+}
+static int kept_of(int k,const s16 *was){int n=0;for(int i=0;i<KEPT;i++)n+=kept_get(k,i)==was[i];return n;}
+static void kept_read(int k,s16 *v){for(int i=0;i<KEPT;i++)v[i]=kept_get(k,i);}
+static void cells_of(const look_t *l,int k){  /* profile k's 17 camera settings are l's */
+    u16 c[LOOK_CELLS];s16 v[LOOK_CELLS];int n=0;
+    look_cells(l,(u32)k,c,v);
+    for(int j=0;j<LOOK_CELLS;j++)n+=cell_store[c[j]]==v[j];
+    EQ(n,LOOK_CELLS);
+}
+static void leave_menu(void){for(int i=0;i<6 && visit;i++)K(OMK_KEY_MENU);CHECK(!visit);}
+static void on_profile(u32 p){if(visit)leave_menu();rest();current_profile=p;cc_stored=0;ws_keep=0;style.page=ST_LIBRARY;}
+static look_t draft_look(void){struct recipe r;ws_value(&wsd,&r);r.look.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);return r.look;}
+static void restore_flow(void){
+    s16 was[KEPT];u32 p0=current_profile;int cells=lib_cells_on,h0=style.home[0],nat=natural_on;
+    lib_cells_on=1;
+    for(int k=0;k<PROFILES;k++){            /* looked through, then MENU: a Colour Profile's 21 settings */
+        on_profile(OMK_PROF_COLOR(k+1));kept_own(k);kept_read(k,was);
+        open_visit();to_lists();
+        look(C(0));look(C(1));look(C(2));CHECK(kept_of(k,was)<KEPT);
+        leave_menu();EQ(kept_of(k,was),KEPT);CHECK(cp_k<0 && !cp_due);
+        on_profile(OMK_PROF_MONO(k+1));     /* and a Monochrome Profile's 10 */
+        u16 c[MONO_CELLS];s16 v[MONO_CELLS];int n=0,off=0;
+        mono_cells(mono_at(&mono_lib,0),(u32)k,c,v);
+        for(int j=0;j<MONO_CELLS;j++)cell_store[c[j]]=(s16)(j+1);
+        open_visit();to_lists();mono_look_to(M(1));mono_look_to(M(2));
+        for(int j=0;j<MONO_CELLS;j++)off+=cell_store[c[j]]!=j+1;
+        CHECK(off);
+        leave_menu();
+        for(int j=0;j<MONO_CELLS;j++)n+=cell_store[c[j]]==j+1;
+        EQ(n,MONO_CELLS);CHECK(cp_k<0);
+    }
+    /* a recipe changed over the profile: its settings are the profile's from then on, by MENU, after other recipes were
+       looked at, with its save waiting for the card, and by a half-press */
+    for(int way=0;way<4;way++){
+        on_profile(OMK_PROF_COLOR(1));kept_own(0);
+        open_visit();to_lists();copy_made(C(0));
+        tool(WT_COLOUR);row_at(1);while(sk_at())rear(1);
+        front(val(WP_SAT)>0?-1:1);CHECK(wsd.dirty);
+        look_t l=draft_look();
+        int src=wsd.src;
+        cells_of(&l,0);
+        if(way==2)busy=1;
+        if(way==3){CHECK(!K(OMK_KEY_OTHER));shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);}
+        else{
+            if(way==1){to_lists();rest();look(C(1));look(C(2));}
+            leave_menu();
+        }
+        cells_of(&l,0);CHECK(cp_k<0);
+        if(way==2){                         /* the card still in use: Studio opened on another profile meanwhile */
+            struct recipe now;
+            current_profile=OMK_PROF_COLOR(2);s16 two[KEPT];kept_own(1);kept_read(1,two);
+            unsigned char s2=stepped[1];int on2=own[1].on;
+            open_visit();to_lists();side(1);busy=0;rest();rest();look(C(1));look(C(2));leave_menu();rest();
+            EQ(stepped[1],s2);EQ(own[1].on,on2);EQ(kept_of(1,two),KEPT);cells_of(&l,0);
+            CHECK(own[0].on);resolve(src,&now);
+            for(int j=0;j<EV_COUNT;j++)if(own[0].v[j]!=now.v[j]){EQ(own[0].v[j],now.v[j]);break;}
+        }
+        on_profile(OMK_PROF_COLOR(1));EQ(stepped[0],src+1);cells_of(&l,0);
+        open_visit();to_lists();rest();CHECK(!wsd.dirty);leave_menu();cells_of(&l,0);     /* the save's end taken over in a key */
+        open_visit();to_lists();wipe();
+    }
+    /* a change over a stock mode is saved, and put on no profile */
+    for(int late=0;late<2;late++){
+        for(int k=0;k<PROFILES;k++)stepped[k]=0;
+        on_profile(OMK_PROF_NONE);natural_on=1;fake_stock_mode=1;style.home[0]=1;kept_own(1);kept_read(1,was);
+        CHECK(entry() && visit && no_dest);to_lists();copy_made(C(0));
+        tool(WT_COLOUR);row_at(1);while(sk_at())rear(1);
+        front(val(WP_SAT)>0?-1:1);
+        if(late)busy=1;
+        leave_menu();busy=0;rest();
+        CHECK(entry() && visit);to_lists();rest();leave_menu();
+        EQ(current_profile,OMK_PROF_NONE);EQ(kept_of(1,was),KEPT);CHECK(!wsd.dirty);
+        for(int k=0;k<PROFILES;k++)EQ(stepped[k],0);
+        on_profile(OMK_PROF_COLOR(1));open_visit();to_lists();wipe();
+    }
+    /* the mode the visit was opened in, again after a recipe borrowed a profile: the camera is on it, and a half-press
+       stays on it. A mode that cannot be shown, or that the camera refuses, leaves the borrowed profile too */
+    for(int i=0;i<4;i++){
+        on_profile(OMK_PROF_NONE);fake_stock_mode=1;
+        CHECK(entry() && visit && no_dest);to_lists();
+        look(C(1));EQ(current_profile,OMK_PROF_COLOR(2));
+        if(i==3)select_rc=-4;
+        tab(LT_CAMERA);
+        int r=stock_row(1);CHECK(r>=0);
+        if(i<2)side(r-lib_find(&lib,sk_item()));
+        if(i==2){
+            int other=sk_item()==LR_MODE(0)?1:0;stock_on[other]=0;sp_follow(LR_MODE(other));stock_on[other]=1;
+        }
+        if(i==3){side(r>0?-1:1);select_rc=0;leave_menu();EQ(current_profile,OMK_PROF_NONE);EQ(cp_lent,-1);continue;}
+        EQ(current_profile,OMK_PROF_NONE);EQ(cp_lent,-1);
+        if(i==0){CHECK(!K(OMK_KEY_OTHER));shelf_over(visit,OMK_VISIT_END_LEAVE,0);rest();}else leave_menu();
+        EQ(current_profile,OMK_PROF_NONE);
+    }
+    on_profile(p0);style.home[0]=h0;natural_on=nat;lib_cells_on=cells;
+}
 int STRIP_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -875,7 +981,7 @@ int STRIP_MAIN(void){
     card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();damaged_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
-    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();random_flow();mono_fx_flow(&fake);
+    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();restore_flow();random_flow();mono_fx_flow(&fake);
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;
