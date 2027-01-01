@@ -241,6 +241,29 @@ static void su_moved(struct display_list *d,unsigned used,int cx,int cy,int pct)
 }
 static void su_sized(struct display_list *d,int t,int x,int y,int pct,unsigned c){unsigned u=d->used;su_sign(d,t,x,y,c);su_moved(d,u,x,y,pct);}
 /* ---- the tools' row ---- */
+#define SU_RAIL 408                         /* its line; 72 px to the foot, a place 65 wide: for a finger (D338) */
+#define SU_UP 28                            /* the pages and the lists are drawn to end at SU_RAIL + SU_UP, then raised clear of it */
+/* What was drawn and can be touched since used and hits, SU_UP higher; under it the strip's own shade to the foot */
+static void su_raise(struct display_list *d,unsigned used,int hits)
+{
+    while(used+16<=d->used&&!d->failed){
+        unsigned char *p=d->data+used;
+        unsigned ns=p[12]|(unsigned)p[13]<<8,np=p[14]|(unsigned)p[15]<<8,at=16+((ns+3)&~3u);
+        for(unsigned i=0;i<np;i++){
+            unsigned char *q=p+at+4*i+2;    /* quarters, up from the foot */
+            int v=(q[0]|q[1]<<8)+4*SU_UP;
+            if(v>4*480)v=4*480;
+            q[0]=(unsigned char)v;q[1]=(unsigned char)(v>>8);
+        }
+        used+=at+4*np;
+    }
+    for(;hits<st_nhits;hits++){
+        struct st_hit *a=&st_hits[hits].a;
+        st_hits[hits].y=(short)(st_hits[hits].y-SU_UP);a->y-=SU_UP;
+        if(a->kind==HIT_BAR&&a->r<0)a->x-=SU_UP;     /* an upright slider */
+    }
+    su_box(d,0,480-SU_UP,SU_W,SU_UP,0,T_BG,0xdc);
+}
 static const signed char su_places[3][11]={{WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,WT_ISO,SP_COPY,SP_UNDO},
     {WT_BASE,SP_FILTER,SP_TONING,WT_TONE,WT_DETAIL,WT_FX,WT_ISO,SP_COPY,SP_UNDO,-1,-1},{SP_SET,SP_UNDO,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
 static const char *const su_shorts[3][11]={{"Base","WB","Tone","HSL","Mix","Grade","Detail","Effects","ISO","Copy in","Undo"},
@@ -301,23 +324,24 @@ static void su_rule(struct display_list *d,int y){st_line(d,2,y,718,y,6,SU_GREY)
 static int su_keep(int x,int w){return x-w/2<20?20+w/2:x+w/2>700?700-w/2:x;}     /* the middle of a tab w wide, held on the screen */
 static int su_row_at(int n,int i)           /* place i of n */
 {
-    int pitch=n>1?600/(n-1):0;
-    if(pitch>73)pitch=73;
+    int pitch=n>1?650/(n-1):0;
+    if(pitch>80)pitch=80;
     return 360-pitch*(n-1)/2+i*pitch;
 }
 static void su_mark(struct display_list *d,int kind,int i,int x,int y,unsigned used,unsigned c)
 {
-    su_sized(d,su_places[kind][i],x,y,88,c);
-    if(kind!=SK_STOCK&&used>>i&1)st_dot(d,x+20,y-13,3,T_GOLD);
+    su_sized(d,su_places[kind][i],x,y,122,c);
+    if(kind!=SK_STOCK&&used>>i&1)st_dot(d,x+25,y-18,4,T_GOLD);
 }
 /* Under the recipes: the tools of the one shown, a dot on those it uses. A finger opens one */
 static void su_below(struct display_list *d,int kind,unsigned used)
 {
     int n=su_count_of(kind),w=n>1?su_row_at(n,1)-su_row_at(n,0):60;
+    su_box(d,0,SU_RAIL,SU_W,480-SU_RAIL,0,T_BG,0x70);
     for(int i=0;i<n;i++){
         int x=su_row_at(n,i);
-        su_mark(d,kind,i,x,460,used,T_MUTED);
-        hit_add(x-w/2,442,w,38,HIT_RAIL,i+1,-1,-1,0,0,0);
+        su_mark(d,kind,i,x,SU_RAIL+36,used,T_MUTED);
+        hit_add(x-w/2,SU_RAIL,w,480-SU_RAIL,HIT_RAIL,i+1,-1,-1,0,0,0);
     }
 }
 /* The line over a tool's page: INFO's views stand on it, at the right */
@@ -633,7 +657,6 @@ static void su_list_fold(struct display_list *d,const char *name,unsigned c)
 static void su_pick_tab(struct display_list *d,const struct studio_style *s,int a,int b,const char *down)
 {
     int on=s->strip.sub!=SB_OPTIONS;
-    su_box(d,0,434,SU_W,46,0,T_BG,0x70);
     su_tab(d,434,a,b,299,on);su_way(d,(a+b)/2,424,14,down,2,on?T_CREAM:T_MUTED);
 }
 static void su_pick_hits(int a,int b){hit_add(a,415,b-a,27,HIT_KEY,OMK_KEY_DOWN,-1,-1,0,0,0);}       /* over the cards: the word is its key */
@@ -645,6 +668,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     int it=s->lib_item,at=l?lib_find(l,it):-1,new=it==LR_NEW||it==LR_NEW_MONO,mono=s->strip.kind==SK_MONO;
     if(at<0)return;
     if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM);return;}
+    unsigned used=d->used;int hits=st_nhits;
     su_list_top(d,s,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
     su_pick_tab(d,s,250,470,new?"Start":"Edit");
     for(int i=-2;i<=2;i++){
@@ -658,6 +682,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
         hit_add(bx-4,by-6,bw+8,110,HIT_SECTOR,r,-1,-1,0,0,0);
     }
     su_pick_hits(250,470);
+    su_raise(d,used,hits);
     const struct mono_look *m=mono&&!new&&s->lib_mono?s->lib_mono(it-s->colour_count):0;
     int got=!mono&&!new&&s->lib_recipe&&!s->lib_recipe(it,&r_);
     su_below(d,s->strip.kind,su_used(got?&r_:0,m,0));
@@ -788,6 +813,7 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     if(at<0)return;
     name=stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&offered);
     if(s->strip.fold){su_list_fold(d,name,offered?T_CREAM:T_DIM);return;}
+    unsigned used=d->used;int hits=st_nhits;
     su_list_top(d,s,offered?0:"Not in this shooting mode",T_ALERT);
     su_pick_tab(d,s,271,449,"Settings");
     for(int i=-2;i<=2;i++){
@@ -802,6 +828,7 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     if(at>2)st_tri(d,9,348,5,3,T_MUTED);
     if(at+3<l->n)st_tri(d,711,348,5,1,T_MUTED);
     su_pick_hits(271,449);
+    su_raise(d,used,hits);
     su_below(d,SK_STOCK,0);
 }
 /* A stock mode's own settings: cards when it has sliders, else a row of choices each */
@@ -1652,27 +1679,19 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
     t2[0]=0;ln_put(t2,32,&n,w.tool);if(w.row){ln_put(t2,32,&n,"  ");ln_put(t2,32,&n,w.row);}
     su_head(d,s,464,t2,w.pick,solo,w.val);
 }
-/* The tools (D336), at the foot of every page: its line opens up to the page of the one picked. White with its name while the keys
- * are on it, grey while they are in the page. A finger opens any of them */
-#define SU_RAIL 436
+/* The tools (D336), at the foot of every page: its line opens up to the page of the one picked. White, and its name under the sign,
+ * while the keys are on it, grey while they are in the page. Each sign stays in its place; a finger opens any of them (D338) */
 static void su_rail(struct display_list *d,const struct studio_style *s,unsigned used)
 {
-    int kind=s->strip.kind,n=su_count_of(kind),at=strip_at(su_place(s),n),on=s->strip.rail,y=SU_RAIL,mid=y+23;
-    const char *name=su_shorts[kind][at];
-    int w=on?display_advance(14,name)+66:48,t=su_keep(su_row_at(n,at),w),a=t-w/2,b=a+w,l=su_row_at(n,0)-10,r=su_row_at(n,n-1)+10,pitch=n>1?su_row_at(n,1)-su_row_at(n,0):60;
+    int kind=s->strip.kind,n=su_count_of(kind),at=strip_at(su_place(s),n),on=s->strip.rail,y=SU_RAIL,x=su_row_at(n,at),pitch=n>1?su_row_at(n,1)-su_row_at(n,0):60;
     su_box(d,0,y,SU_W,480-y,0,T_BG,0x70);
-    su_tab(d,y,a,b,476,on);
+    su_tab(d,y,x-32,x+32,476,on);
     for(int i=0;i<n;i++){
-        int off=su_places[kind][i]==SP_UNDO&&!(s->strip.can>>SI_UNDO&1);
-        int q=!on?su_row_at(n,i):i<at?(at<2?a-26:l+i*(a-26-l)/(at-1)):at>n-3?b+24:r-(n-1-i)*(r-26-b)/(n-2-at);
-        if(i==at)continue;
-        su_mark(d,kind,i,q,mid,used,off?T_DIM:T_MUTED);
-        hit_add(q-pitch/2,y-4,pitch,484-y,HIT_RAIL,i+1,-1,-1,0,0,0);
+        int q=su_row_at(n,i),off=su_places[kind][i]==SP_UNDO&&!(s->strip.can>>SI_UNDO&1);
+        su_mark(d,kind,i,q,y+(i==at&&on?28:36),used,i==at?off?T_MUTED:T_CREAM:off?T_DIM:T_MUTED);
+        hit_add(q-pitch/2,y,pitch,480-y,HIT_RAIL,i+1,-1,-1,0,0,0);
     }
-    int off=su_places[kind][at]==SP_UNDO&&!(s->strip.can>>SI_UNDO&1);
-    su_mark(d,kind,at,on?a+26:t,mid,used,off?T_MUTED:T_CREAM);
-    if(on)su_txt(d,a+50,mid+5,14,w-54,off?T_MUTED:T_CREAM,name);
-    hit_add(a,y-4,w,484-y,HIT_RAIL,at+1,-1,-1,0,0,0);
+    if(on)su_mid(d,x,y+63,Z_TEXT,60,T_CREAM,su_shorts[kind][at]);
 }
 /* Over the rail where there is no page: Copy a tool in and Undo changes before OK, a mode without settings */
 static void su_bare(struct display_list *d,const struct studio_style *s)
@@ -1743,7 +1762,8 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     }
     const struct mono_look *l=mono?&s->mono_ui->draft:0;
     unsigned used=u->kind==SK_STOCK?0:su_used(l?0:&v,l,mono?s->mono_ui->mixb>=0:s->ws&&s->ws->blend!=WS_OFF);
-    if(u->rail&&(u->more||(u->kind==SK_STOCK&&(u->stk==2||!s->stock_ed)))){su_bare(d,s);su_rail(d,s,used);return;}
+    unsigned drawn=d->used;int hits=st_nhits;
+    if(u->rail&&(u->more||(u->kind==SK_STOCK&&(u->stk==2||!s->stock_ed)))){su_bare(d,s);su_raise(d,drawn,hits);su_rail(d,s,used);return;}
     const char *message=s->message;
     if(u->rail)((struct studio_style *)s)->message=0;       /* said over the page, which is dimmed (su_over) */
     if(u->sub==SB_COPY&&u->kind!=SK_STOCK)su_copy(d,s);
@@ -1765,6 +1785,6 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     ((struct studio_style *)s)->message=message;
     if(u->fold)return;
     n=su_top(s);
-    if(u->rail)su_box(d,0,n,SU_W,SU_RAIL-n,0,T_BG,0x73);
-    su_over(d,s,n);su_rail(d,s,used);
+    if(u->rail)su_box(d,0,n,SU_W,SU_RAIL+SU_UP-n,0,T_BG,0x73);
+    su_over(d,s,n);su_raise(d,drawn,hits);su_rail(d,s,used);
 }

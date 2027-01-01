@@ -35,9 +35,9 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 ## Studio and photos
 
 5. **Moving around Studio, new.** Off and on, open Studio at once: it opens and stays open.
-   - **Up** from a recipe: the signs beside Colour, Film...: Left / Right goes along, OK does it. Rename one, make a New one.
-   - **Down** from a recipe: you are in a tool at once. Open another with a tap on the line of tools, then the same with the keys (MENU, a dial, OK). Undo a change, copy a tool in.
-   - Do you always know where you are and how to get back? Is anything in the way, or one press too many? Are the signs clear, and easy to read over a bright scene?
+   - On the recipes: the **rear dial** goes through Colour, Film, Mono..., the **front dial** through the signs beside them (New, Rename... Photo, Settings), OK does it. **Left / Right** is the recipe.
+   - **Down** from a recipe: you are in a tool at once. **Touch the signs at the foot**, now larger: does the right one open each time, also with a thumb? Then the same with the keys (MENU, a dial, OK).
+   - Do you always know where you are and how to get back? Do the two dials feel right? Is too much of the picture covered?
    - The same on Mono, a film and a camera mode.
 6. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
    (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
@@ -45,7 +45,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 7. **Crops.** On Aspect in the control panel turn the dial: after 3:4 come 5:4, 21:9 and XPan. The lines in Live View change each time. In XPan take a photo (the JPEG is 5184 x 1920, the RAW whole); a
    bird above or below the lines gets no frame. Off and on: still XPan. Then 4:3.
 8. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
-9. **Photos you have taken.** Studio, Up, Photo: the recipe shows on it. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+9. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK, OK: change the recipe while you look at the photo. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
    preview. How many seconds does a preview take?
 
 ## Once, when it suits you

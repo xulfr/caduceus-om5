@@ -44,3 +44,5 @@ OK to open and MENU to leave. Now two choices, each with two versions (the earli
 Actions 1 and Tools 2 were built (D336). The page now runs Studio's own code, compiled to WebAssembly with the host tests' stand-in camera: the
 version on the card, and the owner's next idea (front dial for the actions) with a sweep of every screen's dials, letters and colours.
 Build: `tools/design/nav3/build.sh`. The colours of its photo are approximate; no table of the camera's is in it.
+
+The owner said yes to it, with a larger tools' row (D338). The page also shows saved photos (Photo), made from its one picture.

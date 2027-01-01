@@ -43,12 +43,15 @@ small{display:block;color:var(--soft);font-size:14px;margin-top:10px;max-width:7
 <h2>Every screen</h2><div class="grid" id="grid"></div></section>
 <small>Tap the screen or the buttons. This runs Studio's own code in a mock-up: the photo's colours are close, not the camera's, and effects such as grain don't show.</small>
 </main>
+<script id="f0" type="text/plain">@F0@</script>
+<script id="f1" type="text/plain">@F1@</script>
 <script id="w-now" type="text/plain">@NOW@</script>
 <script id="w-before" type="text/plain">@BEFORE@</script>
 <script>
 @PLAYER@
 (async()=>{
 const $=i=>document.getElementById(i),cv=$('c'),x=cv.getContext('2d'),W=720,H=480,N=17;
+const files=Promise.all(["f0","f1"].map(i=>Uint8Array.from(atob($(i).textContent),c=>c.charCodeAt(0))));
 async function studio(id){                      // one Studio of its own: its source as WebAssembly
   let M;
   const env=new Proxy({},{get:(_,n)=>(...a)=>{
@@ -59,7 +62,9 @@ async function studio(id){                      // one Studio of its own: its so
   const mod=await code(id),imp={};
   for(const i of WebAssembly.Module.imports(mod))imp[i.module]=env;
   M=(await WebAssembly.instantiate(mod,imp)).exports;
-  M._initialize&&M._initialize();M.init();return M;
+  M._initialize&&M._initialize();
+  (await files).forEach((f,i)=>{const at=M.room(i,f.length);new Uint8Array(M.memory.buffer).set(f,at)});
+  M.init();return M;
 }
 const codes={};
 function code(id){return codes[id]||(codes[id]=(async()=>{
@@ -87,14 +92,21 @@ function colour(M){
   }
   px.putImageData(dst,0,0);
 }
+const sc=document.createElement('canvas');sc.width=512;sc.height=384;
+function ground(c,M){                       // what is under Studio: Live View, or its own saved photo
+  const at=M.frame_bytes()>0?M.photo():0;
+  if(!at){if(M.frame_bytes()>0)colour(M);c.drawImage(pc,0,0,W,H);return}
+  sc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(M.memory.buffer.slice(at,at+512*384*4)),512,384),0,0);
+  c.fillStyle='#000';c.fillRect(0,0,W,H);c.drawImage(sc,40,0,640,480);
+}
 let timer=0;
 function draw(){
-  const on=M.frame_bytes()>0;if(on)colour(M);
-  x.setTransform(2,0,0,2,0,0);x.drawImage(pc,0,0,W,H);
+  const on=M.frame_bytes()>0;
+  x.setTransform(2,0,0,2,0,0);ground(x,M);
   if(on)replayFrame(x,M);
   $('say').textContent=on?'':'Studio is closed and the recipe is on. Press OK to open it again.';
   clearTimeout(timer);const w=M.waits();
-  if(w)timer=setTimeout(()=>{clock();M.wake();draw()},Math.max(w,30));
+  if(w)timer=setTimeout(()=>{clock();M.wake();draw()},Math.max(w,16));
 }
 const clock=()=>M.time(1000+performance.now()|0);
 const press=(M,k)=>k[1]=='+'||k[1]=='-'?M.key(k[0]=='R'?K.REAR:K.FRONT,k[1]=='+'?1:-1):M.key(K[k],0);
@@ -124,13 +136,13 @@ const mono=n=>['R+','R+',...into(n)];
 const shots=[['Recipes',[]],['An action picked',{now:['F+','F+','F+'],before:['UP','RIGHT','RIGHT']}],['Recipe card',['INFO']],['Camera',['R+','R+','R+']],
  ["The tools' row",['DOWN','MENU']],['Base',into(-3)],['White balance',into(-2)],['White balance, grid',[...into(-2),'INFO']],['Tone curve',into(-1)],['HSL',['DOWN']],
  ['HSL, all',['DOWN','INFO']],['HSL, wheel',['DOWN','INFO','INFO']],['Channel mix',into(1)],['Grade',into(2)],['Detail',into(3)],['Effects',into(4)],['ISO',into(5)],
- ['Mono: filter',mono(-2)],['Mono: toning',mono(-1)],['Mono: tone curve',mono(0)],['Settings',{now:[...rep4(7,'F+'),'OK'],before:['UP',...rep4(7,'RIGHT'),'OK']}],['A mode\'s settings',['R+','R+','R+','DOWN']]];
+ ['Mono: filter',mono(-2)],['Mono: toning',mono(-1)],['Mono: tone curve',mono(0)],['A saved photo',{now:[...rep4(5,'F+'),'OK'],before:['UP',...rep4(4,'RIGHT'),'OK']}],['Settings',{now:[...rep4(7,'F+'),'OK'],before:['UP',...rep4(7,'RIGHT'),'OK']}],['A mode\'s settings',['R+','R+','R+','DOWN']]];
 const who={
  now:[['Recipes','lists','actions','recipes'],["Tools' row",'tools','tools','tools'],['A tool','picks','changes the number','picks'],['Wheel, grid, grain','its number','its number','picks'],['Lines without a number','along','along','along'],['Questions, photo','along','along','along']],
  before:[['Recipes','lists','recipes','recipes'],['Actions','!back to the lists','along','along'],["Tools' row",'tools','tools','tools'],['A tool','picks','changes the number','picks'],['Wheel, grid, grain','its number','its number','picks'],['Toning, Settings, Copy in, Art settings','along','!nothing','along'],['Questions, photo','along','along','along']]};
 const letters={now:[[10,'Key caps'],[14,'All words'],[16,'A value'],[20,'What is picked'],[26,'The number']],
  before:[10,11,12,13,14,15,16,17,18,19,20,22,26].map(n=>[n,String(n)])};
-const cols={now:['White is what you pick, orange is a number you change. On both dials, on every screen.','One outline for a picked box, thinner when the keys are elsewhere.','One corner for every box.','The white tab has air on both sides, and a recipe\'s colours stay in their box.'],
+const cols={now:['White is what you pick, orange is a number you change. On both dials, on every screen.','One outline for a picked box, thinner when the keys are elsewhere.','One corner for every box.','The tools are 65 by 72 points each, far easier to touch.','The white tab has air on both sides, and a recipe\'s colours stay in their box.'],
  before:['White and orange mostly mean pick and change; the photo screen\'s dial sign was grey.','Six different outlines for a picked box. HSL\'s columns had none.','Corners of 6, 7, 8, 9 and 10.','The white tab touches the recipes beside it, and strong colours run out of their box.']};
 const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
 for(const [n] of shots){const f=el('figure'),c=el('canvas');c.width=720;c.height=480;c.style.cursor='default';c.style.touchAction='auto';f.append(c,el('figcaption',n));$('grid').append(f)}
@@ -146,8 +158,9 @@ async function sweep(){
     const k=shots[i][1],c=cv[i].getContext('2d');
     if(!drawn[v+i]){
       const m=await studio(v);m.time(1);for(const q of Array.isArray(k)?k:k[v])press(m,q);
+      for(let j=0;j<300&&m.waits();j++)m.wake();
       if(mine!=run)return;
-      colour(m);c.drawImage(pc,0,0);if(m.frame_bytes()>0)replayFrame(c,m);
+      ground(c,m);if(m.frame_bytes()>0)replayFrame(c,m);
       drawn[v+i]=await createImageBitmap(cv[i]);
     }else c.drawImage(drawn[v+i],0,0);
   }

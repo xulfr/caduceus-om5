@@ -34,11 +34,33 @@ static int d_ask(omk_mod *m,const omk_photo_look *k,u8 *b){
     int v=k->mode==OMK_BASE_VIVID,u=k->mode==OMK_BASE_MUTED;(void)m;
     d_make(b,k->contrast+v-u,k->highlights,k->midtones,k->shadows,v?125:u?75:k->mode==OMK_BASE_PORTRAIT?92:100,0,k->mode==11?k->sat:0);return 0;
 }
-static omk_photo d_photo;static struct ph_mem d_mem;static struct pc_node d_node[PC_NODES];static int d_have;
+static struct ph_mem d_mem;static struct pc_node d_node[PC_NODES];static int d_have;
+/* Two saved photos, their files given by the page, for the module's own photo view (D118) */
+static u8 *d_jpg[2];static u32 d_len[2],d_pos;static int d_open=-1;static omk_photo_layer d_layer;static int d_shown;
+static char d_file;
+static const char *const d_name[2]={"P1010001.JPG","P1010002.JPG"};
+static int d_fits(const char *m,const char *n){for(;*m;m++,n++)if(*m=='?'?!*n||*n=='.':*m!=*n)return 0;return !*n;}
+static int d_find(omk_mod *m,const char *folder,const char *mask,char name[13],u32 *size){
+    (void)m;
+    if(!folder){if(!d_fits(mask,"100OMSYS"))return 0;strcpy(name,"100OMSYS");return 1;}
+    for(int i=0;i<2;i++)if(d_len[i]&&!strcmp(folder,"100OMSYS")&&d_fits(mask,d_name[i])){strcpy(name,d_name[i]);if(size)*size=d_len[i];return 1;}
+    return 0;
+}
+static omk_file *d_fopen(omk_mod *m,const char *f,const char *n){(void)m;(void)f;d_open=!strcmp(n,d_name[1]);d_pos=0;return (omk_file *)&d_file;}
+static int d_seek(omk_mod *m,omk_file *f,u32 at){(void)m;(void)f;if(at>d_len[d_open])return -1;d_pos=at;return 0;}
+static u32 d_read(omk_file *f,void *to,u32 n){
+    if((char *)f!=&d_file)return read_file(f,to,n);
+    u32 left=d_len[d_open]-d_pos;if(n>left)n=left;memcpy(to,d_jpg[d_open]+d_pos,n);d_pos+=n;return n;
+}
+static void d_close(omk_file *f){if((char *)f!=&d_file)close_file(f);}
+static void *d_alloc(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
+static int d_show(omk_mod *m,const omk_photo_layer *l){(void)m;d_shown=l!=0;if(l)d_layer=*l;return 0;}
+static int d_busy(const void *p){(void)p;return 0;}
+static const omk_photo d_service={OMK_PHOTO_VERSION,sizeof(omk_photo),d_find,d_fopen,d_seek,d_alloc,d_show,d_busy,d_ask,0,0,d_alloc};
 static void reopen(void){if(!visit){calm();open_visit();calm();}}
 #define X(n) __attribute__((export_name(n)))
 X("init") void d_init(void){
-    A=(omk_api){.file_open=open_file,.file_read=read_file,.file_write=write_file,.file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+    A=(omk_api){.file_open=open_file,.file_read=d_read,.file_write=write_file,.file_close=d_close,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.svc_find=find_fake,.isp_override=override,.defer=defer_job,.next=next_call,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     U=(caddrv_ui){.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),.visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
@@ -46,7 +68,7 @@ X("init") void d_init(void){
         .prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     (void)studio_main;(void)strip_main;(void)film_main;
     ui_ini="strip";for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100);d_make(film_files[i].data+80,i+1,0,0,i?0:2,i?0:88,i?0:4,0);film_files[i].len=FILM_FILE_SIZE;}
-    film_there[2]=0;api=&A;cad=&U;names_on=1;
+    film_there[2]=0;photo=&d_service;api=&A;cad=&U;names_on=1;
     empty_card();card_recipes();
     block=d_tables;deltas=d_adj;tone=d_tone;camera=d_gam;shown=OMK_PROF_COLOR(1);
     reboot();ws_base_on=ws_effects_on=mono_effects_on=ws_art_on=1;reopen();to_lists();rear(-9);for(int i=0;i<20;i++)K(OMK_KEY_LEFT);K(OMK_KEY_RIGHT);calm();failed=0;
@@ -65,18 +87,31 @@ X("lift") void d_lift(int x,int y){if(visit)touch(x,y,OMK_TOUCH_LIFT);calm();}
 X("frame_bytes") int d_bytes(void){return visit&&frame?(int)(64+rd32(frame+12)):0;}
 X("frame_data") u8 *d_data(void){return (u8 *)frame;}
 X("time") void d_time(u32 ms){if(ms>clock_ms)clock_ms=ms;}
-X("wake") int d_wake(void){int w=wake_at!=0;if(w&&visit){wake();calm();}failed=0;return w;}
+X("wake") int d_wake(void){int w=wake_at!=0;for(int i=0;i<(ph_waits()?8:1)&&wake_at&&visit;i++){
+    if(!(ph.info.has&PJ_HAS_MODE)){ph.info.has|=PJ_HAS_MODE;ph.info.mode=PJ_M_NATURAL;}   /* these files have no maker's notes: taken in Natural */
+    wake();calm();}failed=0;return w;}
 X("waits") int d_waits(void){return visit?(int)wake_at:0;}
 X("bad") int d_bad(void){return frames_lost;}
 /* The picture's colours under what Studio is on, as a saved photo gets them: 17 x 17 x 17 places, R << 16 | B and G (Q4) */
 X("colours") struct pc_lut *d_colours(void){
-    struct pc_look was;int rc;
-    d_photo=(omk_photo){.tables=d_ask};photo=&d_photo;ph_m=&d_mem;ph.on=1;ph.info.iso=200;
+    static struct ph_look want,now_;static u8 held_[sizeof(ph)];
+    struct pc_look was;struct ph_mem *m=ph_m;int rc=0;
+    memcpy(held_,&ph,sizeof(ph));want=ph_want;now_=ph_now;
+    ph_m=&d_mem;ph.on=1;ph.info.iso=200;
     if(!d_have){d_make(d_mem.block,0,0,0,0,100,0,0);pc_load(&was,d_mem.block);pc_photo(d_node,&was,0,PC_NODES);d_have=1;}
     ph_follow();ph_now=ph_want;
     for(int i=0;i<6&&(rc=ph_make())<0;i++){step(NULL);if(queued)flush_job();}
-    photo=0;ph.on=0;
-    if(rc!=1){pc_same(d_mem.lut);return d_mem.lut;}
-    pc_table(d_mem.lut,d_node,&d_mem.tables,0,PC_NODES);return d_mem.lut;
+    if(rc==1)pc_table(d_mem.lut,d_node,&d_mem.tables,0,PC_NODES);else pc_same(d_mem.lut);
+    memcpy(&ph,held_,sizeof(ph));ph_want=want;ph_now=now_;ph_m=m;
+    return d_mem.lut;
 }
+/* The saved photo on the screen, 512 x 384 from its top, R G B A; 0: Live View */
+X("photo") u8 *d_photo(void){
+    static u8 out[512*384*4];
+    if(!d_shown||!visit)return 0;
+    const u32 *p=d_layer.pixels;
+    for(u32 y=0;y<384;y++)for(u32 x=0;x<512;x++){u32 v=p[omk_photo_at(x,383-y,512)];u8 *o=out+4*(512*y+x);o[0]=(u8)(v>>24);o[1]=(u8)(v>>16);o[2]=(u8)(v>>8);o[3]=255;}
+    return out;
+}
+X("room") u8 *d_room(int i,u32 n){d_len[i]=n;return d_jpg[i]=malloc(n);}
 int main(void){return 0;}
