@@ -22,16 +22,17 @@ number of the test. If that happens with Birds on, do not choose Birds again.
 
 Real birds if you can: a monitor's fine stripes hide them. **OK** for the control panel, Subject Detection, **Birds**.
 
-1. **Frames.** One bird, then two. The one it goes for is white with a small frame on its eye, or on its head when no eye shows; the others are grey. It goes for the bird at your focus target, else the one nearest
+1. **Frames.** One bird, then two. The one it goes for has a white frame on its **head** with marks at the corners, and a small one on its eye; others have a grey frame on the head. The whole bird is framed only when neither head nor eye is found. Do the marks go along without leaving a trail? It goes for the bird at your focus target, else the one nearest
    the middle. Try a small bird too: does the frame go round the bird, and how long does it take?
    Then a scene without a bird: does a frame come up where there is none?
+   On the right, under the AF mode, a small **bird in corners** shows that detection is on, also in the viewfinder. Subject Detection Off: it goes.
 2. **Half-press, new.** With a white frame on a bird, hold half-press in C-AF, then in S-AF. The white frames stay and follow the bird, and **one** small green frame shows where it is in focus: on the eye or
    head? Do the frames flicker, or does a group of green frames flash up at the start or the end? Then no bird in the picture: the camera's own green frames as always.
    In S-AF also with the focus target away from the bird: the focus goes to the bird. Move the target by hand: it is where you put it.
 3. **C-AF**, half-press held, then C-AF+TR. The bird moves, goes behind a branch for a moment, goes to the edge: the focus stays on it, and another bird does not take over. Take a few
    photos: is the eye sharp? Then the same with Subject Detection Off: does the camera keep up as well with it on? (The network now runs in short parts.)
 4. **Lock, new.** Menu, Button Settings, Rec button: **Subject Selection**. With two birds, a press puts "Lock" over the white frame, and it stays on that bird when the other comes nearer the middle.
-   Hold the button and turn a dial: the other bird. Press again: no "Lock". At the end, Subject Detection Off: the frames go.
+   The **arrow pad** goes to the other bird, and so does a dial with the button held. OK or another press lets go: no "Lock", and the arrows move the focus target again. At the end, Subject Detection Off: the frames go.
 
 ## Studio and photos
 

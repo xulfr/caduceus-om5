@@ -1,11 +1,12 @@
-// The button function Subject Selection (omkit3/ext/cadfind: controls.c, select_step and draw_lock in main.c) in OM-Emu: given to
+// The button function Subject Selection (omkit3/ext/cadfind: controls.c, select_step and draw_more in main.c) in OM-Emu: given to
 // the Rec button in Button Settings, then pressed and held with the dial. With [CADFIND] test = on and no detector two stand-in
 // subjects are there, one going round (white) and one that stays. OM-Emu has no image engine: no detector runs here.
 //
 //   OM_FW_DIR=DIR_OF_THE_FIRMWARE_FILE node omkit/emu/find_select.mjs OM_EMU BUILD CARD OUT
 //
 // BUILD and CARD as for find_controls.mjs. Checked after each press: which subject comes first in the frames' list, their colours,
-// and whether "Lock" is on the frames' surface. OUT gets the menu's pictures and lock.pgm, the surface with the word.
+// the marks at its corners and whether "Lock" is on the frames' surface, and that both go again with the camera's own erasing. Then
+// the arrow pad, which is the camera's own while nothing is locked. OUT gets the menu's pictures and lock.pgm, the surface with the word.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -42,10 +43,11 @@ check('the camera\'s own setting of the button is as before (44)', step('setting
 
 // The display's task does not run in OM-Emu on this body: its call that draws the AF frames is run by itself, with the camera's
 // drawing ended at its first word and a piece of memory as the surface
-const LIST = 0xa264354a, COUNT = 0xa2643912, SITE = 0x60cc24b0, DRAW = 0x60cca672, SURFACE = 0x60412932, RECORDS = LIST + 8 * 100, FRAME = 12;
+const LIST = 0xa264354a, COUNT = 0xa2643912, SITE = 0x60cc24b0, ERASE = 0x60cc1e28, DRAW = 0x60cca672, SURFACE = 0x60412932, RECORDS = LIST + 8 * 100, FRAME = 12;
 const PLANE = 0xa3e00000, ROW = 448, ROWS = 240;
 const w = mem(0x621b8790, 4).readUInt16LE(0), h = mem(0x621b8790, 4).readUInt16LE(2);
 console.log(`the surface in use: ${w} x ${h}`);
+let first = 0;
 const look = (shot) => {                    // -> the frames' places, their colours, the word's box
   const keep = [mem(DRAW, 4), mem(SURFACE, 12)];
   const n = mem(COUNT, 2).readUInt16LE(0), list = mem(LIST, 8 * Math.max(n, 1));
@@ -60,36 +62,50 @@ const look = (shot) => {                    // -> the frames' places, their colo
   const after = mem(PLANE, ROW * ROWS), r = mem(RECORDS, FRAME * n), black = [], ink = [];
   for (let i = 0; i < after.length; i++) if (after[i] !== before[i]) (after[i] === 1 ? black : ink).push([i % ROW, i / ROW | 0]);
   if (shot) fs.writeFileSync(path.join(out, shot), Buffer.concat([Buffer.from(`P5 ${ROW} ${ROWS} 6\n`), after]));
-  step(`write:${hex(PLANE)}=${'00'.repeat(ROW * 4)}`);
-  for (let y = 0; y < ROWS; y += 4) step(`write:${hex(PLANE + y * ROW)}=${'00'.repeat(ROW * 4)}`);
+  step(`call:${hex(ERASE)}:d0=0x55,d1=${n},a0=${hex(RECORDS)},a1=0,frame=0xf0/108,stop=${hex(ERASE + 7)}`);
+  if (first) check(`the surface as it was after the camera's erasing (${ink.length + black.length} pixels)`, mem(PLANE, ROW * ROWS).equals(before));
+  else for (let y = 0; y < ROWS; y += 4) step(`write:${hex(PLANE + y * ROW)}=${'00'.repeat(ROW * 4)}`);
   step(`write:${hex(DRAW)}=${keep[0].toString('hex')}`);
   step(`write:${hex(SURFACE)}=${keep[1].toString('hex')}`);
-  return { at, colours: String([...Array(n).keys()].map((i) => r[FRAME * i + 9])), word: ink.length, edge: black.length };
+  return { at, colours: String([...Array(n).keys()].map((i) => r[FRAME * i + 9])), marks: ink.length, word: black.length };
 };
 look();                                     // the memory used as the surface: empty from here
+first = 1;
 const still = (l) => String(l.at[0]) === '125,112,100,75';
-const say = (l) => `${l.at.map((r) => r.join(',')).join('  ')}; colours ${l.colours}; the word: ${l.word} + ${l.edge} pixels`;
+const say = (l) => `${l.at.map((r) => r.join(',')).join('  ')}; colours ${l.colours}; the marks (and word): ${l.marks} pixels, the word\'s edge: ${l.word}`;
 const PRESS = ['rec:down', 'wait:200', 'rec:up', 'wait:400'];
 let l = look();
-check(`free: the one going round is white, no word (${say(l)})`, l.colours === '4,4,3' && !l.word && !still(l));
+check(`free: the one going round is white, no word (${say(l)})`, l.colours === '4,4,3' && !l.word && l.marks === 96 && !still(l));
 steps('rec:down', 'wait:300');
 l = look('lock.pgm');
-check(`the button down: "Lock" on the same one (${say(l)})`, l.colours === '4,4,3' && l.word > 90 && l.edge > 60 && !still(l));
+check(`the button down: "Lock" on the same one (${say(l)})`, l.colours === '4,4,3' && l.marks > 96 + 90 && l.word > 60 && !still(l));
 steps('rec:up', 'wait:500');
 l = look();
-check(`and up: still locked (${say(l)})`, l.word > 90 && !still(l));
+check(`and up: still locked (${say(l)})`, l.word > 60 && !still(l));
 steps('rec:down', 'wait:200', 'main_dial:+1', 'wait:300', 'rec:up', 'wait:400');
 l = look();
-check(`held with a dial: "Lock" on the other one (${say(l)})`, l.word > 90 && still(l));
+check(`held with a dial: "Lock" on the other one (${say(l)})`, l.word > 60 && still(l) && l.colours === '4,3');
+const app = () => mem(0xa234f838, 1)[0];
+for (const [key, other] of [['right', false], ['left', true], ['down', false], ['up', true]]) {
+  steps(key, 'wait:400');
+  l = look(key === 'up' ? 'still.pgm' : undefined);
+  check(`locked, ${key}: the next one (${say(l)})`, l.word > 60 && still(l) === other && app() === 1);
+}
+steps('ok', 'wait:400', 'shot:free.png');
+l = look();
+check(`locked, OK: free, no panel (${say(l)})`, !l.word && l.at.length > 1);
+steps('ok', 'wait:600', 'shot:panel.png', 's1:down', 'wait:300', 's1:up', 'wait:900', ...PRESS);
+l = look();
+check(`free, OK is the camera's; then locked again (${say(l)})`, l.word > 60);
 steps(...PRESS);
 l = look();
 check(`pressed again: no word (${say(l)})`, !l.word);
 steps(...PRESS);
 l = look();
-check(`and again: locked (${say(l)})`, l.word > 90);
+check(`and again: locked (${say(l)})`, l.word > 60);
 steps('menu', 'wait:600', 'menu', 'wait:900');
 l = look();
-check(`after the menu: free (${say(l)})`, !l.word && l.at.length === 3);
+check(`after the menu: free (${say(l)})`, !l.word && l.at.length >= 2);
 steps('call:0x60cff172:d0=48,d1=3431,space=runtime', 'wait:200');
 check('Face Selection chosen: the camera keeps it itself', step('setting:48').setting.value === 3431);
 steps(...PRESS);

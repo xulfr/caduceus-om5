@@ -50,7 +50,8 @@ const colours = (n) => {
 const n = mem(COUNT, 2).readUInt16LE(0), list = mem(LIST, 8 * Math.max(n, 1));
 const at = [...Array(n).keys()].map((i) => [0, 1, 2, 3].map((k) => list.readInt16LE(8 * i + 2 * k)));
 console.log('the list:', at.join('  '));
-check('three frames: the subject, one round it, another subject', n === 3 && at[1][0] === at[0][0] && at[1][2] === at[0][2] + 14);
+const mine = (l) => l.length >= 2 && l[0][2] === 40 && l[1][2] === 16 && l[1][0] - l[0][0] === 5;      // its head, and its eye in that: no body
+check('three frames: the subject\'s head and its eye, another subject\'s body', n === 3 && mine(at) && at[2][2] === 100);
 const ours = n === 3 ? colours(3) : [];
 check(`ours are white, white, grey (${ours})`, String(ours) === '4,4,3');
 step(`write:${hex(LIST)}=${'e000'}`);        // another place: a list of the camera's own
@@ -67,13 +68,13 @@ step(`write:${hex(CLUSTER + 6)}=${le([points.length])}`);
 for (let i = 0; i < points.length; i += 20) step(`write:${hex(CLUSTER + 8 + 8 * i)}=${le(points.slice(i, i + 20).flat())}`);
 step('call:0x606ddbc2');
 let g = now();
-const far = (p) => (p[0] - g[0][0]) ** 2 + (p[1] - g[0][1]) ** 2, least = Math.min(...points.map(far));
+const far = (p) => (p[0] - g[1][0]) ** 2 + (p[1] - g[1][1]) ** 2, least = Math.min(...points.map(far));
 console.log('in focus:', g.join('  '));
-check('in focus: our three stay, and one point of the camera\'s, the nearest', g.length === 4 && g[1][2] === g[0][2] + 14 && g[3][2] === 30 && far(g[3]) <= least * 1.5 + 200);
+check('in focus: our three stay, and one point of the camera\'s, the nearest', g.length === 4 && mine(g) && g[3][2] === 30 && far(g[3]) <= least * 1.5 + 200);
 check('drawn white, white, grey, green', String(colours(4)) === '4,4,3,6');
 step('wait:400');
 g = now();
-check(`ours go on with the subject (${g.join('  ')})`, g.length >= 3 && g[1][2] === g[0][2] + 14);
+check(`ours go on with the subject (${g.join('  ')})`, g.length >= 3 && mine(g));
 step(`write:${hex(CLUSTER + 5)}=01`);
 step('call:0x606dd638');
 g = now();
@@ -100,7 +101,7 @@ for (let k = 0; k < 20; k++) {
   (m ? seen : away).push([...Array(m).keys()].map((i) => l.readInt16LE(8 * i + 2)));
 }
 console.log('in XPan, the middles down the picture:', seen.join('  '), `; without frames ${away.length} of 20`);
-check('XPan: one subject at a time, inside the lines (a pass or two late)', seen.length > 3 && seen.every((l) => l.length === 2 && l[0] >= 110 && l[0] <= 370));
+check('XPan: one subject at a time, inside the lines (a pass or two late)', seen.length > 3 && seen.every((l) => l.length === 2 && l[0] >= 90 && l[0] <= 360));
 let free = null;                             // no subject: the camera's points as always
 for (let k = 0; k < 40 && !free; k++) {
   step('wait:200');
