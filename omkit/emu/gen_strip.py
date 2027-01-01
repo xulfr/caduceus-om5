@@ -725,10 +725,10 @@ def colour_tools():
         slides(c, 1, -1, -10, 10)
         c('delete', value=0)
         c('on:wheel,0', pick=0, row=1)
-        c('drag:111,304,111,250', row=0, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
+        c('drag:111,290,111,236', row=0, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
         c('on:wheel,2', pick=2)
-        c('drag:443,304,501,304', row=0, pick=2, param=47, value=10)
-        c('drag:443,304,443,304', pick=2, value=0)
+        c('drag:443,290,501,290', row=0, pick=2, param=47, value=10)
+        c('drag:443,290,443,290', pick=2, value=0)
         c('info', view=1, row=0, param=99)
         limits(c, -5, 5)
         slides(c, 0, -1, -5, 5)
