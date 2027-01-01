@@ -186,12 +186,13 @@ static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
     return 0;
 }
 static int cp_idx(u16 cell){int i=0;while(i<cp_n && cp_cell[i]!=cell)i++;CHECK(i<cp_n);return i<cp_n?i:0;}   /* round 25 */
+static int ok_info;                         /* a press of OK or INFO is under way */
 static int cp_writes,cp_window=1;          /* round 24: a preview's cells (core API 46: a visit's keys) */
 static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     (void)m;
     if(stock_cell(c[0])){for(u32 i=0;i<n;i++){CHECK(stock_cell(c[i]));cell_store[c[i]]=v[i];}se_writes++;return 0;}
     if(cp_writing){
-        if(!cp_window)return -2;
+        if(!cp_window || (!visit && !ok_info))return -2;   /* as CADDRV's cad_prof_window: a visit's keys, or a press of OK or INFO */
         CHECK(n>=1 && n<=32);
         for(u32 i=0;i<n;i++){
             if(c[i]==1578)fake_wb=v[i];else if(c[i]==1632)fake_kelvin=v[i];
@@ -242,7 +243,7 @@ static int press_raw(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){run_queued();}   /* between visits the core task ran it */
     omk_ev_pm_key d={0};d.key=key;d.steps=key==OMK_KEY_DIAL_FRONT?-steps:steps;d.item=OMK_PM_ITEM_STRIP;   /* round 20: the
                                     firmware's front dial counts the other way; the flows speak of right as + */
-    return shelf_keys(&d);
+    ok_info=key==OMK_KEY_OK||key==OMK_KEY_OK_HOLD||key==OMK_KEY_INFO;int r=shelf_keys(&d);ok_info=0;return r;
 }
 /* The flows below were written for round 13's keys inside a tool (Up/Down the control, wrapping; Left/Right the value;
  * Colour's rear dial its H, S, L). Round 14 (the D-pad moves, the dials change) gives the same moves other keys: press()
@@ -1022,7 +1023,7 @@ static void actions_flow(void){
     CHECK(wsd.dirty);ws_value(&wsd,&v);
     CHECK(cp_k==0 && !cp_due);              /* round 24: the draft's cells shown */
     shelf_over(visit,0,0);CHECK(!visit);
-    CHECK(cp_k==0);                         /* a half-press: no window, the cells stay until the next key */
+    CHECK(cp_k<0);                          /* a half-press (D450): the changed draft's cells are the profile's now, nothing to go back */
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && style.ws_tool==WT_TONE && !style.message);
     CHECK(cp_k==0 && !cp_due);              /* that key: the draft shown again over the same own values */
     {struct recipe again;ws_value(&wsd,&again);CHECK(!memcmp(&again,&v,sizeof(v)));}
@@ -1257,6 +1258,7 @@ static void list_flow(void){
         press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==was && cp_writes==cw+1);
         press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0);CELLS_ARE(own0);   /* the preview over: its own back */
         press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(cp_k>=0);
+        cell_store[c[0]]++;cp_now[cp_idx(c[0])]++;   /* the look's cells are the profile's own here: one off, so that there is one to put back */
         cp_window=0;                        /* a write refused (outside the core's window): due, back at the next key */
         press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k>=0 && cp_due);
         cp_window=1;press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(cp_k>=0);

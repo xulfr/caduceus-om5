@@ -190,7 +190,7 @@ static char rs_said[64];
 
 #define RS_STATE(X) X(style) X(wsd) X(sk_first) X(mono) X(sk_mfirst) X(view) X(mono_item) X(mono_visit) X(no_dest) X(lib_scroll) \
     X(mono_scroll) X(tab_item) X(ws_channel) X(ws_zone) X(sk_went) X(ws_keep) X(ws_named) X(ws_id) X(sk_ack) X(sk_drop) X(tail) X(grp_open) \
-    X(grp_last) X(grp_naming) X(np)
+    X(grp_last) X(grp_naming) X(np) X(ws_dest) X(ws_seen_id) X(cp_keep_due)
 static struct {
 #define X(v) __typeof__(v) v##_;
     RS_STATE(X)

@@ -236,6 +236,11 @@ static int ws_autosave;                     /* the save under way is the workspa
 static int ws_op;                           /* the save under way came from the workspace (its src follows a new copy) */
 static unsigned ws_gen, commit_gen;         /* changes made; the change the save under way holds */
 static unsigned ws_id, ws_ids, commit_id;   /* the draft open, drafts opened; the draft the save under way is of */
+/* D450: the Colour Profile the draft open was last changed over (ws_live), which its save puts it on however much later that
+ * comes; -1 none (changed over a stock mode, saved only), WS_DEST_NEW not changed yet. The visit's own profile may be another */
+#define WS_DEST_NEW (-2)
+static unsigned ws_seen_id;                 /* the draft preview_follow saw last */
+static int ws_dest=WS_DEST_NEW;
 static volatile int ws_commit_due;          /* a save waits for the card (or for the visit to end) */
 static int ws_autosave_on = 1;              /* saved when a tool is left (the host tests' older flows turn it off) */
 static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
@@ -1653,6 +1658,11 @@ static int cp_k=-1;                      /* the Colour Profile holding a preview
 #define CP_MAX 48
 static u16 cp_cell[CP_MAX];
 static s16 cp_own[CP_MAX],cp_now[CP_MAX];
+/* D450: the settings of the draft changed over the profile, which are the profile's from then on (as ws_live's tables are):
+ * what goes back at the end of the preview in place of cp_own. cp_own stays what the visit found, so that "as camera" in the
+ * WB tool still shows the camera's */
+static s16 cp_keep[CP_MAX];
+static int cp_kept,cp_keep_due;             /* cp_keep is in use; ws_live has asked for it (preview_follow does it) */
 static int cp_n;
 static int cp_due;                       /* cp_own not back yet (a write refused): logged once */
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
@@ -1707,6 +1717,7 @@ static u32 found_mode(void)
 }
 static void cp_applied(u32 k,const u16 *cells,u32 n);
 static int cp_own_of(u16 cell,s16 *v);
+static int cp_same(void);
 static int write_look(u32 k, const look_t *l, int wb, int kelvin)
 {
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
@@ -1864,7 +1875,7 @@ static void cp_adopt(void)
     if(!studio_on||mono_visit||k<0||i<0||i>=nlooks||cp_due||studio_apply_job||(style.page!=ST_LIBRARY && !seen)||
        style.sheet||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))
         return;
-    cp_k=-1;cp_n=0;                         /* the shown settings are the profile's own now */
+    cp_k=-1;cp_n=0;cp_kept=0;               /* the shown settings are the profile's own now */
     if(cp_lent>=0){
         api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;
@@ -1890,7 +1901,7 @@ static void cp_adopt(void)
     }else if(i<bank_n && copy_room()){
         /* D271: from Add, a recipe as OK makes one: in force by its values, and saved as the draft of the last visit is */
         ws_open_entry(i);
-        wsd.dirty=1;ws_commit_due=2;
+        wsd.dirty=1;ws_commit_due=2;ws_dest=k;
         new_name();
         applied_values=r;
         held_name(applied_name,draft_name);applied_name[LOOK_NAME]=0;
@@ -1923,6 +1934,14 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
                      "due %d): it stays chosen", cp_lent_mono ? "Monochrome" : "Colour", cp_lent + 1, cp_lent_from, k,
                      item, due);
             style.home[cp_lent_mono ? 1 : 0] = cp_lent;
+            if (!cp_lent_mono && style.page == ST_WORKSPACE && wsd.dirty) {
+                ws_dest = cp_lent;          /* D450: the draft shown stays on it, its camera settings with it */
+                if (cp_whole && cp_k == cp_lent && !cp_mono) {
+                    cp_k = -1;
+                    cp_n = 0;
+                    cp_kept = 0;
+                }
+            }
             if (cp_lent_mono) {
                 mono.slot = cp_lent;
                 mono_fx_send((u32)cp_lent);
@@ -1943,6 +1962,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
             mono_leave_for(&mono,1);
         }
+        if(cp_k>=0 && cp_kept && cp_same()){cp_k=-1;cp_n=0;cp_kept=0;}     /* D450: the changed draft's, shown: nothing to go back */
         if(studio_on && !mono_visit && style.page==ST_WORKSPACE){   /* half-press, timeout: back to it next visit */
             ws_keep=1;
             if(wsd.dirty)ws_commit_due=2;  /* and saved (the core task's step) */
@@ -2243,18 +2263,22 @@ static void sp_follow(int item)
     if(!stock_live_on || !visit || rs_on)return;
     if(!LR_IS_MODE(item)){sp_back();return;}
     k=LR_MODE_INDEX(item);
-    if(k<0||k>=stocks||!stock_on[k])return;
+    if(k<0||k>=stocks)return;
+    if(!stock_on[k]){cp_give_back();return;}   /* D451: cannot be shown: the mode found, not a profile borrowed for a preview */
     if(sp_active && sp_mode==stock_mode[k])return;
     from=sp_active?sp_from:mode_in_force();
     if(from==~0u)return;                    /* the mode found is not known: nothing to go back to - OK only */
-    if(!sp_active && (from==OMK_PROF_STOCK(stock_mode[k]) || (from==OMK_PROF_CC && stock_mode[k]==STOCK_CC)))
-        return;                             /* the mode in force */
-    if(!sp_active && from==OMK_PROF_NONE && stock_mode[k]==1)return;
+    if(!sp_active && (from==OMK_PROF_STOCK(stock_mode[k]) || (from==OMK_PROF_CC && stock_mode[k]==STOCK_CC) ||
+                      (from==OMK_PROF_NONE && stock_mode[k]==1))){
+        cp_give_back();                     /* the mode in force - or the one a profile was borrowed from (D451): it again */
+        return;
+    }
     if(cp_k>=0)cp_preview(0,-1,-1,0);       /* a look's cells back first */
-    if(cp_lent>=0 && cp_k<0){cp_lent=-1;}   /* Natural is from (lent_get): it goes back with MENU */
     rc=cad->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
     if(rc){api->log(self,OMK_LOG_WARN,"studio: stock mode %u not shown (%d)",(u32)stock_mode[k],rc);return;}
     settle();
+    if(cp_k<0)cp_lent=-1;                   /* Natural is from (lent_get): it goes back with MENU. After the mode is taken (D451):
+                                               refused, the lend is still to be given back */
     sp_from=from;sp_mode=stock_mode[k];sp_active=1;
 }
 /* Moving between kinds changes only the editor context. Camera selection waits for OK. */
@@ -3087,7 +3111,7 @@ static void ws_blend_out(void)
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
     ws_aside();                             /* changes of the draft before this one that are not saved */
-    ws_id=++ws_ids;ws_commit_due=0;ws_named[0]=0;
+    ws_id=++ws_ids;ws_commit_due=0;ws_named[0]=0;ws_dest=WS_DEST_NEW;cp_keep_due=0;
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
     style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;ws_zone=2;
@@ -3368,6 +3392,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
             for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
             draft_curve=v.curve;
+            ws_dest=(int)k;
             ws_keep=2;                      /* until the archive job says it is saved */
             if(kind!=WC_APPLY)ws_blend_out();
             if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
@@ -3433,12 +3458,14 @@ static void ws_live(void)
 {
     u32 k;
     ws_gen++;
-    if(mono_visit || !visit || !live_slot(&k))return;
+    if(mono_visit || !visit)return;
+    if(!live_slot(&k)){ws_dest=-1;return;}
+    ws_dest=(int)k;
     ws_value(&wsd,&live_values);
     if(recipe_check(&live_values))return;
     live_k=k;
     __asm__ volatile("" ::: "memory");      /* all of it before the flag the core task reads */
-    live_due=1;
+    live_due=1;cp_keep_due=1;
 }
 /* Auto-save (1 - under way; 0 - nothing to save; -1 - refused: the message says why) - the draft as the slot's recipe (stored, as Save and apply stores it, its camera settings aside) and in the
  * library - your recipe in place, a look's changes as a new recipe under its automatic name, which the draft then is.
@@ -3464,7 +3491,9 @@ static int ws_commit(int stay)
     if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
     else if(kind==WC_SAVE_NEW){new_name();name=draft_name;}
     else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
-    if(live_slot(&k)){
+    if(ws_dest==WS_DEST_NEW)ws_dest=visit && !mono_visit && live_slot(&k)?(int)k:-1;
+    if(ws_dest>=0){                         /* D450: not the visit's own: a save that waited may come in another profile's */
+        k=(u32)ws_dest;
         applied_values=v;
         held_name(applied_name,name);
         applied_name[LOOK_NAME]=0;
@@ -3496,6 +3525,7 @@ static void ws_discard(void)
     int t=style.ws_tool;
     wsd.dirty=0;
     if(wsd.src>=0)ws_open_entry(wsd.src);else open_new();
+    ws_seen_id=ws_id;                       /* the same draft to preview_follow: what was put in force goes back */
     style.ws_tool=t;ws_keep=0;
 }
 /* Sheets (spec 5.3): rows for the kind, the cursor on the first (Keep on Delete?) */
@@ -3832,7 +3862,7 @@ static void cp_applied(u32 k,const u16 *cells,u32 n)
     }
     if(m && cp_put(c,w,m))
         api->log(self,OMK_LOG_WARN,"studio: Colour Profile %u: %u settings of the preview not put back",k+1,m);
-    cp_k=-1;cp_n=0;cp_due=0;cp_item=-1;
+    cp_k=-1;cp_n=0;cp_due=0;cp_item=-1;cp_kept=0;
 }
 /* The preview's pairs to the camera, at most 32 a call; cp_now follows what was written. 0, else the first refusal */
 static int cp_put(const u16 *c,const s16 *v,u32 n)
@@ -3845,12 +3875,18 @@ static int cp_put(const u16 *c,const s16 *v,u32 n)
     }
     return rc;
 }
+static s16 cp_back(int i){return cp_kept?cp_keep[i]:cp_own[i];}     /* what the preview's end gives setting i */
+static int cp_same(void)                    /* the camera has all of it */
+{
+    for(int i=0;i<cp_n;i++)if(cp_back(i)!=cp_now[i])return 0;
+    return 1;
+}
 static int cp_at(u16 cell)                  /* cell's place in the table, read first if new; -1 not read (or full) */
 {
     s16 v;
     for(int i=0;i<cp_n;i++)if(cp_cell[i]==cell)return i;
     if(cp_n==CP_MAX || cad->prof_read(self,&cell,&v,1))return -1;
-    cp_cell[cp_n]=cell;cp_own[cp_n]=cp_now[cp_n]=v;
+    cp_cell[cp_n]=cell;cp_own[cp_n]=cp_now[cp_n]=cp_keep[cp_n]=v;
     return cp_n++;
 }
 /* Look l (its cells; the WB mode wb >= 0 and Kelvin kelvin > 0 as an apply writes them; its shift) shown in Colour
@@ -3863,7 +3899,7 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
     int rc,wbi=-1;
     if(!cad->prof_write||!cad->prof_read)return 0;
     if(cp_k>=0 && (!l || k!=cp_k || !lib_cells_on || cp_mono)){   /* back to the profile's own */
-        for(int i=0;i<cp_n;i++)if(cp_own[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_own[i];}
+        for(int i=0;i<cp_n;i++)if(cp_back(i)!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_back(i);}
         rc=m?cp_put(c,w,m):0;
         if(rc){
             if(!cp_due)api->log(self,OMK_LOG_WARN,"studio: Colour Profile %d's own camera settings not back yet (%d): at "
@@ -3872,11 +3908,11 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
             return 0;
         }
         if(cp_due)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d's own camera settings back",cp_k+1);
-        cp_due=0;cp_k=-1;cp_n=0;cp_item=-1;cp_mono=0;mp_item=-1;
+        cp_due=0;cp_k=-1;cp_n=0;cp_item=-1;cp_mono=0;mp_item=-1;cp_kept=0;
     }
     cp_whole=0;
     if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))return 0;
-    if(cp_k<0)cp_n=0;
+    if(cp_k<0)cp_n=cp_kept=0;
     cp_mono=0;
     look_cells(l,(u32)k,cells,v);
     n=LOOK_CELLS;
@@ -3912,7 +3948,7 @@ static int mp_preview(const struct mono_look *l,int k)
         if(cp_k>=0)return 0;                /* not back yet: at the next key */
     }
     if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_MONO((u32)k+1))return 0;
-    if(cp_k<0)cp_n=0;
+    if(cp_k<0)cp_n=cp_kept=0;
     mono_cells(l,(u32)k,cells,v);
     for(u32 j=0;j<MONO_CELLS;j++)if(cp_at(cells[j])<0)return 0;
     cp_k=k;cp_mono=1;cp_due=0;
@@ -3924,7 +3960,7 @@ static int mp_preview(const struct mono_look *l,int k)
 static void mp_applied(u32 k)
 {
     if(cp_k>=0 && (!cp_mono || cp_k!=(int)k)){cp_preview(0,-1,-1,0);return;}
-    cp_k=-1;cp_n=0;cp_due=0;cp_mono=0;mp_item=-1;
+    cp_k=-1;cp_n=0;cp_due=0;cp_mono=0;mp_item=-1;cp_kept=0;
 }
 /* The screen left by a half-press over a mono strip look shown whole: Monochrome Profile k keeps it, as OK */
 static void mp_adopt(void)
@@ -3935,7 +3971,7 @@ static void mp_adopt(void)
        (mono.page!=MP_LIBRARY && !(style.strip.on && mono.page==MP_EDITOR && !mono.dirty && mono.source==i))||style.sheet||
        api->prof_get()!=OMK_PROF_MONO((u32)k+1))
         return;
-    cp_k=-1;cp_n=0;cp_mono=0;
+    cp_k=-1;cp_n=0;cp_mono=0;cp_kept=0;
     if(cp_lent>=0){                         /* round 31: lent from Natural - chosen now, home */
         api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;style.home[1]=k;no_dest=0;
@@ -4022,9 +4058,9 @@ static void cp_give_back(void)
 {
     int rc;
     sp_back();                              /* round 28: a stock mode shown - the mode found back */
-    if(cp_lent<0 || !visit)return;
-    if(cp_k>=0)cp_preview(0,-1,-1,0);
-    if(cp_k>=0)return;                      /* not back: the profile is kept until the next visit's key */
+    if(!visit)return;
+    if(cp_k>=0)cp_preview(0,-1,-1,0);       /* D450: with no lend too - after the visit the camera refuses it */
+    if(cp_lent<0 || cp_k>=0)return;         /* not back: the profile is kept until the next visit's key */
     if(api->prof_get()!=lent_prof()){cp_lent=-1;return;}
     rc=cad->pm_select(self,cp_lent_from);   /* round 33: the mode it was lent from */
     if(rc){
@@ -4051,12 +4087,17 @@ static void preview_follow(void)
     if(rs_on){style.see_through=style.page==ST_WORKSPACE;return;}     /* the preview is the camera's: rawedit.h */
     {   /* auto-apply: a change to the draft (a key, a sheet's Reset, a discard back to the saved) in force at once */
         static struct ws_draft seen;
-        static int live_dirty;
+        /* D452: a save's end moves src and the indices and clears dirty: no change, or it went in force on the profile of
+           whatever visit it ended in. Another draft opened is none either, unless it is changed in the same key */
+        int same=ws_seen_id==ws_id,was=same && seen.dirty;
+        seen.src=wsd.src;seen.base_src=wsd.base_src;seen.blend=wsd.blend==WS_OFF||seen.blend==WS_OFF?seen.blend:wsd.blend;
+        if(!wsd.dirty)seen.dirty=0;
         const u8 *a=(const u8 *)&wsd,*b=(const u8 *)&seen;
         u32 i=0;
         while(i<sizeof(wsd) && a[i]==b[i])i++;
-        if(i<sizeof(wsd)){
-            if(style.page==ST_WORKSPACE && !mono_visit && visit && (wsd.dirty || live_dirty)){ws_live();live_dirty=wsd.dirty;}
+        if(i<sizeof(wsd) || !same){
+            if(style.page==ST_WORKSPACE && !mono_visit && visit && (wsd.dirty || was))ws_live();
+            ws_seen_id=ws_id;
             seen=wsd;
         }
         /* a tool is shown over Live View only (owner round 13: no full-screen panel, after a half-press too) */
@@ -4082,6 +4123,10 @@ static void preview_follow(void)
             int same=lend_k==preview_k;
             for(int j=0;j<RX_COUNT && same;j++)same=lend_x[j]==r.x[j];
             if(!same){for(int j=0;j<RX_COUNT;j++)lend_x[j]=r.x[j];lend_k=preview_k;lend_due=1;}
+        }
+        if(cp_keep_due && cp_whole && !no_dest && cp_k==view.slot && !cp_mono){     /* D450 */
+            for(int i=0;i<cp_n;i++)cp_keep[i]=cp_now[i];
+            cp_kept=1;cp_keep_due=0;
         }
         cp_item=-1;                         /* a draft: only Save and apply makes it the profile's */
         if(style.strip.on && !wsd.dirty && wsd.src>=0 && cp_whole && cp_k==preview_k)cp_item=wsd.src;   /* D83: as saved */
@@ -4698,6 +4743,7 @@ static int library_open(u32 k, int nodest)
         return 0;
     }
     no_dest = nodest;
+    cp_keep_due = 0;
     if (lend_held() && (!nodest || cp_lent_mono || LR_IS_MODE(style.lib_item)))
         cp_give_back();                     /* round 33d: a lend the last visit left (power-off, a refused write) - the
                                                mode found back, unless the colour strip lends it again at once */
