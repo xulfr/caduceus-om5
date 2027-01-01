@@ -47,7 +47,7 @@ static void reboot(void){                    /* the module loaded again on the c
 static void empty_card(void){file_text(F_TXT,NO_RECIPES);files[F_BAK].len=0;reboot();CHECK(archive_writable && !library.count && !mono_lib.count);}
 #define FILM(i) (bank_n+(i))                /* what the Film list has, by name */
 
-static void film(int i){tab(LT_FILM);front(lib_find(&lib,FILM(i))-lib_find(&lib,sk_item()));EQ(sk_item(),FILM(i));}
+static void film(int i){tab(LT_FILM);side(lib_find(&lib,FILM(i))-lib_find(&lib,sk_item()));EQ(sk_item(),FILM(i));}
 
 static void tabs_flow(void){
     static const int order[]={LT_COLOUR,LT_FILM,LT_MONO,LT_CAMERA,LT_ART};
@@ -66,7 +66,7 @@ static void tabs_flow(void){
     film(0);CHECK(!mono_visit);snapshot("films");
     CHECK(!(SK.can>>SI_FAV&1) && (SK.can>>SI_NEW&1) && !(SK.can>>SI_DELETE&1) && !(SK.can>>SI_RENAME&1));
     K(OMK_KEY_INFO);CHECK(SK.sub==SB_CARD);snapshot("film_card");K(OMK_KEY_INFO);
-    K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS);front(1);snapshot("film_options");K(OMK_KEY_MENU);
+    front(2);CHECK(SK.sub==SB_OPTIONS);snapshot("film_options");K(OMK_KEY_MENU);
     K(OMK_KEY_DELETE);CHECK(!SK.sub && !strcmp(style.message,"Films stay as they are"));
     CHECK(tap(HIT_VIEW,2,-1));EQ(lib.tab,LT_MONO);CHECK(tap(HIT_VIEW,1,-1));EQ(lib.tab,LT_FILM);
 }
@@ -74,7 +74,7 @@ static void apply_flow(void){
     open_visit();film(1);steps(2);
     CHECK(as_film(0) && film_opens>0 && film_on==films[1].id);      /* over Live View as FILMLOOK gives it */
     int n=film_opens;steps(3);EQ(film_opens,n);
-    front(1);steps(2);CHECK(as_film(1));front(-1);steps(2);CHECK(as_film(0));
+    side(1);steps(2);CHECK(as_film(1));side(-1);steps(2);CHECK(as_film(0));
     /* OK: shot with as it is, no recipe made, nothing written to the recipe file (D290) */
     K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);
     EQ(library.count,0);EQ(nlooks,imported);CHECK(held[0].index==FILM(1)+1 && stepped[0]==FILM(1)+1);
@@ -114,7 +114,7 @@ static void edit_flow(void){
     open_visit();look(C(0));steps(3);
     CHECK(!memcmp(kept,last_block,sizeof(kept)));
     /* a copy holds the film too */
-    K(OMK_KEY_UP);K(OMK_KEY_OK);rest();tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();
+    front(1);K(OMK_KEY_OK);rest();tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();
     CHECK(library.count==2 && (int)film_id_get(library.copies[1].x+RX_FILM)==id);
     EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,C(1));CHECK(!strcmp(shelf_names[C(1)],"Portra 400 3"));
     K(OMK_KEY_MENU);
@@ -123,18 +123,18 @@ static void edit_flow(void){
 static void mono_film_flow(void){
     int m;
     open_visit();to_lists();film(2);steps(2);CHECK(as_film(1));K(OMK_KEY_OK);CHECK(!visit);rest();EQ(library.count,2);
-    open_visit();EQ(lib.tab,LT_FILM);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();CHECK(!sk_lib());tool(WT_TONE);front(1);to_lists();rest();
+    open_visit();EQ(lib.tab,LT_FILM);front(1);K(OMK_KEY_OK);rest();CHECK(!sk_lib());tool(WT_TONE);front(1);to_lists();rest();
     EQ(library.count,3);EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));CHECK(!mono_visit && !strcmp(shelf_names[C(2)],"Tri-X 400 2"));snapshot("film_mono");
     tab(LT_COLOUR);EQ(lib.n,3);CHECK(lib_find(&lib,C(2))<0);
     tab(LT_MONO);EQ(style.lib_item,C(2));EQ(lib.row[lib.n-1],C(2));
-    m=lib.n;front(-1);CHECK(m==2?mono_visit:1);front(1);EQ(style.lib_item,C(2));                      /* from one kind to the other */
+    m=lib.n;side(-1);CHECK(m==2?mono_visit:1);side(1);EQ(style.lib_item,C(2));                      /* from one kind to the other */
     K(OMK_KEY_DOWN);CHECK(!sk_lib() && wsd.src==C(2));tool(WT_COLOUR);K(OMK_KEY_MENU);to_lists();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));
     /* in use, over the power-off too */
     K(OMK_KEY_OK);CHECK(!visit);rest();EQ(held[0].index,C(2)+1);open_visit();EQ(lib.tab,LT_MONO);EQ(style.lib_item,C(2));K(OMK_KEY_MENU);
     reboot();open_visit();tab(LT_COLOUR);tab(LT_MONO);CHECK(lib_find(&lib,C(2))>0);
-    front(lib_find(&lib,C(2))-lib_find(&lib,sk_item()));
+    side(lib_find(&lib,C(2))-lib_find(&lib,sk_item()));
     /* a favourite of its list; deleted: still on Mono, the colour recipes stay */
-    K(OMK_KEY_UP);front(1);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);EQ(lib.row[1],C(2));EQ(sk_item(),C(2));
+    front(2);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);EQ(lib.row[1],C(2));EQ(sk_item(),C(2));
     K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,2);EQ(lib.tab,LT_MONO);CHECK(mono_visit && !SK.sub);snapshot("film_mono_gone");
     disk_matches();K(OMK_KEY_MENU);rest();
 }

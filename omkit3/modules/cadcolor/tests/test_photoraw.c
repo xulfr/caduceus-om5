@@ -111,11 +111,11 @@ static void raw_turn_flow(void){
 }
 static void raw_look_flow(void){
     to_lists();rest();pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();
-    rear(1);EQ(lib.tab,LT_MONO);front(1);pass(200);
+    rear(1);EQ(lib.tab,LT_MONO);side(1);pass(200);
     CHECK(OMK_PROF_IS_MONO(cam_look.prof)&&cam_ready==cam_gen);EQ(photo_k,-1);cam_made();pass(200);EQ(pr.shown,1);CHECK(note_drawn());
     rear(1);EQ(lib.tab,LT_CAMERA);
     for(int r=0;r<lib.n;r++){
-        front(-20);front(r);pass(200);
+        side(-20);side(r);pass(200);
         if(ph_now.kind!=PHL_MODE)continue;
         CHECK(cam_look.prof==OMK_PROF_NONE&&cam_look.stock==ph_now.mode&&cam_look.wb==-1);
         if(cam.state==OMK_RAWPH_MAKE)cam_made();

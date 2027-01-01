@@ -1,14 +1,14 @@
 /* The strip's keys (D81): part of cadcolor.c, included before shelf_keys. One set for every screen:
  *   rear dial, Left / Right   pick along the line (white)
- *   front dial                the number (the accent), and nothing else
+ *   front dial                the number (the accent); a screen that has none: along the line too
  *   Up / Down                 what is over or under: a tool's rows, and past them the recipes or the tools' row
  *   INFO                      the next view; gives the camera the draft's WB (FW-4)
  *   OK                        shoots, from a recipe or a tool's page; everywhere else it does what it says
  *   MENU                      one section back: a screen, the tool, the tools, the recipes, shooting (D93)
  *   trash                     the selection as the look has it; on the tools' row the tool; in the lists deletes
  * The sections as they stand on the screen (D336): the lists and a recipe's actions on one line, the recipes or a tool's page,
- * the tools' row. The lists (D96): the front dial and Left / Right go through the recipes, the rear dial changes the list, from
- * the line above too; Up goes to the actions. INFO is the recipe card. Down from a recipe is in the tool used last. On the
+ * the tools' row. Each of the lists' three lines has its own control (D337): the rear dial the lists, the front dial the actions,
+ * Left / Right the recipes, always. INFO is the recipe card. Down from a recipe is in the tool used last. On the
  * tools' row either dial and Left / Right go one along, the page over it goes with them, the ends join; Up or OK goes in
  * The engine is the one the panels use: wsd and ws_* for a colour look, mono and mono_key for a mono one, se for a stock
  * mode's settings, the same saves. The strip keeps where it is (style.strip) and nothing of the recipe's */
@@ -251,7 +251,7 @@ static int sk_edit(int to)                  /* to: that place, 0 the usual one. 
     if(!sk_more())sk_enter(0);              /* a mode without settings stays on the row, which says so */
     return 1;
 }
-/* The keys are the lists': the recipes under the front dial, the lists under the rear one */
+/* The keys are the lists' */
 static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub||SK.sub==SB_CARD);}
 /* Add, from the actions: a list of its own, left by MENU or the rear dial for the one it was opened from */
 static void sk_add(int open)
@@ -270,15 +270,13 @@ static void sk_tab(int steps)               /* the next list, stopping at the en
     for(;steps&&(at=lib_tab_place(lib.tab)+dir)>=0&&at<lib_tab_count();steps-=dir)item=lib_tab_turn(item,dir,0);
     if(lib.tab!=was)library_focus(item);
 }
-static void sk_along(int steps)             /* the line over the recipes: the lists, then the actions, stopping at its ends */
+static void sk_act(int steps)               /* a recipe's actions, the front dial's: back past the first none is picked */
 {
-    int dir=steps<0?-1:1;
-    for(;steps;steps-=dir){
-        if(SK.opt>0||(!SK.opt&&dir>0)){if(SK.opt+dir<SO_COUNT)SK.opt+=dir;}
-        else if(!SK.opt)SK.opt=-1;          /* the list one is in */
-        else if(dir>0&&(SK.adding||lib_tab_place(lib.tab)==lib_tab_count()-1))SK.opt=0;
-        else if(!SK.adding)sk_tab(dir);
-    }
+    if(SK.sub!=SB_OPTIONS)SK.opt=-1;
+    if(!steps||(SK.opt<0&&steps<0))return;
+    SK.fold=0;
+    SK.opt=sk_clamp(SK.opt+steps,-1,SO_COUNT-1);
+    SK.sub=SK.opt<0?SB_NONE:SB_OPTIONS;
 }
 static void sk_recipes(int steps)           /* along the list, stopping at its ends; the card passes over New recipe */
 {
@@ -349,7 +347,7 @@ static void sk_pick(int steps)              /* along the line */
     if(SK.rail){int n=sk_places()-1;sk_go(1+((sk_place()-1+steps)%n+n)%n);return;}
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
     if(SK.sub==SB_DELETE||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,!notice);return;}
-    if(SK.sub==SB_OPTIONS){sk_along(steps);return;}
+    if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;   /* Left, Right: the recipes */
     if(SK.sub==SB_COPY){
         int m=mono_visit,*w=SK.copy_row?&SK.copy_src[m]:&SK.copy_tool[m];
         *w=SK.copy_row?sk_clamp(*w+steps,0,(m?mono.count:nlooks)-1):sk_clamp(*w+steps,1,(m?MT_COUNT:WT_COUNT)-1);
@@ -452,16 +450,17 @@ static void sk_turn(int steps)              /* the number */
         *c=sk_letters[((j+steps)%n+n)%n];
         return;
     }
-    if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
+    if(sk_listing()||SK.sub==SB_OPTIONS){sk_act(steps);return;}
     if(SK.sub==SB_PHOTO){if(ph.on)ph_choose(1,steps);return;}
+    if(SK.sub==SB_COPY||SK.sub==SB_SETTINGS){sk_pick(steps);return;}
     if(SK.sub)return;
     if(sk_kind()==SK_STOCK){
-        if(se.open&&sk_se_slider())sk_se_step(se.sel,steps);
+        if(se.open)sk_se_step(se.sel,steps);
         return;
     }
     if(sk_lib())return;
     int p=sk_param();
-    if(p<0)return;
+    if(p<0){if(mono_visit&&sk_tool()==MT_TONING)sk_pick(steps);return;}     /* a line without a number */
     if(mono_visit){
         if(p==SP_SHARE){if(mono.mixb>=0)sk_mono_key(MC_SHARE,steps);}
         else if(p==MC_BORDER)sk_mono_set(p,mono.draft.v[p]+steps);
@@ -500,9 +499,7 @@ static void sk_updown(int dir)
     if(SK.sub==SB_OPTIONS){if(dir>0)SK.sub=SB_NONE;return;}
     if(SK.sub&&SK.sub!=SB_CARD)return;
     if(!sk_place()){
-        if(dir>0){sk_edit(0);return;}
-        SK.sub=SB_OPTIONS;
-        for(SK.opt=0;SK.opt<SO_COUNT-1&&!(SK.can>>so_item[SK.opt]&1);)SK.opt++;       /* on the first there is */
+        if(dir>0)sk_edit(0);
         return;
     }
     if(sk_kind()==SK_STOCK){n=sk_se_slider()?1:se.n;at=n>1?se.sel+dir:dir;}
@@ -746,7 +743,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
         return 0;
     }
     if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
-    if(SK.sub==SB_OPTIONS){if(SK.opt<0)SK.sub=SB_NONE;else{SK.opts=1;sk_do(so_item[SK.opt]);}return 0;}
+    if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
     if(SK.sub==SB_COPY){sk_copy();return 0;}
     if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
     if(sk_kind()==SK_STOCK){
@@ -835,7 +832,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     case OMK_KEY_LEFT:sk_side(-1);break;
     case OMK_KEY_RIGHT:sk_side(1);break;
     case OMK_KEY_DIAL_REAR:if(sk_listing()||SK.sub==SB_OPTIONS){if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;sk_tab((int)d->steps);}else sk_rear((int)d->steps);break;
-    case OMK_KEY_DIAL_FRONT:if(sk_listing())sk_pick((int)d->steps);else sk_turn((int)d->steps);break;
+    case OMK_KEY_DIAL_FRONT:sk_turn((int)d->steps);break;
     case OMK_KEY_UP:if(SK.sub!=SB_BRING)sk_updown(-1);break;
     case OMK_KEY_DOWN:if(SK.sub!=SB_BRING)sk_updown(1);break;
     case OMK_KEY_INFO:if(SK.sub!=SB_BRING)sk_info();break;

@@ -141,9 +141,9 @@ static void tuned_flow(void){
      turns();CHECK(layer->pixels==t&&pixel(256+70,100)==was);}
     front(1);turns();K(OMK_KEY_INFO);n=shows;K(OMK_KEY_INFO);turns();EQ(shows,n);     /* nothing changed: nothing painted */
     /* a black and white recipe, a camera mode it knows and one it does not: the photo as it is */
-    to_lists();rest();turns();rear(1);EQ(lib.tab,LT_MONO);front(1);turns();now=pixel(256+70,100);CHECK(near_to(now,(int)(now>>24),(int)(now>>24),(int)(now>>24)));
+    to_lists();rest();turns();rear(1);EQ(lib.tab,LT_MONO);side(1);turns();now=pixel(256+70,100);CHECK(near_to(now,(int)(now>>24),(int)(now>>24),(int)(now>>24)));
     rear(1);EQ(lib.tab,LT_CAMERA);
-    for(int r=0;r<lib.n;r++){front(-20);front(r);turns();EQ(ph_now.kind==PHL_MODE,stock_mode[LR_MODE_INDEX(sk_item())]<=2||stock_mode[LR_MODE_INDEX(sk_item())]==5);}
+    for(int r=0;r<lib.n;r++){side(-20);side(r);turns();EQ(ph_now.kind==PHL_MODE,stock_mode[LR_MODE_INDEX(sk_item())]<=2||stock_mode[LR_MODE_INDEX(sk_item())]==5);}
     rear(1);EQ(lib.tab,LT_ART);turns();CHECK(ph_now.kind==PHL_SAME);CHECK(near_to(pixel(256+70,100),200,30,30));
     rear(-3);EQ(lib.tab,LT_COLOUR);
 }

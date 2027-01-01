@@ -1,0 +1,82 @@
+/* Studio itself in a web page (docs/STUDIO-NAVIGATION-2.md): the module's own source with the host tests' stand-in camera, to
+ * WebAssembly. The picture's colours are ours (made-up tables, none of the camera's). Built by build.cjs */
+#ifndef D_SAT
+#define D_SAT 40
+#endif
+#define FILM_MAIN film_main
+#include "test_filmflow.c"
+static omk_api A;static caddrv_ui U;
+static u8 d_tables[OMK_ISPB_SIZE];static s16 d_adj[3][256];static u16 d_tone[256],d_gam[768];
+static void calm(void){for(int i=0;i<8 && (studio_apply_job||live_due||queued||archive_job||mono_job||ws_commit_due);i++){step(NULL);if(queued)flush_job();}}
+/* Tables in the camera's layout: a gamma near 1 / 2.2, a tone with contrast and the three bands, a gain, twelve colour windows */
+static void d_make(u8 *b,int contrast,int high,int mid,int low,int gain,int warm,const signed char *sat){
+    memset(b,0,OMK_ISPB_SIZE);ff16(b,1);ff16(b+OMK_ISPB_PRESENT,31);ff16(b+4,2);
+    for(int i=0;i<9;i++)ff16(b+OMK_ISPB_MATRIX+2*i,i%4?0:128);
+    if(warm){ff16(b+OMK_ISPB_MATRIX,128+warm);ff16(b+OMK_ISPB_MATRIX+2,-warm);ff16(b+OMK_ISPB_MATRIX+16,128-warm);ff16(b+OMK_ISPB_MATRIX+14,warm);}
+    ff16(b+OMK_ISPB_CB,144*gain/100);ff16(b+OMK_ISPB_CR,182*gain/100);
+    for(int i=0;i<256;i++){
+        float x=i/255.f,s=1-x;int v;
+        v=(int)(4095*__builtin_powf(x,1/2.2f));
+        for(int c=0;c<3;c++)ff16(b+OMK_ISPB_GAMMA+512*c+2*i,v);
+        v=(int)(1020*(x+contrast*.16f*x*s*(x-.5f)*4+high*.10f*x*x*s+mid*.05f*x*s*2+low*.10f*x*s*s));
+        ff16(b+OMK_ISPB_TONE+2*i,v<0?0:v>1023?1023:v);
+    }
+    ff16(b+OMK_ISPB_SECTOR_MASK,0xfff);
+    for(int r=0;r<12;r++){
+        static const short mid_of[12]={155,112,62,356,292,221,134,89,24,318,265,196};
+        u8 *p=b+OMK_ISPB_SECTORS+24*r;
+        ff16(p,((mid_of[r]+330)%360)*32768/360);ff16(p+2,60*32768/360);ff16(p+6,512);ff16(p+10,1023);
+        ff16(p+OMK_ISPB_REC_CHROMA,sat?D_SAT*sat[r]:0);
+        for(int k=0;k<7;k++)for(int n=0;n<16;n++)ff16(b+OMK_ISPB_PROFILES+224*r+32*k+2*n,k==1?1000*n:n<8?2000*n:2000*(15-n));
+    }
+}
+static int d_ask(omk_mod *m,const omk_photo_look *k,u8 *b){
+    int v=k->mode==OMK_BASE_VIVID,u=k->mode==OMK_BASE_MUTED;(void)m;
+    d_make(b,k->contrast+v-u,k->highlights,k->midtones,k->shadows,v?125:u?75:k->mode==OMK_BASE_PORTRAIT?92:100,0,k->mode==11?k->sat:0);return 0;
+}
+static omk_photo d_photo;static struct ph_mem d_mem;static struct pc_node d_node[PC_NODES];static int d_have;
+static void reopen(void){if(!visit){calm();open_visit();calm();}}
+#define X(n) __attribute__((export_name(n)))
+X("init") void d_init(void){
+    A=(omk_api){.file_open=open_file,.file_read=read_file,.file_write=write_file,.file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+        .cfg_bool=config,.prof_get=profile,.svc_find=find_fake,.isp_override=override,.defer=defer_job,.next=next_call,
+        .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
+    U=(caddrv_ui){.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),.visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
+        .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,.pm_stock_now=stock_now_fake,
+        .prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
+    (void)studio_main;(void)strip_main;(void)film_main;
+    ui_ini="strip";for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100);d_make(film_files[i].data+80,i+1,0,0,i?0:2,i?0:88,i?0:4,0);film_files[i].len=FILM_FILE_SIZE;}
+    film_there[2]=0;api=&A;cad=&U;names_on=1;
+    empty_card();card_recipes();
+    block=d_tables;deltas=d_adj;tone=d_tone;camera=d_gam;shown=OMK_PROF_COLOR(1);
+    reboot();ws_base_on=ws_effects_on=mono_effects_on=ws_art_on=1;reopen();to_lists();rear(-9);for(int i=0;i<20;i++)K(OMK_KEY_LEFT);K(OMK_KEY_RIGHT);calm();failed=0;
+}
+X("key") int d_key(int k,int n){
+    int was=visit!=0;
+    if(!was){reopen();return 2;}
+    if(k==OMK_KEY_DIAL_REAR||k==OMK_KEY_DIAL_FRONT)press_raw((u32)k,n);else K((u32)k);
+    calm();failed=0;return !visit?k==OMK_KEY_OK?3:4:1;
+}
+/* The page's names for the keys: UP DOWN LEFT RIGHT OK MENU INFO BIN REAR FRONT */
+X("code") int d_code(int i){static const u32 k[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_OK,OMK_KEY_MENU,OMK_KEY_INFO,OMK_KEY_DELETE,OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT};return (int)k[i];}
+X("tap") int d_tap(int x,int y){if(!visit){reopen();return 2;}touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_TAP);calm();failed=0;return 1;}
+X("slide") void d_slide(int x0,int y0,int x,int y,int first){if(!visit)return;if(first)touch(x0,y0,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);calm();failed=0;}
+X("lift") void d_lift(int x,int y){if(visit)touch(x,y,OMK_TOUCH_LIFT);calm();}
+X("frame_bytes") int d_bytes(void){return visit&&frame?(int)(64+rd32(frame+12)):0;}
+X("frame_data") u8 *d_data(void){return (u8 *)frame;}
+X("time") void d_time(u32 ms){if(ms>clock_ms)clock_ms=ms;}
+X("wake") int d_wake(void){int w=wake_at!=0;if(w&&visit){wake();calm();}failed=0;return w;}
+X("waits") int d_waits(void){return visit?(int)wake_at:0;}
+X("bad") int d_bad(void){return frames_lost;}
+/* The picture's colours under what Studio is on, as a saved photo gets them: 17 x 17 x 17 places, R << 16 | B and G (Q4) */
+X("colours") struct pc_lut *d_colours(void){
+    struct pc_look was;int rc;
+    d_photo=(omk_photo){.tables=d_ask};photo=&d_photo;ph_m=&d_mem;ph.on=1;ph.info.iso=200;
+    if(!d_have){d_make(d_mem.block,0,0,0,0,100,0,0);pc_load(&was,d_mem.block);pc_photo(d_node,&was,0,PC_NODES);d_have=1;}
+    ph_follow();ph_now=ph_want;
+    for(int i=0;i<6&&(rc=ph_make())<0;i++){step(NULL);if(queued)flush_job();}
+    photo=0;ph.on=0;
+    if(rc!=1){pc_same(d_mem.lut);return d_mem.lut;}
+    pc_table(d_mem.lut,d_node,&d_mem.tables,0,PC_NODES);return d_mem.lut;
+}
+int main(void){return 0;}

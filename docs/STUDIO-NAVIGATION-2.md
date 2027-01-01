@@ -38,3 +38,9 @@ OK to open and MENU to leave. Now two choices, each with two versions (the earli
   last and MENU all come back to it. The slim rail is only there with a tool open, for a finger.
 - **Tools 2**: no choosing screen. Down from a recipe opens the last tool, Down past its last row is the rail, where a turn opens each tool.
   Up past the first row goes to the recipes. The large rail goes.
+
+## After the card (D337)
+
+Actions 1 and Tools 2 were built (D336). The page now runs Studio's own code, compiled to WebAssembly with the host tests' stand-in camera: the
+version on the card, and the owner's next idea (front dial for the actions) with a sweep of every screen's dials, letters and colours.
+Build: `tools/design/nav3/build.sh`. The colours of its photo are approximate; no table of the camera's is in it.

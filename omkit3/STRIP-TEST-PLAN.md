@@ -73,7 +73,7 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 |---|---|
 | rear dial, Left, Right on L | the pick moves by that many places and stops at both ends (HSL's 12 colours go round); no number changes |
 | front dial on L | `value` changes by that many steps and stops at its limits; `row`, `pick` and `param` stay; `dirty` 1 if it changed |
-| front dial where `param` is -1 | nothing changes, `dirty` stays |
+| front dial where `param` is -1 | nothing changes, `dirty` stays; on a line that never has a number (mono Toning, Copy a tool in, Settings, a mode's choices) it goes along as the rear dial does (D337) |
 | Down | the next row; past the last one the row (`rail` 1); on R nothing |
 | Up | the row before; from the first row the lists (`place` 0); on R `rail` 0, the page at the row it was on; where there is no page (Copy a tool in, Undo changes, a mode without settings) the lists |
 | folded: Up, Down or MENU | `fold` 0, all else as before; the front dial still changes the number |
@@ -101,11 +101,12 @@ The tables above are for the tools. In a list the keys are these:
 
 | Input | Expected |
 |---|---|
-| front dial, Left, Right | the next recipe or mode (`item`), stopping at both ends |
+| Left, Right | the next recipe or mode (`item`), stopping at both ends; an action picked is left (`sub` 0) (D337) |
+| front dial | the actions (`sub` 6, `grid` the place, from the first); it stops at the last, and back past the first none is picked (`sub` 0) |
 | rear dial | the next list: Colour, Film, Mono, Camera, Art, stopping at both ends; each list is found where it was left. No picture mode unticked in the camera's menu is in Camera or Art; no Art with every filter unticked (case `unticked-modes`) |
-| Up | the actions (`sub` 6), on the first that can be done; there Up does nothing, Left / Right and the front dial go along, left of the first `grid` -1, the lists; the rear dial changes the list (`sub` 0); Down or MENU closes them |
+| Up | nothing (D337). With an action picked: Down leads back to the recipe, the rear dial changes the list (`sub` 0), MENU closes, OK does it |
 | Down | in the page of the tool entered last (`rail` 0; before there is one HSL, or the mono Tone curve), its first row and place (D336); New recipe in Base; a mode's own settings |
-| INFO | the recipe card (`sub` 7); there the front dial goes through the recipes, INFO, MENU and Down close it |
+| INFO | the recipe card (`sub` 7); there Left and Right go through the recipes, the front dial to the actions, INFO, MENU and Down close it |
 | OK | shoots with it; New recipe: the tools, on Base |
 | trash | the question Delete? on your own; on others "Only your own can be deleted" |
 | MENU | the card or the actions closed; else shooting |
