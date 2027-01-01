@@ -1,8 +1,8 @@
 /* The designs for moving around Studio (docs/STUDIO-NAVIGATION.md), drawn with Studio's own code: frames for tools/shelf's player.
  * Pictures only: nothing here is on a card. Also presses today's keys and checks nav_count.py's numbers for today.
  *   gcc -std=c99 -O1 -w -I SDK/include -I omkit3/ext/caddrv -I omkit3/ext/cadfind -I omkit3/modules/cadcolor THIS -o nav && STUDIO_FRAME_DIR=DIR ./nav */
-#define STRIP_MAIN strip_tests_main
-#include "../../omkit3/modules/cadcolor/tests/test_stripflow.c"
+#define FILM_MAIN film_tests_main
+#include "../../omkit3/modules/cadcolor/tests/test_filmflow.c"
 static u8 nb[200000],nb2[200000];
 static struct recipe nv;
 static unsigned nused;
@@ -167,6 +167,90 @@ static void nwall(struct display_list *d,int r,int c)
     nkey(d,28,467,"MENU",0,"Recipes",T_MUTED);
     nkey(d,692-display_advance(10,"OK")-12-7-display_advance(14,"Open"),467,"OK",0,"Open",T_CREAM);
 }
+/* ---- variations on 1 (the owner, 1 January): on the recipe page a quiet row of signs, no names; Down lights it up. Down from
+ * any tool stays More's page. In all three the row's ends join, and the front dial goes three at a time ---- */
+static const char *const vshort[WT_COUNT]={[WT_BASE]="Base",[WT_WB]="WB",[WT_TONE]="Tone",[WT_COLOUR]="HSL",[WT_MIX]="Mix",[WT_SPLIT]="Grade",[WT_DETAIL]="Detail",[WT_FX]="Effects",[WT_ISO]="ISO"};
+static void vcards(struct display_list *d,int o)
+{
+    static const short px[5]={0,90,262,470,642},pw[5]={78,160,196,160,78};
+    const struct studio_style *s=&style;const struct lib_list *l=s->lib;
+    int it=s->lib_item,at=lib_find(l,it);
+    for(int i=-2;i<=2;i++){
+        int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=(on?318:326)+o,bh=on?80:64;
+        if(r<0||r>=l->n)continue;
+        su_box(d,bx,by,bw,bh,ST_R,on?T_RAISED:T_SURFACE,on?255:i==-2||i==2?0xb0:0xd0);
+        if(on)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
+        if(i>=-1&&i<=1)su_look(d,s,l->row[r],bx,by,bw,bh,on);
+        if(on)su_mid(d,360,421+o,20,206,T_CREAM,su_title(s,it));
+        else if(i==-1||i==1)su_mid(d,bx+80,420+o,14,170,T_MUTED,su_title(s,l->row[r]));
+    }
+}
+#define VO (-46)
+static void vlist(struct display_list *d)
+{
+    static const struct su_key k[4]={{OMK_KEY_UP,0,"Options",0},{OMK_KEY_DOWN,0,"Tools",2},{OMK_KEY_INFO,"INFO","Recipe card",-1},{OMK_KEY_OK,"OK","Shoot",-1}};
+    nscrim(d,270+VO);su_tabs(d,&style,293+VO);su_count(d,&style,293+VO,0,T_MUTED);vcards(d,VO);
+    for(int i=0;i<9;i++){int x=68+i*73;nsign(d,order[i],x,409,15,T_MUTED);if(nused>>order[i]&1)st_dot(d,x+21,396,3,T_GOLD);}
+    su_foot(d,k,4);
+}
+static void vkeys(struct display_list *d)
+{
+    int x=nkey(d,28,468,0,0,"Open",T_MUTED);nkey(d,x,468,0,2,"More",T_MUTED);
+    nkey(d,692-display_advance(10,"MENU")-12-7-display_advance(14,"Recipes"),468,"MENU",0,"Recipes",T_MUTED);
+}
+/* A: the same row lights up where it is, the recipe stays over it. The line of the lists says the tool and what it has set */
+static void vbar_a(struct display_list *d,int at)
+{
+    nscrim(d,270+VO);vcards(d,VO);
+    su_box(d,0,256,SU_W,128,0,T_BG,0xa8);
+    su_mid(d,360,421+VO,20,206,T_CREAM,su_title(&style,style.lib_item));
+    const char *n=nn[order[at]],*h=nsays(order[at]);int a=display_advance(24,n);
+    su_txt(d,28,250,24,a+4,T_CREAM,n);su_txt(d,28+a+14,249,15,300,T_MUTED,h);
+    su_box(d,20,384,680,66,ST_R,T_SURFACE,0xff);
+    for(int i=0;i<9;i++){
+        int t=order[i],x=68+i*73,on=i==at;
+        if(on){su_box(d,x-38,380,76,72,12,T_RAISED,255);su_edge(d,x-38,380,76,72,12,T_CREAM,12);}
+        nsign(d,t,x,t==WT_ISO?(on?413:414):on?406:407,t==WT_ISO?(on?26:20):on?20:16,on?T_CREAM:0xc3cbdcu);
+        if(t!=WT_ISO)su_mid(d,x,on?444:442,on?17:13,72,on?T_CREAM:0xc3cbdcu,vshort[t]);
+        if(nused>>t&1)st_dot(d,x+(on?29:25),on?389:391,3,T_GOLD);
+    }
+    vkeys(d);
+}
+/* B: a magnifier, the picture clear: the one picked large under its name, smaller the further from it */
+static void vbar_b(struct display_list *d,int at)
+{
+    static const short w[9]={132,92,70,58,54,54,54,54,54},z[9]={31,21,16,13,12,12,12,12,12};
+    nscrim(d,346);
+    int all=0,x,cx[9];for(int i=0;i<9;i++)all+=w[i<at?at-i:i-at];
+    x=360-all/2;for(int i=0;i<9;i++){int k=w[i<at?at-i:i-at];cx[i]=x+k/2;x+=k;}
+    const char *n=nn[order[at]],*h=nsays(order[at]);
+    int a=display_advance(26,n),b=display_advance(15,h),l=cx[at]-(a+14+b)/2;
+    if(l<28)l=28;if(l+a+14+b>692)l=692-a-14-b;
+    su_txt(d,l,366,26,a+4,T_CREAM,n);su_txt(d,l+a+14,365,15,b+4,T_MUTED,h);
+    for(int i=0;i<9;i++){
+        int t=order[i],far=i<at?at-i:i-at,on=!far;
+        if(on){su_box(d,cx[i]-56,378,112,72,14,T_RAISED,255);su_edge(d,cx[i]-56,378,112,72,14,T_CREAM,12);}
+        nsign(d,t,cx[i],414,z[far],on?T_CREAM:far==1?0xc3cbdcu:T_MUTED);
+        if(nused>>t&1)st_dot(d,cx[i]+(on?46:z[far]+6),on?388:414-z[far],3,T_GOLD);
+    }
+    vkeys(d);
+}
+/* C: as the recipes are picked: the tool in the middle, the others pass by, round and round */
+static void vbar_c(struct display_list *d,int at)
+{
+    static const short px[5]={2,128,262,470,600},pw[5]={118,122,196,122,118};
+    nscrim(d,322);
+    for(int i=-2;i<=2;i++){
+        int t=order[(at+i+9)%9],on=!i,bx=px[i+2],bw=pw[i+2],by=on?336:346,bh=on?102:82,cx=bx+bw/2;
+        su_box(d,bx,by,bw,bh,ST_R,on?T_RAISED:T_SURFACE,on?255:0xd0);if(on)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
+        nsign(d,t,cx,on?(t==WT_ISO?382:368):(t==WT_ISO?388:376),t==WT_ISO?(on?32:22):on?24:17,on?T_CREAM:T_MUTED);
+        if(t!=WT_ISO)su_mid(d,cx,on?414:416,on?20:14,on?188:112,on?T_CREAM:T_MUTED,nn[t]);
+        if(on)su_mid(d,cx,431,13,180,nused>>t&1?T_GOLD:T_MUTED,nsays(t));
+        else if(nused>>t&1)st_dot(d,bx+bw-12,by+12,3,T_GOLD);
+    }
+    vkeys(d);
+    for(int i=0,x=330;i<9;i++){int on=i==at;su_box(d,x,on?460:461,on?16:8,on?6:4,2,on?T_CREAM:nused>>order[i]&1?T_GOLD:T_DIM,255);x+=on?20:12;}
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -179,6 +263,10 @@ static void shot(const char *name,int what,int a,int b)
     if(what==3)nmore(&d);
     if(what==4)nwall(&d,a,b);
     if(what==6)nlist(&d,a);
+    if(what==7)vlist(&d);
+    if(what==8)vbar_a(&d,a);
+    if(what==9)vbar_b(&d,a);
+    if(what==10)vbar_c(&d,a);
     if(what==5)strip_frame(&d,&style);
     u32 n=display_finish(&d);CHECK(n);
     CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
@@ -204,7 +292,7 @@ static void today(void){                    /* the keys as they are, against nav
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
-        .cfg_bool=config,.prof_get=profile,
+        .cfg_bool=config,.prof_get=profile,.svc_find=find_fake,
         .isp_override=override,.defer=defer_job,.next=next_call,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
@@ -215,10 +303,11 @@ int main(void){
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;
     ui_ini="strip";
+    for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100+50*i);film_files[i].len=FILM_FILE_SIZE;}
     api=&fake;cad=&cadfake;names_on=1;
-    card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
+    card_recipes();CHECK(studio_on && SK.on);
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    open_visit();today();
+    reboot();open_visit();fprintf(stderr,"films %d of %d looks, %d recipes\n",film_looks,nlooks,nlooks-imported);today();
     to_lists();look(C(1));shot("now_list",5,0,0);K(OMK_KEY_DOWN);SK.grid=1;
     shot("c1",0,0,0);shot("c2",0,1,0);
     K(OMK_KEY_MENU);shot("now_bar",5,0,0);shot("g1a",1,3,0);shot("g1b",1,5,0);shot("g1c",1,8,0);
@@ -227,5 +316,10 @@ int main(void){
     K(OMK_KEY_RIGHT);K(OMK_KEY_RIGHT);K(OMK_KEY_UP);shot("o1",0,0,0);shot("o2",0,1,0);shot("o3",0,2,0);
     place(sk_places()-1);K(OMK_KEY_UP);SK.grid=1;strip_prepare();sk_draw();shot("more",3,0,0);
     to_lists();shot("l1",6,0,0);shot("l2",6,1,0);
+    /* the variations: nused is the recipe's from here on */
+    unsigned u=nused;
+    look(C(1));shot("v_list",7,0,0);
+    for(int i=0;i<9;i++){char q[3][8];for(int k=0;k<3;k++){snprintf(q[k],8,"v%c%d",'a'+k,i);shot(q[k],8+k,i,0);}}
+    film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }

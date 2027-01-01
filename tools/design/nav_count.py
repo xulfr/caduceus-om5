@@ -25,6 +25,13 @@ def one(s):                              # the growing bar: Down from any tool t
     return [('bar', j) for j in (i - 1, i + 1) if 1 <= j <= 9] + [('m', 0), ('done', T[i - 1])] if k == 'bar' else grid(i, ('bar', 4))
 
 
+def joined(s):                           # the variations on one: the ends join, the front dial goes three at a time
+    k, i = s
+    if k == 'm':
+        return grid(i, ('bar', 4))
+    return [('bar', (i - 1 + d) % 9 + 1) for d in (-1, 1, -3, 3)] + [('m', 0), ('done', T[i - 1])]
+
+
 def two(s):                              # groups: rear the group (its first), front along all of them; Down as in one
     k, i = s
     if k == 'm':
@@ -59,9 +66,10 @@ def count(step, start, to_bar):              # to_bar: today Down opens HSL and 
 
 
 if __name__ == '__main__':
-    c = [count(today, ('bar', 4), 2), count(one, ('bar', 4), 1), count(two, ('bar', FLAT.index('HSL')), 1), count(three, ('w', (0, 3)), 1)]
+    c = [count(today, ('bar', 4), 2), count(one, ('bar', 4), 1), count(two, ('bar', FLAT.index('HSL')), 1), count(three, ('w', (0, 3)), 1),
+         count(joined, ('bar', 4), 1)]
     c[0]['HSL'] = 1
-    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}")
+    print(f"{'':16}{'today':>7}{'1':>5}{'2':>5}{'3':>5}{'A-C':>5}")
     for n in T + A:
         print(f'{n:16}' + f'{c[0][n]:7}' + ''.join(f'{x[n]:5}' for x in c[1:]))
     for name, l in (('tools', T), ('More', A)):

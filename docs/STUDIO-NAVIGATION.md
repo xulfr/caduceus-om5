@@ -20,27 +20,39 @@ Key presses and dial clicks from a recipe in the list (`tools/design/nav_count.p
 the designs' come from a model of their keys). New, Favourite, Rename, Delete and Photo are also in the list's Options, which is shorter and stays.
 
 ```
-                  today    1    2    3
-Base                  6    5    3    5
-White balance         5    4    3    4
-Tone curve            4    3    4    3
-HSL                   1    2    2    2
-Channel mix           4    3    3    3
-Colour grade          5    4    4    4
-Detail                6    5    3    5
-Effects               7    6    4    4
-ISO                   8    7    4    3
-New from this        10    3    3    4
-Copy a tool in       11    4    4    5
-Undo changes         12    5    5    5
-Recipe card          13    6    6    4
-Favourite            12    5    5    5
-Rename               11    4    4    5
-Delete               12    5    5    6
-Settings             13    6    6    6
-Photo                14    7    7    5
-average, tools      5.1  4.3  3.3  3.7
-average, More      12.0  5.0  5.0  5.0
+                  today    1    2    3  A-C
+Base                  6    5    3    5    3
+White balance         5    4    3    4    4
+Tone curve            4    3    4    3    3
+HSL                   1    2    2    2    2
+Channel mix           4    3    3    3    3
+Colour grade          5    4    4    4    4
+Detail                6    5    3    5    3
+Effects               7    6    4    4    4
+ISO                   8    7    4    3    4
+New from this        10    3    3    4    3
+Copy a tool in       11    4    4    5    4
+Undo changes         12    5    5    5    5
+Recipe card          13    6    6    4    6
+Favourite            12    5    5    5    5
+Rename               11    4    4    5    4
+Delete               12    5    5    6    5
+Settings             13    6    6    6    6
+Photo                14    7    7    5    7
+average, tools      5.1  4.3  3.3  3.7  3.3
+average, More      12.0  5.0  5.0  5.0  5.0
 ```
 
 Pictures: `tools/design/nav_designs.c` draws the frames with Studio's own code, `nav_sheet.cjs` the sheets. Not worked out yet: the black and white tools' groups, the camera modes' bar, touch.
+
+## Variations on design 1 (1 January 2027)
+
+The owner chose the direction of design 1, liked Down from any tool to More, and asked for icons alone on the recipe page that light up
+when the tools are chosen. The recipe page's row hides 46 px more of the picture than today. In all three the row's ends join, and the
+front dial goes three tools at a time (today it does nothing on the bar); the rear dial, Left and Right go one at a time.
+
+- **A, lights up where it is**: the recipe stays above, dimmed; every tool gets its name. Recommended.
+- **B, a magnifier**: the recipes go, the picture is clearest; only the picked tool is named.
+- **C, a carousel**: the picked tool in the middle as the recipes are; five of the nine in sight.
+
+Column A-C above is for all three. On Film the row has no lit tools: a film has no recipe until it is edited.
