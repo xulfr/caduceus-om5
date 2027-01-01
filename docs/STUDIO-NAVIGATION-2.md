@@ -25,3 +25,16 @@ Colour grade 60 / 63 / 63 / 63.
 
 Open: whether the camera draws readouts of its own along the top in Studio (C); actions on an unsaved draft (today going back to the
 lists saves it first).
+
+## Round two, on B (1 January)
+
+The owner chose B for the actions beside the lists. Two faults of the prototype: to reach the actions of a Colour recipe one had to walk
+through Film, Mono, ... and change the list on the way; and the rail was large from a recipe but slim after MENU from a tool, with only
+OK to open and MENU to leave. Now two choices, each with two versions (the earlier prototype is this file's first commit):
+
+- **Actions 1, recommended**: the rear dial is the lists, from anywhere. Up lands on New, the first action; Left from New steps onto the list's tab.
+- **Actions 2**: the same keys; on Up the other lists go and the icons become words, on the same line.
+- **Tools 1, recommended**: choosing a tool is always the large rail on a clear photo. Down or OK opens; Up above the first row, Down below the
+  last and MENU all come back to it. The slim rail is only there with a tool open, for a finger.
+- **Tools 2**: no choosing screen. Down from a recipe opens the last tool, Down past its last row is the rail, where a turn opens each tool.
+  Up past the first row goes to the recipes. The large rail goes.
