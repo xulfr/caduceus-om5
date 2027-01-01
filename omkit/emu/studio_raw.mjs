@@ -107,7 +107,7 @@ const quiet = (name) => { steps('wait:1500'); check(`${name}: no message`, messa
 const TOLD = { layout: [1, 1, 0], take: 1, images: 3536, files: false };       // 560 blocks of 72064 bytes
 // all of it back, and the layout the picture modes' own again (0x6031a179's): asked for, in force at the next use of the heap
 const FREE = { layout: [2, 1, 0], take: 0, images: 4096, files: true };
-// Studio open, the look list, its second recipe, the newest photo (the rear dial: past Mono and Film; the front dial: the actions, Photo is the fifth; D337)
+// Studio open, the look list, its second recipe, the newest photo (the rear dial: past Art and Mono; the front dial: the actions, Photo is the fifth; D337)
 const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 main_dial:+1 wait:300 main_dial:+4 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:1000 right wait:1000 main_dial:+1 wait:300 main_dial:+4 wait:300 ok wait:1000';
 const load = (name) => {
   const m = wait(0, name), b = read(m.arg, 12), node = read(b.readUInt32LE(0), 0x60);
@@ -189,19 +189,19 @@ try {
   // the lists: another recipe, and one more while the camera develops, made after it
   steps('ok wait:500 right wait:300 shot:5-turned.png');
   m = make('the next recipe', [11, 1]);
-  steps('sub_dial:-2 wait:2000');         // past Film
+  steps('sub_dial:-1 wait:2000');
   check('one at a time', message(), null);
   answer(m, 0);
   m = make('a monochrome one', [12, 1]);
   answer(m, 0);
   steps('wait:2500 shot:6-mono.png');
-  steps('sub_dial:-1');
+  steps('sub_dial:-1 wait:300 sub_dial:-1');  // past Art
   answer(make('a picture mode of the camera', [2, 0]), 0);
-  steps('wait:2500 sub_dial:-1');
+  steps('wait:2500 sub_dial:+1');
   quiet('an ART filter is the photo as it was taken');
 
   // a half-press while the camera develops: the memory stays until it is done, then all of it goes back
-  steps('sub_dial:+4 wait:300');
+  steps('sub_dial:+1 wait:300 sub_dial:+1 wait:300');
   m = wait(2, 'the last one');
   steps('s1 wait:1500');
   check('left while it develops', books(), TOLD);
@@ -216,7 +216,7 @@ try {
   check('all given back', books(), FREE);
 
   // left while it reads: the camera's own reading is told to stop
-  steps(OPEN);
+  steps(OPEN.replace('sub_dial:+3 ', ''));          // it opens on Colour now, where it was left; the lists go round (D430)
   ({ m, h } = load('the second visit'));
   steps('s1 wait:1000');
   check('left while it reads', books(), TOLD);

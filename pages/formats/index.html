@@ -358,6 +358,18 @@ Caduceus-BW Red Filter: &lt;code&gt;
 <td>what Studio mixed the colour recipe above from. Studio's alone: keep it as it is, drop it when the recipe changes</td>
 </tr>
 <tr>
+<td><code># Favourites</code>, <code># Group NAME</code></td>
+<td>a group of Studio's (CADCOLOR 0.88, D430; not camera-tested): then for each thing in it a tab and <code>Recipe: NAME</code>, <code>Film: NAME</code>, <code>Mono: NAME</code> or <code>Mode: NAME</code>. Up to six with a name, 200 things in all</td>
+</tr>
+<tr>
+<td><code># Off the lists</code>, <code># Edited films</code></td>
+<td>the same make: films removed from Studio's lists, and films whose place a recipe of the same name has taken</td>
+</tr>
+<tr>
+<td><code># As it came Caduceus NAME: CODE</code></td>
+<td>a recipe that brought its film, before it was changed in the camera: what Restore goes back to</td>
+</tr>
+<tr>
 <td>in front of a recipe</td>
 <td>the number of the save it was last changed in, then <code>*</code> for a favourite, then a space. All of it may be missing</td>
 </tr>
@@ -367,7 +379,7 @@ Caduceus-BW Red Filter: &lt;code&gt;
 </tr>
 </tbody>
 </table></div>
-<p>Lines end in CR LF (LF is read too). A byte order mark, empty lines and other <code>#</code> lines are passed over. Order is the list's order. Up to 100 of
+<p>Lines end in CR LF (LF is read too). A byte order mark, empty lines and other <code>#</code> lines are passed over. A Studio before 0.88 drops the lines about groups when it saves. LookLab keeps them and follows a renamed recipe. Order is the list's order. Up to 100 of
 each kind. A name used twice gets a number. A file typed by hand, with no first or last line, is read as well.</p>
 <h4 id="a-film-in-the-file">A film in the file</h4>
 <p>A recipe names its film by a number. For OM Kit's own films that is the CRC-32 of the file's name in <code>OMKIT\FILMLOOK</code>; for a film in this file it is the
