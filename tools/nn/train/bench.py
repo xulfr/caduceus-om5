@@ -19,7 +19,7 @@ SHOW = ('found', 'found at 5 %', 'found under 48', 'all', 'small', 'medium', 'la
 
 def network(path, device):
     state = torch.load(path, map_location=device, weights_only=True)
-    n = m.Detector().to(device).eval()
+    n = m.Detector(m.wider(m.times(state))).to(device).eval()
     m.load(n, state)
     if len(state['parts.h8.conv.bias']) <= m.net.SIDE:         # a network without the birds' heads
         run = lambda im: {h: v[:, :m.net.HEAD] for h, v in n(im).items()}     # noqa: E731

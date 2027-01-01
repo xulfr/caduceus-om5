@@ -325,6 +325,8 @@ def main():
     a.add_argument('--small', type=float, default=0, help='more weight on small birds: (96 / size) to this power, up to 3')
     a.add_argument('--near', type=float, default=0.35, help='the share of closer looks')
     a.add_argument('--echo', type=int, default=1, help='steps for each batch decoded')
+    a.add_argument('--wide', type=int, default=1, help='a network so many times wider, to teach the real one')
+    a.add_argument('--teacher', type=Path, help='the best.pt of such a one: learn from it beside the marked pictures')
     a.add_argument('--weights', type=Path, help='how often each picture comes (weigh.py)')
     a.add_argument('--start', type=Path, help="a trained network's best.pt to begin with")
     a = a.parse_args()
@@ -339,7 +341,12 @@ def main():
     held = {k: Pictures(a.data, 'validation', False, near=k == 'near') for k in ('whole', 'near')}
     kw = dict(num_workers=a.workers, pin_memory=device == 'cuda', persistent_workers=False)
     held = {k: DataLoader(v, a.batch, **kw) for k, v in held.items()}
-    net_ = m.Detector().to(device, memory_format=torch.channels_last)
+    net_ = m.Detector(m.wider(a.wide)).to(device, memory_format=torch.channels_last)
+    teacher = None
+    if a.teacher:
+        state = torch.load(a.teacher, map_location=device, weights_only=True)
+        teacher = m.Detector(m.wider(m.times(state))).to(device, memory_format=torch.channels_last).eval().requires_grad_(False)
+        teacher.load_state_dict(state)
     decay = [p for p in net_.parameters() if p.ndim > 1]
     rest = [p for p in net_.parameters() if p.ndim <= 1]
     best = torch.optim.AdamW([{'params': decay, 'weight_decay': 0.02}, {'params': rest, 'weight_decay': 0}], a.rate)
@@ -377,10 +384,13 @@ def main():
             im = im.float().to(memory_format=torch.channels_last)
             with torch.autocast(device, torch.bfloat16, enabled=device == 'cuda'):
                 heads = net_(im)
+                shown = teacher(im) if teacher else None
             parts = m.loss(heads, b[..., :4], b[..., 4] > 0, weight=a.fit, small=a.small)
             eye = m.eye_loss(heads, e[..., :3], b[..., :4] * (b[..., 5:6] == 0))
             skull = m.skull_loss(heads, d[..., :3], b[..., :4] * (b[..., 6:7] == 0))
             total = parts[0] + a.eye * eye + a.head * skull
+            if teacher:
+                total = total + m.taught(heads, shown)
             best.zero_grad(set_to_none=True)
             total.backward()
             torch.nn.utils.clip_grad_norm_(net_.parameters(), 10.0)

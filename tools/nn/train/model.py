@@ -3,6 +3,7 @@
 Boxes (D171): a cell of a head with `s` picture pixels a cell, in column i and row j, gives
     centre x = (i + 0.5 + dx) * s,  centre y = (j + 0.5 + dy) * s,  width = w^2 * s,  height = h^2 * s,  score = sigmoid"""
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import torch
@@ -201,6 +202,41 @@ def load(net_, state):
         else:
             have[k] = v
     net_.load_state_dict(have)
+
+
+def wider(times):
+    """The network with more channels, too slow for the camera: a teacher for the one that is not (train.py --teacher)"""
+    return [n if n.name in net.HEADS else replace(n, out=n.out * times) for n in net.BIRD]
+
+
+def times(state):
+    """How many times wider than the camera's the network of these weights is"""
+    return len(state['parts.s1.conv.weight']) // net.BIRD[0].out
+
+
+def taught(heads, teacher):
+    """How far a network is from its teacher, cell by cell: both have the same cells, so what the teacher says needs no
+    matching. Also of use where nobody marked a bird, and on cells that are only nearly right"""
+    def sure(mine, its):                     # as the quality focal loss: what is already right counts little
+        p = its.sigmoid()
+        return (F.binary_cross_entropy_with_logits(mine, p, reduction='none') * (mine.sigmoid() - p).abs() ** 1.5).sum()
+    s, b, _, _ = decode(heads)
+    ts, tb, _, _ = decode(teacher)
+    w = ts.sigmoid() ** 2
+    w = w * (w > 0.01)
+    total = w.sum().clamp(1)
+    out = sure(s, ts) / total + 2 * ((1 - overlap(b, tb, complete=True)) * w).sum() / total
+    step = net.HEADS[net.EYES]
+    for cells, weight in ((eye_cells, 0.5), (skull_cells, 0.3)):
+        (e, at, *more), (te, tat, *tmore) = cells(heads), cells(teacher)
+        w = te.sigmoid() ** 2
+        w = w * (w > 0.01)
+        total = w.sum().clamp(1)
+        off = F.smooth_l1_loss(at / step, tat / step, reduction='none', beta=0.2).sum(-1)
+        if cells is skull_cells:
+            off = off + 0.5 * F.smooth_l1_loss((more[0] + 1e-3).sqrt(), (tmore[0] + 1e-3).sqrt(), reduction='none', beta=0.2)
+        out = out + weight * (sure(e, te) + (off * w).sum()) / total
+    return out
 
 
 def nms(scores, boxes, least=0.05, same=0.5, most=100):
