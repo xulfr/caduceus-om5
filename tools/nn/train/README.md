@@ -96,6 +96,42 @@ $env:PYTHONPATH = "C:\fenykl\py"
 C:\birdenv\Scripts\python ..\package_check.py C:\birdrun C:\path\to\a\picture.jpg
 ```
 
+## 5. What made it better (2027-01-01)
+
+The model of 2026-12-31 was taken further in three steps. All measured on the same 6,000 test pictures as the camera sees them
+(`bench.py`), at the score that 13 % of the pictures without a bird pass:
+
+| | First | Step 1 | Step 3 | The teacher |
+|---|---|---|---|---|
+| Bird found, whole picture | 81.2 % | 86.0 % | 89.9 % | 95.2 % |
+| Bird found, close-up pass | 62.7 % | 69.4 % | 73.6 % | 84.6 % |
+| AP50, whole | 0.698 | 0.731 | 0.779 | 0.869 |
+
+```powershell
+# the birds' heads, by the same two vision models as the eyes (about 2 hours each), and small copies to load faster
+C:\birdenv\Scripts\python eyes.py point C:\birds --what heads --model Qwen/Qwen3-VL-4B-Instruct --batch 24
+C:\birdenv\Scripts\python eyes.py point C:\birds --what heads --doubt --model allenai/Molmo3-4B --batch 16
+C:\birdenv\Scripts\python eyes.py join C:\birds --what heads
+C:\birdenv\Scripts\python small.py C:\birds
+# 1. from the first model, with views like the camera's, more weight on small birds and on boxes that fit (4.5 hours)
+C:\birdenv\Scripts\python train.py C:\birds C:\run2 --epochs 75 --echo 2 --small 0.5 --fit 4 --start C:\birdrun\best.pt
+# 2. a network five times as wide, too slow for the camera (3.5 hours), and which pictures the small one gets wrong
+C:\birdenv\Scripts\python train.py C:\birds C:\teacher --epochs 60 --wide 5 --small 0.5 --fit 4
+C:\birdenv\Scripts\python weigh.py C:\birds C:\run2 C:\weights.json
+# 3. the small one learns from the wide one (4 hours; its best epoch was the 30th)
+C:\birdenv\Scripts\python train.py C:\birds C:\run3 --epochs 60 --echo 2 --small 0.5 --fit 4 --start C:\run2\best.pt --weights C:\weights.json --teacher C:\teacher\best.pt
+C:\birdenv\Scripts\python bench.py C:\birds C:\birdrun C:\run2 C:\run3 C:\teacher
+```
+
+Step 1 began from a 10-epoch trial with the same settings, not from the first model itself. `bench.py` prints `least`, the score at
+which a subject should start (FIND_START): it moves from model to model, so take it over with each. It was 0.11, 0.22 and -0.08.
+Do not measure or export while a training runs: the memory runs out and the training stops.
+
+`h8` has 12 channels since step 1, the last four for the head, and BIRD.BIN has HED1 at 216: the camera's reader must know both.
+
+An animal detector is the same with other pictures: `data.py C:\animals --group animals --have C:\birds`, then `small.py` and
+`train.py` on `C:\animals`. It has no eyes or heads.
+
 ## Licences
 
 Only Open Images V7 is used: annotations CC BY 4.0, pictures listed as CC BY 2.0. `C:\birds\*-credits.csv` names each picture's
