@@ -107,8 +107,8 @@ const quiet = (name) => { steps('wait:1500'); check(`${name}: no message`, messa
 const TOLD = { layout: [1, 1, 0], take: 1, images: 3536, files: false };       // 560 blocks of 72064 bytes
 // all of it back, and the layout the picture modes' own again (0x6031a179's): asked for, in force at the next use of the heap
 const FREE = { layout: [2, 1, 0], take: 0, images: 4096, files: true };
-// Studio open, the look list, its second recipe, the newest photo (the rear dial: past Mono and Film)
-const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:1000 main_dial:+1 wait:1000 up wait:300 up wait:300 main_dial:+1 wait:300 ok wait:1000';
+// Studio open, the look list, its second recipe, the newest photo (the rear dial: past Mono and Film; the front dial: the actions, Photo is the fifth; D337)
+const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 main_dial:+1 wait:300 main_dial:+4 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:1000 right wait:1000 main_dial:+1 wait:300 main_dial:+4 wait:300 ok wait:1000';
 const load = (name) => {
   const m = wait(0, name), b = read(m.arg, 12), node = read(b.readUInt32LE(0), 0x60);
   check(`${name}: a RAW, whole`, [b.readUInt32LE(4), node.readUInt16LE(38), node.readUInt32LE(64)], [6, 2, orf.length]);
@@ -141,7 +141,7 @@ try {
     const still = { take: 0, images: 4096 }, taken = () => { const b = books(); console.log(`  the camera's books: ${JSON.stringify(b)}`); return { take: b.take, images: b.images }; };
     steps(OPEN);
     quiet('the photo opened');
-    steps('ok wait:500 main_dial:+1 wait:2500');
+    steps('ok wait:500 right wait:2500');
     quiet('at rest');
     check('nothing taken', taken(), still);
     steps('s1 wait:1500');
@@ -187,7 +187,7 @@ try {
   steps('sub_dial:+1 wait:2500');
 
   // the lists: another recipe, and one more while the camera develops, made after it
-  steps('ok wait:500 main_dial:+1 wait:300 shot:5-turned.png');
+  steps('ok wait:500 right wait:300 shot:5-turned.png');
   m = make('the next recipe', [11, 1]);
   steps('sub_dial:-2 wait:2000');         // past Film
   check('one at a time', message(), null);
