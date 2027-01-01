@@ -1,9 +1,7 @@
-{"name": "gen-recipe-ok", "about": "On the recipe card OK shoots (D90), also when the actions opened it; the trash asks to delete",
+{"name": "gen-recipe-ok", "about": "On the recipe card OK shoots (D90)",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
-  ["up", {"sub": 6}],
-  ["on:item,4", {"grid": 4}],
-  ["ok", {"sub": 7}],
+  ["info", {"sub": 7}],
   ["main+1", {"sub": 7, "item": 1}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}]

@@ -1,15 +1,15 @@
-{"name": "gen-ok-rail", "about": "OK on the tools' row opens the tool (D321), and from its page it shoots",
+{"name": "gen-ok-rail", "about": "OK on the tools' row goes into the page, and from there it shoots",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
-  ["down", {"rail": 1, "place": 4}],
-  ["ok", {"rail": 0, "place": 4, "visit": 1}],
+  ["down", {"rail": 0, "place": 4}],
   ["menu", {"rail": 1, "place": 4}],
-  ["ok", {"rail": 0, "visit": 1}],
+  ["ok", {"rail": 0, "place": 4, "visit": 1}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}],
   ["ok", {"state": "0x403"}],
   ["ok", {"state": "0x418", "visit": 2}],
   ["wait:900", {"kind": 0}],
-  ["down", {"rail": 1}],
+  ["down", {"rail": 0}],
+  ["menu", {"rail": 1}],
   ["s1", {"visit": 0, "state": "0x108"}]
  ]}

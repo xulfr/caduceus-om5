@@ -74,7 +74,7 @@ const STRIP = ['magic', 'magic2', 'seq', 'visit', 'kind', 'place', 'rail', 'fold
   'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits', 'film',
   'photo', 'photoNum', 'photoSeen', 'iso', 'isoYours', 'adds'];
 let stripAt = 0;
-const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item', 'key', 'wheel'];
+const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item', 'key', 'wheel', 'act', 'home'];
 // on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one; the rear dial's own sliders, on Detail, are not found). The area by name, so
 // that a test does not depend on where a control is drawn
 const stripAreas = () => {

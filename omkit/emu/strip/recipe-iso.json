@@ -4,7 +4,6 @@
   ["wait:600", {"iso": 2048}],
   ["turn:sub+2", {"kind": 0}],
   ["main+1", {"item": 1, "iso": 2048}],
-  ["down", {}],
   ["on:rail,9", {"tool": 8}],
   ["on:item,5", {"value": 5}],
   ["wait:1200", {"iso": 2048, "isoYours": -1}],

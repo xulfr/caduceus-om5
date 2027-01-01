@@ -12,16 +12,17 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 |---|---|
 | Front dial, Left / Right | choose a recipe |
 | Rear dial | Colour, Film, Mono, Camera, Art. Film has the film presets, which never change; Colour and Mono have your own recipes. Camera and Art hold the picture modes ticked in the camera's own menu |
-| Up | what you can do with it: **New from this**, **Rename**, **Delete**, **Favourite**. Up again: **Recipe card**, **Photo**, **Add recipes** (the starters, and looks from an OM-3 or E-P7 card), **Settings**. OK does the one picked |
-| Down | edit: the tools |
+| Up | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Favourite**, **Delete**, **Photo**, **Add recipes** (the starters, and looks from an OM-3 or E-P7 card), **Settings**. Left / Right or the front dial picks, OK does it |
+| Down | edit: the tool you used last |
 | INFO | recipe card |
 | OK | use it and shoot |
 | MENU, half-press | back to shooting |
 
-Studio is in layers, and the white tab shows what is picked. **Down** goes deeper, **Up** and **MENU** go back: a recipe, the row of
-tools, a tool. On the row of tools the rear dial or Left / Right goes one along and the front dial three; the two ends join. **OK** or
-**Down** opens the tool. At the end of the row are **Copy in** (one tool's settings from another recipe) and **Undo** (everything since
-you opened the recipe). A gold dot marks the tools that a recipe uses.
+The white line shows where the keys are. Above the recipes are the lists and the signs, below them the tools, and **Up** and **Down**
+go from one to the next. With a tool open the tools stay along the bottom: tap another and it opens. With the keys, **MENU** or **Down** past
+the last row goes to the tools, either dial or Left / Right goes along them, and **Up** or **OK** goes in. **Up** from a tool's first row, or
+a tap on the recipe's name, is back at the recipes. At the end are **Copy in** (one tool's settings from another recipe) and **Undo**
+(everything since you opened the recipe). A gold dot marks the tools that a recipe uses.
 
 In a tool: **INFO** changes the view, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
 dial has one. Everything also works by touch.
@@ -79,7 +80,7 @@ changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a
 
 ## A saved photo instead of Live View
 
-In the recipe list press **Up** twice and choose **Photo**. Studio shows the newest JPEG of
+In the recipe list press **Up** and choose **Photo**. Studio shows the newest JPEG of
 the card; the front dial goes to older ones, the rear dial between Live View and the photo. Press OK and choose or edit recipes: the photo
 follows. The file on the card is never changed. Next time Studio opens on Live View again.
 

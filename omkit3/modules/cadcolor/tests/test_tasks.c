@@ -110,7 +110,7 @@ static void waking_flow(void){
     to_lists();rest();
     /* the second change waits behind the first; the black and white list is open when the card is free */
     look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);rail();CHECK(archive_job==1);
-    K(OMK_KEY_DOWN);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
+    K(OMK_KEY_UP);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
     K(OMK_KEY_MENU);if(sk_lib())rear(1);
     for(int i=0;i<12&&(wake_at||queued);i++){step(0);if(queued)flush_job();if(wake_at)wake();}
     CHECK(!ws_commit_due&&!archive_job&&!wsd.dirty);
@@ -124,7 +124,7 @@ static void open_and_turn(void){int j=archive_job;in_key=1;open_visit();press_ra
 static void left_flow(void){
     open_visit();to_lists();wipe();look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
     int n=(int)library.count;static struct recipe want;
-    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_DOWN);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);
     for(int i=0;i<3;i++){step(0);if(queued)flush_job();}
     busy=0;for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
@@ -132,7 +132,7 @@ static void left_flow(void){
     open_visit();CHECK(!wsd.dirty&&!archive_job);rest();to_lists();rest();
     /* Studio opened again just as the core task takes the first save's end over: taken over once, by one of them */
     look(C(0));tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);n=(int)library.count;
-    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_DOWN);front(1);ws_value(&wsd,&want);
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);
     shelf_over(visit,OMK_VISIT_END_LEAVE,0);busy=0;claim_in=open_and_turn;claims=0;
     for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
     CHECK(!claim_in&&visit&&claims==1);rest();to_lists();rest();CHECK(!archive_job&&!wsd.dirty&&!ws_commit_due);
@@ -266,7 +266,7 @@ static void mono_wipe(void){
     while(MMADE>0){u32 n=mono_lib.count;mono_look_to(M((int)n-1));K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,n-1);if(mono_lib.count!=n-1)break;}
 }
 static int mono_left_at(int i,int by){      /* mono recipe i's highlights moved by `by`; the write fails */
-    mono_look_to(i);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE);K(OMK_KEY_DOWN);
+    mono_look_to(i);tool(MT_TONE);
     front(by);CHECK(mono.dirty);int v=mono.draft.v[MC_SHADOW];failed_leave();CHECK(mono_at(&mono_lib,i)->v[MC_SHADOW]!=v);return v;
 }
 static void mono_aside_flow(void){

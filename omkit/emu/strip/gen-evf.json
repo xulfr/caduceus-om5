@@ -1,7 +1,6 @@
 {"name": "gen-evf", "about": "The EVF with Studio up: the strip stays and answers keys",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
-  ["down", {"rail": 1}],
   ["on:rail,4", {"place": 4, "value": 1}],
   ["eye:1", {"visit": 1, "place": 4}],
   ["main+1", {"value": 2}],

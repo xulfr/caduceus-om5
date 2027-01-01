@@ -66,7 +66,7 @@ static void tabs_flow(void){
     film(0);CHECK(!mono_visit);snapshot("films");
     CHECK(!(SK.can>>SI_FAV&1) && (SK.can>>SI_NEW&1) && !(SK.can>>SI_DELETE&1) && !(SK.can>>SI_RENAME&1));
     K(OMK_KEY_INFO);CHECK(SK.sub==SB_CARD);snapshot("film_card");K(OMK_KEY_INFO);
-    K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS);rear(1);snapshot("film_options");K(OMK_KEY_MENU);
+    K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS);front(1);snapshot("film_options");K(OMK_KEY_MENU);
     K(OMK_KEY_DELETE);CHECK(!SK.sub && !strcmp(style.message,"Films stay as they are"));
     CHECK(tap(HIT_VIEW,2,-1));EQ(lib.tab,LT_MONO);CHECK(tap(HIT_VIEW,1,-1));EQ(lib.tab,LT_FILM);
 }
@@ -82,7 +82,7 @@ static void apply_flow(void){
     CHECK(wb_mode==rx_wb_camera(RXW_DAYLIGHT));
     open_visit();EQ(lib.tab,LT_FILM);EQ(style.lib_item,FILM(1));EQ(style.applied_item,FILM(1));K(OMK_KEY_MENU);
     /* opened for editing and left as it is: the same */
-    open_visit();K(OMK_KEY_DOWN);CHECK(!sk_lib());K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);EQ(library.count,0);CHECK(as_film(0) && held[0].index==FILM(1)+1);
+    open_visit();K(OMK_KEY_DOWN);CHECK(!sk_lib());K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);EQ(library.count,0);CHECK(as_film(0) && held[0].index==FILM(1)+1);
     /* a C1-C4 recall or a power-off: the state gives the film back, at another place of the list too */
     struct cm_state s;state_get(0,&s);
     for(int k=0;k<2;k++){

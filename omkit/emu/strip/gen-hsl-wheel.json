@@ -1,7 +1,6 @@
 {"name": "gen-hsl-wheel", "about": "HSL, the wheel (D104): the rear dial the hue, the front dial the saturation, Down the lightness, touch",
  "steps": [
   ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
-  ["down", {"rail": 1}],
   ["on:rail,4", {"place": 4, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 3}],
   ["info", {"view": 1}],
   ["info", {"view": 2, "row": 0, "pick": 0, "param": 0}],
@@ -141,7 +140,7 @@
   ["down", {"row": 1}],
   ["menu", {"rail": 1}],
   ["delete", {"message": "Reset"}],
-  ["down", {"rail": 0}],
+  ["up", {"rail": 0}],
   ["on:view,0", {"view": 0}],
   ["menu", {"rail": 1, "place": 4}],
   ["menu", {"place": 0, "rail": 0, "visit": 1}],

@@ -1,6 +1,6 @@
 # Test plan: the Studio strip in OM-Emu
 
-For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D101, its sections D321 to D323)
+For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D101, its sections D336)
 and needs no knowledge of the design's history. `omkit/emu/strip/` holds the first cases; add the rest beside them.
 
 Rules: the emulator is not the camera, so never write "camera-tested". A failing step is a finding, not a number to
@@ -36,7 +36,7 @@ of a session.log list what can be touched on each screen.
 | `state` | 0x418 the picture mode screen (Studio is drawn over it), 0x108 shooting, 0x403 the control panel, 0xb02 the menu |
 | `visit` | Studio's visit number, 0 once it has closed |
 | `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Camera and Art; `item` tells which) |
-| `place` | 0 in the lists, else the place on the tools' row, from 1; `rail` 1 while the row is up, 0 with the tool open; `fold` 1 folded to one line |
+| `place` | 0 in the lists, else the place on the tools' row, from 1; `rail` 1 while the keys are on the row, 0 in the tool's page; `fold` 1 folded to one line |
 | `sub` | 0 none, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 a recipe's actions, 7 the recipe card, 8 Photo, 9 the question about newer recipes |
 | `tool`, `view`, `row`, `pick` | the tool (place - 1), INFO's view, the row, the place picked along the row |
 | `param`, `value` | the number the front dial changes (tables below) and its value; -1 there is none, 1000 a blend's share in % |
@@ -74,20 +74,20 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 | rear dial, Left, Right on L | the pick moves by that many places and stops at both ends (HSL's 12 colours go round); no number changes |
 | front dial on L | `value` changes by that many steps and stops at its limits; `row`, `pick` and `param` stay; `dirty` 1 if it changed |
 | front dial where `param` is -1 | nothing changes, `dirty` stays |
-| Down | the next row; on the last row nothing; on R `rail` 0, the tool at the row it was on |
-| Up | the row before; from the first row `rail` 1; on R the lists (`place` 0) |
+| Down | the next row; past the last one the row (`rail` 1); on R nothing |
+| Up | the row before; from the first row the lists (`place` 0); on R `rail` 0, the page at the row it was on; where there is no page (Copy a tool in, Undo changes, a mode without settings) the lists |
 | folded: Up, Down or MENU | `fold` 0, all else as before; the front dial still changes the number |
 | INFO on L | the next view, back to the first after the last; a tool with one view: nothing; the picked colour or zone stays |
 | INFO on R, in the actions and their screens | nothing |
 | Left, Right, rear dial on R | the next place, its ends joined: the tools, Copy a tool in, Undo changes. The front dial goes three |
 | MENU | fold, then the open screen (back to the actions if they opened it), then the tool to R, then R to the lists, then the lists to shooting (`visit` 0, after `wait:2000` `state` 0x108, the mode found back; D93) |
-| OK on R | opens the tool, as Down; on Undo changes it does that (D323) |
+| OK on R | goes into the page, as Up; on Copy a tool in it opens its page, on Undo changes it does that |
 | OK in a list or a tool | shoots with that recipe: `visit` 0, after `wait:3000` `state` 0x108, a changed look saved |
 | half-press anywhere | `visit` 0, `state` 0x108 |
 | front dial on L, or a finger on a slider | the whole screen stays (`nhits` the same; D98) |
 | trash on L | the picked number or choice as the look has it; the others stay |
 | trash on R (a tool) | the whole tool as the look has it, "Reset" |
-| tap on a tool's sign (`on:rail,N`), on R or under the recipes | that place, `rail` 0; Undo changes is picked first, done by a second tap |
+| tap on a tool's sign (`on:rail,N`), anywhere | that place, `rail` 0; Undo changes is picked first, done by a second tap. `on:home,0`, the recipe's name over a page: the lists |
 | tap on a view, a row label (`ctl`), a pick (`sector`), a choice (`item`) | the same as reaching it by keys |
 | tap or slide on a slider (`bar`) | its row and pick, the value there; both ends give the limits exactly |
 | tap on the picture | folds, again unfolds; not on R or on a question; over the actions or the card, it closes them |
@@ -103,17 +103,17 @@ The tables above are for the tools. In a list the keys are these:
 |---|---|
 | front dial, Left, Right | the next recipe or mode (`item`), stopping at both ends |
 | rear dial | the next list: Colour, Film, Mono, Camera, Art, stopping at both ends; each list is found where it was left. No picture mode unticked in the camera's menu is in Camera or Art; no Art with every filter unticked (case `unticked-modes`) |
-| Up | the actions (`sub` 6), on the first that can be done; there Up is the other row, Down or MENU closes them |
-| Down | the tools' row (`rail` 1): always on HSL, or the mono Tone curve, its first row and place (D98); New recipe on Base; a mode's own settings |
+| Up | the actions (`sub` 6), on the first that can be done; there Up does nothing, Left / Right and the front dial go along, left of the first `grid` -1, the lists; the rear dial changes the list (`sub` 0); Down or MENU closes them |
+| Down | in the page of the tool entered last (`rail` 0; before there is one HSL, or the mono Tone curve), its first row and place (D336); New recipe in Base; a mode's own settings |
 | INFO | the recipe card (`sub` 7); there the front dial goes through the recipes, INFO, MENU and Down close it |
 | OK | shoots with it; New recipe: the tools, on Base |
 | trash | the question Delete? on your own; on others "Only your own can be deleted" |
 | MENU | the card or the actions closed; else shooting |
-| tap on a tile, on the chosen one, on a list's name, on the white tab's two words, on a tool's sign, on the picture | it; its card; that list; Up or Down; that tool's page; folds |
+| tap on a tile, on the chosen one, on a list's name, on "Edit", on an action's sign, on a tool's sign, on the picture | it; its card; that list; Down; picked, a second time done; that tool's page; folds |
 
 - **Actions.** Two rows of four, the one in use on the line. Both dials, Left and Right go along it, its ends joined; OK or a second tap does it. `can` is 1017 on a recipe of
   your own, 905 on a film, 384 on a camera mode (388 after a change), 640 on New recipe. What can't be done says why.
-- **New from this**: `copies` + 1, `rail` 1 on HSL, "Your copy: NAME 2", no question, `now` and the applied recipe unchanged.
+- **New from this**: `copies` + 1, `rail` 1 on the tool entered last, "Your copy: NAME 2", no question, `now` and the applied recipe unchanged.
   The next copy is "NAME 3".
 - **Rename**: Name (below), ends in the list, "Renamed"; unchanged "Name unchanged". **Delete**: `choice` 0 first; OK there goes back to the actions; 1
   deletes, "Deleted". Both dials go along a question's answers. A deleted copy of a card recipe that replaced it gives "Card version restored".
@@ -148,7 +148,7 @@ Base (1, `now` = look + 8), Filter (2, None and eight filters, strength only wit
 two views: shadows, midtones, highlights, contrast), Detail (5, tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity), Effects (6, as colour), ISO (7), Copy a tool in (8), Undo changes (9).
 
 ### A camera mode or ART filter
-Its settings (1, Down twice): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial
+Its settings (1, Down): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial
 picks; for a mode with choices only the rear dial chooses. Trash: the default of the one picked, on R of all. A mode with none says
 "No settings of its own" and has no page. Undo changes (2).
 Try Natural, Monotone, Color Creator, i-Enhance, Custom, a Colour Profile, a Monochrome Profile and two ART filters.

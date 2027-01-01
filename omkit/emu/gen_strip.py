@@ -18,8 +18,7 @@ class Case:
         self.name, self.about, self.extra, self.steps, self.marks, self.places = name, about, extra, [], 0, 11
 
     def __call__(self, token, **want):
-        if token.startswith('tool:'):       # from a list: Down to the tools, then a tap on the sign, which opens it (D321)
-            self('down', rail=1)
+        if token.startswith('tool:'):       # from a list: a tap on the sign, which opens it
             token = 'on:rail,' + token[5:]
         m = re.fullmatch(r'(main|sub)[+-](\d+)', token)
         if m and int(m.group(2)) > 1:       # one detent at a time: OM-Emu loses detents of a larger turn
@@ -27,11 +26,11 @@ class Case:
         self.steps.append([token, want] if want else [token, {}])
 
     def to(self, place, **want):
-        """From a tool's page to another: MENU to the row, a tap on its sign. 0: the lists"""
-        self('menu', rail=1)
+        """From a tool's page to another: a tap on its sign. 0: the lists"""
         if place:
             self(f'on:rail,{place}', place=place, **want)
         else:
+            self('menu', rail=1)
             self('menu', rail=0, place=0, **want)
 
     def on_row(self):
@@ -66,11 +65,15 @@ def frame(c, place, rows, views, back=0):
     """The rules of a tool: rows, the fold, the views, the row of tools, MENU. The tool is open on its first row"""
     for r in range(1, rows):
         c('down', row=r, rail=0, fold=0)
-    c('down', rail=0, row=rows - 1, place=place)         # Down stops at the last row
+    c('down', rail=1, place=place)                       # Down past the last row: the tools
+    c('down', rail=1, place=place)
+    c('up', rail=0, row=rows - 1, place=place)           # Up is back in the page
     for r in range(rows - 2, -1, -1):
         c('up', row=r, rail=0, fold=0)
-    c('up', rail=1, place=place)                         # Up above the first: the tools
-    c('ok', rail=0, place=place, row=0, visit=1)         # OK opens it, as Down does
+    c('up', rail=0, place=0)                             # Up above the first row: the recipes
+    c('down', rail=0, place=place, row=0)                # Down: the tool used last
+    c('menu', rail=1, place=place)
+    c('ok', rail=0, place=place, row=0, visit=1)         # OK on the row goes in, as Up does
     for v in range(1, views):
         c('info', view=v, place=place, dirty=0)
     c('info', view=0, place=place)
@@ -81,16 +84,15 @@ def frame(c, place, rows, views, back=0):
     c(PICTURE, fold=1)
     c('menu', fold=0, place=place, rail=0)
     c('menu', rail=1, place=place)
-    c('info', rail=1, view=0, place=place)
     c(PICTURE, rail=1, fold=0)
-    n = c.places                                         # its ends join; the front dial goes three along
+    n = c.places                                         # its ends join; either dial goes one along
     c('left', rail=1, place=(place - 2) % n + 1)
     c('right', rail=1, place=place)
     c('sub-1', rail=1, place=place % n + 1)
     c('sub+1', rail=1, place=place)
-    c('main+1', rail=1, place=(place + 2) % n + 1)
+    c('main+1', rail=1, place=place % n + 1)
     c('main-1', rail=1, place=place, dirty=0)
-    c('down', rail=0, place=place, row=back)             # back: from the wheel or the grid, the row that shows its number
+    c('up', rail=0, place=place, row=back)               # back: from the wheel or the grid, the row that shows its number
     if back:
         c('up', row=0)
 
@@ -134,7 +136,7 @@ def looks():
     c('main-1', item=-5)
     c('left', item=-5)
     c('delete', item=-5, sub=0)
-    c('up', item=-5, sub=6, grid=6)                   # Add recipes, the first there is
+    c('up', item=-5, sub=6, grid=5)                   # Add recipes, the first there is
     c('menu', item=-5, sub=0)
     c('info', item=-5, sub=0)
     for i in range(4):
@@ -169,19 +171,19 @@ def looks():
     c('main-9', item=-5)
     c('main+1', item=0)
     c('info', sub=7)
-    c('down', sub=0, place=4, rail=1, dirty=0)        # Edit, from the card too
+    c('down', sub=0, place=4, rail=0, dirty=0)        # Edit, from the card too
+    c('menu', rail=1, place=4)
     for p in range(5, 12):
         c('right', place=p, rail=1, dirty=0)
     c('right', place=1, rail=1)                       # the ends join
     c('left', place=11, rail=1)
     for p in range(10, 0, -1):
         c('left', place=p, rail=1)
-    c('main+1', place=4, rail=1, dirty=0)             # three along
+    c('main+1', place=2, rail=1, dirty=0)             # one along, as the rear dial
     c('main-1', place=1, rail=1, dirty=0)
-    c('up', rail=0, place=0, copies=0, visit=1, item=0)     # Up: the recipes
+    c('menu', rail=0, place=0, copies=0, visit=1, item=0)
     c('main-9', item=-5)
-    c('ok', place=1, rail=1, tool=0, visit=1)
-    c('ok', rail=0, place=1, visit=1)
+    c('ok', place=1, rail=0, tool=0, visit=1)
     c('menu', rail=1, place=1)
     c('menu', place=0, rail=0, copies=0)
     c('wait:3000', copies=0)
@@ -214,14 +216,14 @@ def looks():
     c('sub-1', kind=1, item=2, sub=7)                 # the card goes along
     c('sub-1', kind=2, item=-19, sub=0)
     c('info', sub=0)
-    c('up', sub=6, grid=5)                            # a mode: Photo and Settings
+    c('up', sub=6, grid=4)                            # a mode: Photo and Settings
     c('ok', sub=8)
     c('menu', sub=6)
-    c('right', grid=6)
+    c('right', grid=5)
     c('ok', sub=6)                                    # nothing to add to
-    c('right', grid=7)
+    c('right', grid=6)
     c('ok', sub=3)
-    c('menu', sub=6, grid=7)
+    c('menu', sub=6, grid=6)
     c('down', sub=0, place=0)
     c('menu', visit=0)
     c('wait:2000', visit=0, state='0x108')
@@ -231,15 +233,15 @@ def looks():
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
     c('up', sub=6)
-    c('on:item,6', grid=6)
+    c('on:act,5', grid=5)
     c('ok', sub=0, place=0, kind=0, item=1000)
     c('menu', visit=1, kind=0, item=1)                # back where it was opened
     c('up', sub=6)
-    c('on:item,6', grid=6)
+    c('on:act,5', grid=5)
     c('ok', sub=0, place=0, kind=0, item=1000)
     c('sub+1', visit=1, kind=0, item=1)               # by the rear dial too
     c('main-2', item=-5)                              # New recipe: Add recipes alone, picked already
-    c('up', sub=6, grid=6)
+    c('up', sub=6, grid=5)
     c('ok', sub=0, kind=0, item=1000)
     c('main+2', item=1002)
     c('ok', visit=0)
@@ -248,7 +250,7 @@ def looks():
     c('ok', state='0x418', visit=2)
     c('wait:900', kind=0, item=4, copies=1, job=0)    # last of the Colour list
     c('up', sub=6)
-    c('on:item,6', grid=6)
+    c('on:act,5', grid=5)
     c('ok', sub=0, place=0, kind=0, item=1000)
     c('main+2', item=1002)
     c('ok', visit=0)
@@ -257,7 +259,7 @@ def looks():
     c('ok', state='0x418', visit=3)
     c('wait:900', item=4, copies=1)                   # the same: not added again
     c('up', sub=6)
-    c('on:item,6', grid=6)
+    c('on:act,5', grid=5)
     c('ok', sub=0, place=0, kind=0, item=1000)
     c('main+1', item=1001)
     c('tool:4', place=4, dirty=0)
@@ -268,7 +270,7 @@ def looks():
     c('info', kind=0, item=5, copies=2, dirty=0, job=0)
     c('info', sub=0)
     c('up', sub=6)
-    c('on:item,6', grid=6)
+    c('on:act,5', grid=5)
     c('ok', sub=0, place=0, kind=0, item=1000)
     c('main+30', kind=1, item=1105)
     c('ok', visit=0)
@@ -296,27 +298,34 @@ def looks():
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
     c('up', sub=6, grid=0, can=1017)
-    c('left', grid=3)                                 # a row's ends join
-    c('right', grid=0)
     c('main+1', grid=1, item=1)
-    c('sub-1', grid=2)
+    c('right', grid=2)
+    c('right', grid=3)
     c('ok', sub=5, choice=0)                          # Delete: asked
-    c('menu', sub=6, grid=2, copies=0)
-    c('up', grid=6)                                   # the other row comes down
-    c('sub-1', grid=7)
-    c('sub-1', grid=4)
-    c('sub+1', grid=7)
+    c('menu', sub=6, grid=3, copies=0)
+    c('up', grid=3, sub=6)                            # nothing above
+    c('main+9', grid=6)                               # the ends stop
+    c('right', grid=6)
     c('ok', sub=3)
-    c('menu', sub=6, grid=7)
-    c('up', grid=3)
+    c('menu', sub=6, grid=6)
     c('info', sub=6)
     c('down', sub=0, visit=1, item=1, rail=0, place=0)
     c('up', grid=0, sub=6)
-    c('on:item,4', grid=4)
-    c('ok', sub=7)                                    # the recipe card
-    c('menu', sub=6, grid=4)
-    c('on:item,3', grid=3, sub=6)
-    c('on:item,3', sub=6, item=1)           # done by touch: no key's release follows, so the record says it at the next key
+    c('left', grid=-1, kind=0)                        # the list one is in, then along the lists
+    c('left', grid=-1, kind=0)
+    c('right', grid=-1, kind=1, sub=6)
+    c('right', grid=-1, kind=2)
+    c('right', grid=-1, kind=2)
+    c('right', grid=0, kind=2)
+    c('left', grid=-1)
+    c('main-3', grid=-1, kind=0, item=1)
+    c('ok', sub=0, visit=1, item=1)
+    c('up', sub=6, grid=0)
+    c('sub-1', sub=0, kind=1)                         # the rear dial: the next list, its recipes
+    c('sub+1', sub=0, kind=0, item=1)
+    c('up', sub=6, grid=0)
+    c('on:act,2', grid=2, sub=6)
+    c('on:act,2', sub=6, item=1)           # done by touch: no key's release follows, so the record says it at the next key
     c('wait:3000')
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
@@ -324,14 +333,13 @@ def looks():
     c('up', sub=6, grid=0)
     c('ok', sub=0, place=4, rail=1, message='Your copy: Velvia 50 2')
     c('wait:3000')                          # its tools at once, saved behind it: said at the next key
-    c('down', rail=0, job=0, copies=1)
+    c('up', rail=0, job=0, copies=1)
     own = c.keep()
     c('main+1', value='^' + own, dirty=1, item=4)
     c('menu', rail=1)
     c('menu', place=0, item=4)
     c('wait:3000', copies=1)
     c('main-3', item=1)
-    c('down', rail=1)
     c('down', rail=0, place=4, value='$' + own, copies=1)     # the one it came from
     c('menu', rail=1)
     c('menu', place=0)
@@ -346,7 +354,7 @@ def looks():
     c('wait:3000', copies=1, job=0, message='Renamed', item=4)
     c('ok', visit=1, message='')
     c('up', sub=6)
-    c('main+2', grid=2)
+    c('main+3', grid=3)
     c('ok', sub=5, choice=0)
     c('ok', sub=6, copies=1)
     c('ok', sub=5)
@@ -363,7 +371,7 @@ def looks():
     c('up', sub=6, grid=0, can=1017)
     c('ok', sub=0)
     c('wait:3000', job=0, place=4, rail=1, dirty=0, message='Your copy: Red Filter 2')
-    c('down', rail=0)
+    c('up', rail=0)
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
@@ -375,7 +383,7 @@ def looks():
     c('ok', sub=0)
     c('wait:3000', job=0, place=0, item=6, message='Renamed')
     c('up', sub=6)
-    c('main+2', grid=2)
+    c('main+3', grid=3)
     c('ok', sub=5)
     c('main+1', choice=1)
     c('ok', sub=0)
@@ -400,12 +408,14 @@ def looks():
     c('on:sector,5', item=4)
     c('info', sub=7)
     c('info', sub=0)
-    c('down', rail=1, place=4, dirty=0)
+    c('down', rail=0, place=4, dirty=0)
+    c('menu', rail=1, place=4)
     for p in (5, 6, 7, 8, 9, 1, 2):
         c('right', place=p, rail=1, dirty=0)
     c('menu', rail=0, place=0)
     c('main-12', item=-8)
-    c('ok', place=1, rail=1, tool=0, visit=1)
+    c('ok', place=1, rail=0, tool=0, visit=1)
+    c('menu', rail=1)
     c('menu', place=0, copies=0)
     c('menu', visit=0)
     c('wait:2000', visit=0, state='0x108')
@@ -539,11 +549,12 @@ def colour_tools():
     c('main+2', param=65)
     c('slide:1,-1,100', value=20, param=65)
     c('delete', now=2)
-    c('down', rail=0, row=1)
+    c('down', rail=1)
+    c('up', rail=0, row=1)
     c('up', row=0)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0)
+    c('up', rail=0)
     c('on:ctl,1', row=1, now=2)
     c('on:item,0,1', now=0)
     c('on:item,4,1', now=4)
@@ -592,7 +603,7 @@ def colour_tools():
         c('left', pick=0, value='$' + first)
         c('menu', rail=1)
         c('delete', message='Reset')
-        c('down', rail=0, value=0 if not row else 0)
+        c('up', rail=0, value=0 if not row else 0)
         leave(c, 3)
         yield c
 
@@ -631,7 +642,7 @@ def colour_tools():
         c('sub-1', pick=11, value='$' + changed)
         c('menu', rail=1)
         c('delete', message='Reset')
-        c('down', rail=0, value='$' + own)
+        c('up', rail=0, value='$' + own)
         leave(c, 4)
         yield c
 
@@ -665,7 +676,7 @@ def colour_tools():
     c('down', row=1)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0)
+    c('up', rail=0)
     c('on:view,0', view=0)
     leave(c, 4)
     yield c
@@ -690,7 +701,7 @@ def colour_tools():
     c('right', pick=1, value=-7)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0, value=0)
+    c('up', rail=0, value=0)
     leave(c, 5)
     yield c
 
@@ -726,7 +737,7 @@ def colour_tools():
         slides(c, 1, -1, -5, 5)
         c('menu', rail=1)
         c('delete', message='Reset')
-        c('down', rail=0, value=0)
+        c('up', rail=0, value=0)
         c('on:view,0', view=0)
         leave(c, 6)
         yield c
@@ -750,13 +761,14 @@ def colour_tools():
     c('on:item,1', now=1)
     c('main+1', value=1, now=1)
     c('delete', value=0, now=0)
-    c('down', rail=0, row=0, pick=1)
+    c('down', rail=1)
+    c('up', rail=0, row=0, pick=1)
     c('on:sector,0,0', pick=0, row=0, param=57)
     c('on:sector,1,0', pick=1, row=0, param=66)
     slides(c, 0, 1, 0, 3)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0, value=0)
+    c('up', rail=0, value=0)
     leave(c, 7)
     yield c
 
@@ -802,7 +814,7 @@ def colour_tools():
     c('up', row=0)
     c('menu', rail=1)
     c('delete', message='Reset', now=0)
-    c('down', rail=0, now=0, param=-1)
+    c('up', rail=0, now=0, param=-1)
     leave(c, 8)
     yield c
 
@@ -836,7 +848,7 @@ def mono_tools():
     c('on:ctl,1', row=1)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0, now=7)
+    c('up', rail=0, now=7)
     leave(c, 1)
     yield c
 
@@ -892,7 +904,7 @@ def mono_tools():
     slides(c, 0, 3, -2, 2)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0, value=0)
+    c('up', rail=0, value=0)
     leave(c, 4)
     yield c
 
@@ -911,7 +923,7 @@ def mono_tools():
     c('on:sector,1,0', pick=1, param=3)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('down', rail=0, value=0)
+    c('up', rail=0, value=0)
     leave(c, 5)
     yield c
 
@@ -954,7 +966,8 @@ def effects_on():
         c('sub-6', pick=pick, param=first, value='=', dirty=1)      # the radius: the strength and the tile stay
         c('down', row=1, param=first + 2)
         limits(c, -2, 2)
-    c('down', rail=0, pick=3, row=1)
+    c('down', rail=1)
+    c('up', rail=0, pick=3, row=1)
     c('up', row=0, param=61)
     c('right', pick=4, row=0, param=68)
     c('right', pick=4)
@@ -1003,7 +1016,6 @@ def stock_settings():
             c('sub-1', item=-26)
         if go:
             c(go, item=item)
-        c('down', place=1, rail=1)
         c('down', place=1, rail=0, row=0)
         for i in range(n):
             if i:
@@ -1044,7 +1056,7 @@ def stock_settings():
         c('ok', message='As it was opened', rail=1)
         c('wait:900', can=384)
         c('left', place=1)
-        c('down', rail=0, value='$' + own)
+        c('up', rail=0, value='$' + own)
         c(('main+1' if slider else 'sub-1'), value='$' + changed)
         c('menu', rail=1)
         c('delete', value='$' + own)
@@ -1072,7 +1084,8 @@ def stock_settings():
 def more():
     c = Case('gen-row-ends', 'Past the tools on their row: Copy a tool in and Undo changes, by every key and by touch')
     c('sub+2', kind=0, item=0)
-    c('down', rail=1, place=4)
+    c('down', rail=0, place=4)
+    c('menu', rail=1, place=4)
     for p in range(5, 12):
         c('sub-1', place=p, rail=1)
     c('down', rail=1, place=11)                       # Undo has nothing under it
@@ -1081,10 +1094,14 @@ def more():
     c('delete', rail=1, place=11, dirty=0)
     c(PICTURE, rail=1, place=11, fold=0)
     c('left', place=10)
-    c('down', rail=0, sub=2, row=0, place=10)
+    c('ok', rail=0, sub=2, row=0, place=10)
     c('menu', rail=1, sub=0, place=10)
     c('ok', rail=0, sub=2, row=0)
-    c('up', rail=1, sub=0, place=10)
+    c('down', row=1)
+    c('down', rail=1, sub=0, place=10)
+    c('up', rail=0, place=0)                          # no page over Copy in: the recipes
+    c('down', rail=0, place=4)                        # the tool used last, not one passed on the way
+    c('menu', rail=1)
     c('on:rail,11', rail=1, place=11)                 # a tap picks Undo
     c('on:rail,10', rail=0, sub=2, place=10)          # and opens Copy in
     c('menu', rail=1)
@@ -1110,6 +1127,9 @@ def more():
     c('menu', place=0)
     c('on:rail,11', place=11, rail=1, dirty=0)
     c('menu', place=0, copies=0)
+    c('on:rail,4', place=4, rail=0)
+    c('on:rail,6', place=6, rail=0)                   # from tool to tool
+    c('on:home,0', place=0, rail=0, item=0)           # the recipe's name
     c('sub-1', kind=1)
     c('on:rail,7', place=7, tool=6, rail=0)
     c('menu', rail=1)
@@ -1120,12 +1140,12 @@ def more():
     c = Case('gen-more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names')
     c('sub+2', kind=0, item=0)
     c('up', sub=6, grid=0)
-    c('on:item,0', sub=0, place=4, rail=1, message='Your copy: Portra 400 2')      # the first is picked already
+    c('on:act,0', sub=0, place=4, rail=1, message='Your copy: Portra 400 2')      # the first is picked already
     c('wait:3000')
     c('menu', place=0)
     c('wait:1000', copies=1, item=4)
     c('up', sub=6)
-    c('on:item,1', grid=1)
+    c('on:act,1', grid=1)
     c('ok', sub=4, letter=0)
     c('sub+5', letter=0)
     c('left', letter=0)
@@ -1149,7 +1169,7 @@ def more():
     c('wait:3000', copies=1, job=0, place=0, item=4, message='Renamed')
     c('ok', visit=1, message='')
     c('up', sub=6)
-    c('on:item,1', grid=1)
+    c('on:act,1', grid=1)
     c('ok', sub=4, letter=0)
     c('menu', sub=6)
     c('ok', sub=4)
@@ -1161,13 +1181,13 @@ def more():
     c = Case('gen-more-name-touch', 'The name screen and Delete? by touch')
     c('sub+2', kind=0, item=0)
     c('up', sub=6)
-    c('on:item,0', sub=0, place=4)
+    c('on:act,0', sub=0, place=4)
     c('wait:3000')
     c('menu', place=0)
     c('wait:1000', copies=1, item=4)
     c('up', sub=6)
-    c('on:item,1', grid=1)
-    c('on:item,1', sub=4, letter=0)
+    c('on:act,1', grid=1)
+    c('on:act,1', sub=4, letter=0)
     for i in (1, 3, 0):
         c(f'on:item,{i}', sub=4, letter=i)
     c(PICTURE, sub=4, fold=0)
@@ -1190,7 +1210,7 @@ def more():
     c('sub+2', kind=0, item=0)
     c('main+2', item=2)
     c('up', sub=6)
-    c('on:item,3', grid=3)
+    c('on:act,2', grid=2)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
     c('menu', sub=0, item=2)
@@ -1198,7 +1218,7 @@ def more():
     c('main-1', item=-5)
     c('main+1', item=2)                               # favourites first, after New recipe
     c('up', sub=6)
-    c('on:item,3', grid=3)
+    c('on:act,2', grid=2)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
     c('menu', sub=0, item=2)
@@ -1209,8 +1229,7 @@ def more():
     c('main+2', value='^' + own, dirty=1)
     c('menu', rail=1)
     c('wait:3000')
-    c('main+1', place=7)
-    c('main+1', place=10)
+    c('main+6', place=10)
     c('right', place=11, copies=0)
     c('ok', message='As it was opened', rail=1)
     c('wait:3000')
@@ -1231,7 +1250,6 @@ def more():
     c('sub-12', now=8)
     c('sub+12', now=1)
     c('sub-2', now=3)                                 # HSL
-    c('down', row=1, rail=0)
     c('down', row=1, rail=0)
     c('sub+12', now=0)
     c('sub-12', now=12)
@@ -1254,7 +1272,7 @@ def more():
     c = Case('gen-more-settings', 'Settings: the home profiles and the palette, by dial and touch, kept after closing')
     c('sub+2', kind=0, item=0)
     c('up', sub=6)
-    c('on:item,7', grid=7)
+    c('on:act,6', grid=6)
     c('ok', sub=3, row=0)
     c('sub+5', home=0)
     c('sub-1', home=1)
@@ -1306,8 +1324,7 @@ def longer():
     c('tool:4', place=4, value=2, item=0)
     c('wait:100', copies=0, dirty=0)
     c('main+1', value=3)                              # Up
-    c('up', rail=1)
-    c('up', place=0)
+    c('up', place=0, rail=0)
     c('wait:3000', copies=0)
     c('tool:4', value=3, dirty=0)
     c('main+1', value=4)                              # INFO, then MENU
@@ -1377,11 +1394,9 @@ def longer():
     c('ok', visit=0)
     yield c
 
-    c = Case('gen-recipe-ok', 'On the recipe card OK shoots (D90), also when the actions opened it; the trash asks to delete')
+    c = Case('gen-recipe-ok', 'On the recipe card OK shoots (D90)')
     c('sub+2', kind=0)
-    c('up', sub=6)
-    c('on:item,4', grid=4)
-    c('ok', sub=7)
+    c('info', sub=7)
     c('main+1', sub=7, item=1)
     c('ok', visit=0)
     c('wait:3000', state='0x108')
@@ -1400,18 +1415,18 @@ def longer():
         c('s1', visit=0, state='0x108')
         yield c
 
-    c = Case('gen-ok-rail', "OK on the tools' row opens the tool (D321), and from its page it shoots")
+    c = Case('gen-ok-rail', "OK on the tools' row goes into the page, and from there it shoots")
     c('sub+2', kind=0)
-    c('down', rail=1, place=4)
-    c('ok', rail=0, place=4, visit=1)
+    c('down', rail=0, place=4)
     c('menu', rail=1, place=4)
-    c('ok', rail=0, visit=1)
+    c('ok', rail=0, place=4, visit=1)
     c('ok', visit=0)
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
     c('ok', state='0x418', visit=2)
     c('wait:900', kind=0)
-    c('down', rail=1)
+    c('down', rail=0)
+    c('menu', rail=1)
     c('s1', visit=0, state='0x108')
     yield c
 
@@ -1455,7 +1470,7 @@ def longer():
     c('main+9', item=3)
     c('main-9', item=-5)
     c('main+2', item=1)
-    for _ in range(6):
+    for _ in range(3):
         c('quick:down')
     c.steps[-1][1]['rail'] = 0
     for _ in range(4):
@@ -1484,7 +1499,7 @@ def photo():
     c('sub+2', kind=0, item=0, photo=0, photoNum=0)
     c('main+1', item=1)
     c('up', sub=6, grid=0)
-    c('on:item,5', grid=5)
+    c('on:act,4', grid=4)
     c('ok', sub=8, visit=1)
     c('wait:4000', sub=8, photo=3, photoNum=2)            # the newest
     c('main+1')
@@ -1516,8 +1531,7 @@ def photo():
     c('sub-1', kind=2)
     c('wait:1000', photo=3)
     c('sub+2', kind=0)
-    c('down', place=4, rail=1)
-    c('down', rail=0)
+    c('down', place=4, rail=0)
     c('wait:1000', photo=3)
     seen = c.keep()
     c('main+3', dirty=1)
@@ -1525,8 +1539,8 @@ def photo():
     c.to(0)
     c('wait:3000')
     c('up', sub=6)
-    c('on:item,5', grid=5, sub=6)
-    c('on:item,5', sub=8)
+    c('on:act,4', grid=4, sub=6)
+    c('on:act,4', sub=8)
     c('wait:1000', photo=3, photoNum=2)
     c('menu', sub=6)
     c('ok', sub=8)
@@ -1537,8 +1551,8 @@ def photo():
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
     c('up', sub=6)
-    c('on:item,5', grid=5)
-    c('on:item,5', sub=8)
+    c('on:act,4', grid=4)
+    c('on:act,4', sub=8)
     c('wait:1000', sub=8, photo=257)
     c('main+1')
     c('wait:500', photo=257)

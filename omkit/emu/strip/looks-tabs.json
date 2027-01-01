@@ -14,7 +14,6 @@
   ["menu", {"sub": 0, "place": 0}],
   ["info", {"sub": 7}],
   ["info", {"sub": 0}],
-  ["down", {"rail": 1, "place": 4}],
   ["down", {"rail": 0, "place": 4}],
   ["menu", {"rail": 1}],
   ["menu", {"rail": 0, "place": 0}],

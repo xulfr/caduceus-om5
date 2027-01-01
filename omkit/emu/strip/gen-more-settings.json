@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 0, "item": 0}],
   ["up", {"sub": 6}],
-  ["on:item,7", {"grid": 7}],
+  ["on:act,6", {"grid": 6}],
   ["ok", {"sub": 3, "row": 0}],
   ["turn:sub+5", {"home": 0}],
   ["sub-1", {"home": 1}],

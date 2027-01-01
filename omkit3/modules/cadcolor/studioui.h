@@ -34,7 +34,7 @@ struct se_view {
     const char *message;                    /* a note: not written, ... */
 };
 /* The strip (D81, owner 2026-12-22: the redesign of studio-redesign/round2): the picture on top, one strip at the foot
- * with a section at a time (D321), the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
+ * with its sections one over the other (D336), the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
  * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
 #define STRIP_TOOLS 9
 #define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
@@ -43,17 +43,17 @@ enum strip_sub { SB_NONE, SB_COPY = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* w
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
                  SB_BRING };                /* a visit's first (D272): recipes the card's file lacks */
 enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
-enum { SO_COUNT = 8, SO_LINE = 4 };         /* a recipe's actions, by strip_item (so_item, stripui.h), and how many a row */
+enum { SO_COUNT = 7 };                      /* a recipe's actions, by strip_item (so_item, stripui.h) */
 extern const signed char so_item[SO_COUNT];
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
     int on;
     int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
-    int rail;                               /* 1 - on the tools' row, no tool open */
+    int rail;                               /* 1 - on the tools' row, at the foot; the picked one's page is over it */
     int fold;                               /* 1 - one line, the picture clear above it */
     int more, sub;                          /* past the tools on their row: 1 Copy a tool in, 2 Undo changes; the screen up */
     int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 Undo changes */
-    int opt, opts;                          /* the action picked; 1 - the screen up was opened from the actions (MENU: back there) */
+    int opt, opts;                          /* the action picked (-1: on the lists, left of them); 1 - the screen up was opened from the actions (MENU: back there) */
     int choice;                             /* Delete's answer (0 keep) */
     int adding;                             /* the Add list is up: 1 + the list it was opened from */
     int bring;                              /* SB_BRING: how many; -1, -2: the file was damaged (recipes_damaged) */
@@ -163,7 +163,8 @@ const char *studio_palette_label(int k);
  * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
 enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID, HIT_ITEM,
                   HIT_KEY,                  /* a key's sign at the foot of the strip's lists: idx the key (OMK_KEY_*) */
-                  HIT_WHEEL };              /* a grade's wheel: idx the zone; its middle x, y and its radius w */
+                  HIT_WHEEL,                /* a grade's wheel: idx the zone; its middle x, y and its radius w */
+                  HIT_ACT, HIT_HOME };      /* a recipe's action: idx in so_item; the recipe's name over its tools: back to the recipes */
 struct st_hit {
     int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
     int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */

@@ -1,9 +1,10 @@
 # One card, one list (1 January 2027)
 
-This card takes the place of every earlier one, `0085-73cf819d` too, and this list of every earlier list.
-**New since `0085-73cf819d`**: the white frame stays while you half-press (test 2). Nothing else changed.
+This card takes the place of every earlier one, `0085-77655bee` too, and this list of every earlier list.
+**New since `0085-77655bee`**: the way round Studio you chose (test 5). Nothing else changed.
+**Since `0085-73cf819d`** also: the white frame stays while you half-press (test 2).
 **Since `0085-de9039f7`** also: a new bird detector, which finds more birds, small ones above all, and knows a bird's head (tests 1 to 4).
-**Since `0085-06953373`** also: moving around Studio (test 5). **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
+**Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.
 **Not camera-tested**: the emulator has no lens, no autofocus and develops no picture. Nothing to flash.
 
 **Put it on**
@@ -34,17 +35,17 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 ## Studio and photos
 
 5. **Moving around Studio, new.** Off and on, open Studio at once: it opens and stays open.
-   - On a recipe press **Down** (the tools), turn each dial along them, **OK** on one: it opens. **Up** from its first row: the tools; **Up**: the recipes; **Up**: New from this, Rename... **Up** again: the second row.
-   - Is it always clear what is picked and what the next press does? Is there enough room between a name and the word under it ("Edit", "OK")? Is everything easy to read over a bright and a dark scene?
-   - Rename a recipe, undo a change (the last tool), copy a tool in. The same on Mono, a film, and a camera mode. Then by touch: the icons under the recipes, the tabs, the words "Edit" and "New, rename".
-   - Note what you reach for and do not find, or what takes one press too many.
+   - **Up** from a recipe: the signs beside Colour, Film...: Left / Right goes along, OK does it. Rename one, make a New one.
+   - **Down** from a recipe: you are in a tool at once. Open another with a tap on the line of tools, then the same with the keys (MENU, a dial, OK). Undo a change, copy a tool in.
+   - Do you always know where you are and how to get back? Is anything in the way, or one press too many? Are the signs clear, and easy to read over a bright scene?
+   - The same on Mono, a film and a camera mode.
 6. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
-   (Effects, OK, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
+   (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
 7. **Crops.** On Aspect in the control panel turn the dial: after 3:4 come 5:4, 21:9 and XPan. The lines in Live View change each time. In XPan take a photo (the JPEG is 5184 x 1920, the RAW whole); a
    bird above or below the lines gets no frame. Off and on: still XPan. Then 4:3.
-8. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down, OK): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
-9. **Photos you have taken.** Studio, Up, Up, Photo: the recipe shows on it. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+8. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
+9. **Photos you have taken.** Studio, Up, Photo: the recipe shows on it. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
    preview. How many seconds does a preview take?
 
 ## Once, when it suits you
