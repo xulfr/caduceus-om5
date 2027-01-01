@@ -46,3 +46,7 @@ How well it finds them is the model's matter and still to be improved. The debug
 A new core or a changed file tries it again.
 
 **Not looked into.** CADFIND's periodic call took 0.3 to 1.9 s at start, probably its icon pictures.
+
+**Sequel, 1 January 2027 (card `b183a23e`, 27 starts, 55 photos): one request given up, no freeze.** At 96.2 s of the start of 15:24, during a series of photos, `request 2779 on slot 0: no answer in 200 ms, pending`:
+outcome 4, all result words zero, so no answer yet; not outcome 2, the deadline. The engine task (`0x6032d0ca`) takes one job at a time from the slot's queue and starts that job's own time limit then; the limits, by job number from 0, are
+20, 13, 2000, 2000, 2000, 1000, 1000, 1000, 8, 4000, 4, 600, 18, 100 (ours), 2000, 500, 3500, 500 and 30 ms. So 200 ms from the post can pass in the queue. Which job was ahead is not in the log. D350, D351.
