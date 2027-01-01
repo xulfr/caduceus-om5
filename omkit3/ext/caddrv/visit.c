@@ -115,6 +115,8 @@ u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
         LOG(OMK_LOG_WARN, "ui: a visit is already open");
     else if (screen == OMK_UI_PICTMODE)
         cad_pm_trash_route(1);              /* the trash button reaches the module's keys */
+    else
+        cad_touch_flush();
     return gen;
 }
 

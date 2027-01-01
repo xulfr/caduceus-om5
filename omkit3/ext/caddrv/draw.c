@@ -11,7 +11,8 @@
  * task, CPU 0) copies each gesture into the ring and holds a touch back from the camera from its press (0x10) to the
  * next press while a whole-screen drawing is up - every gesture of it, its lift-off too (rounds 15 and 16 on the
  * camera: such a touch reached the picture mode screen under Studio's drawing, which closed, and once stopped taking
- * keys). pmkey.c hands the held gestures to the modules as OMK_KEY_TOUCH from the screen's timer (GUI task).
+ * keys). pmkey.c hands the held gestures to the modules as OMK_KEY_TOUCH from the screen's timer (GUI task),
+ * raw.c over the RAW edit's Yes / No from an event.
  * [CADDRV] touch = hold (the default) | pass - every touch the camera's; touch_log = on - each gesture logged. The
  * ring, the flags and cad_touch_orig are read and written only through the uncached alias */
 #include "cad.h"
@@ -131,6 +132,8 @@ u32 cad_touch_seen(const u32 *rec)
     r[3] = rec[3];
     r[4] = x->cpu() | UNC(touch_own) << 8;
     UNC(touch_seq) = n + 1;
+    if (UNC(touch_own) ? cad_visit_raw() : rec[0] == OMK_TOUCH_TAP && xy && (UNC(touch_on) & TOUCH_HOLD) && cad_raw_tap(xy[0]))  /* that screen has no timer: an event of the GUI's has cad_hook_raw_touch look here */
+        cad_gui_post(RAW_TOUCH_EVENT, 0);
     return UNC(touch_own);
 }
 

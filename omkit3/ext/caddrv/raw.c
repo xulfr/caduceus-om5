@@ -28,6 +28,8 @@
 #define REC_WORD 0x61237d40                 /* the action of event 0x9012 in the GUI's state of that screen (descriptor 0x61238404), which other
                                                screens share */
 #define REC_STOCK 0x60edbb45
+#define TOUCH_WORD 0x61237e04               /* ... and that of its release, 0x9013 (RAW_TOUCH_EVENT): nothing, and no other state's (0x60ede8c9 clears d0) */
+#define TOUCH_STOCK 0x60ede8c9
 #define SCREEN_NOW 0x61e595e8               /* the object of the Yes / No that is up */
 #define END_WORD 0x60bb5d78                 /* the edit object's methods: +8 the end ... */
 #define END_STOCK 0x608e3130
@@ -44,6 +46,7 @@
 #define KIND_CC 0xfff8                      /* ... the Color Creator's, as in the camera's own RAW Data Edit, Custom */
 #define ITEMS_DATA 220                      /* the Yes / No itself: its two texts and which is picked */
 #define ITEMS_SIZE 788
+#define ITEMS_LEFT 480                      /* the picture's side of it, of 720 */
 #define HEAD_NUMBER 4
 #define HEAD_TEXT 5
 #define HEAD_CHARS 40                       /* the next item is at +116 */
@@ -79,6 +82,8 @@ static int window;                          /* the event the modules' handlers a
 static int asked;                           /* a look was given in it */
 static int dressed;                         /* a visit's drawing is in the place of the screen's own (cad_raw_dress) */
 static u8 kept_head[HEAD_SIZE] __attribute__((aligned(4))), kept_items[ITEMS_SIZE] __attribute__((aligned(4)));
+static volatile u32 tapped;                 /* (both tasks on CPU 0) a tap on the photo beside the Yes / No, for cad_hook_raw_touch */
+static u32 touch_x, touch_y;                /* the gesture's place, for tell() */
 static int given;                           /* the look is a module's, else the profile in force */
 static int answers;                         /* a module gave a look in this edit: it says when the profile's own tables are back, too */
 static u32 number, mod_ready, said;         /* the last look's number; the module's word; the fillings logged */
@@ -335,6 +340,8 @@ static int tell(u32 what, u32 key, s32 steps)
     d.key = key;
     d.steps = steps;
     d.busy = what != OMK_RAW_CLOSE && what != OMK_RAW_OPEN && !cad_raw_free();
+    d.x = key == OMK_KEY_TOUCH ? touch_x : 0;
+    d.y = key == OMK_KEY_TOUCH ? touch_y : 0;
     asked = 0;
     window = what != OMK_RAW_CLOSE ? (int)what : 0;
     x->ev_raise(self, ev_raw_edit, &d, raw_orig, &taken);
@@ -441,6 +448,45 @@ void cad_hook_raw_rec(cad_regs *r)
             return;
     }
     r->result = cad_call_regs(REC_STOCK, r);
+}
+
+/* The touch task (CPU 0): a tap on the photo, left of the Yes / No. The camera gets it as well, which has nothing there */
+int cad_raw_tap(u32 tx)
+{
+    if (tx >= ITEMS_LEFT || !on_screen())
+        return 0;
+    tapped = 1;
+    return 1;
+}
+
+/* The record button's release, which the camera does nothing with here, and the event cad_touch_seen sends for each gesture it holds
+ * back: what the ring has, to the visit. A release finds the ring empty; an event that comes after the visit is a release
+ * like any, which the camera gets in every state */
+void cad_hook_raw_touch(cad_regs *r)
+{
+    u32 g, tx, ty, next, nx, ny;
+    int more;
+
+    r->result = cad_call_regs(TOUCH_STOCK, r);
+    if (x->cpu() != 0 || !on_screen())
+        return;
+    if (!cad_visit_raw()) {
+        if (tapped) {
+            tapped = 0;
+            touch_x = touch_y = 0;
+            give(OMK_RAW_KEY, OMK_KEY_TOUCH, OMK_TOUCH_TAP);
+        }
+        return;
+    }
+    tapped = 0;
+    for (more = cad_touch_next(&g, &tx, &ty); more && cad_visit_raw(); g = next, tx = nx, ty = ny) {
+        more = cad_touch_next(&next, &nx, &ny);
+        if (more && g == OMK_TOUCH_SLIDE && next == OMK_TOUCH_SLIDE)
+            continue;
+        touch_x = tx;
+        touch_y = ty;
+        give(OMK_RAW_KEY, OMK_KEY_TOUCH, (s32)g);
+    }
 }
 
 /* The start of "Current", before the camera's own (GUI task) */
@@ -585,6 +631,7 @@ int cad_raw_reserve(void)
     return x->hook_word(cad_claim, KEY_WORD, KEY_STOCK, (u32)cad_tramp_raw_key) ||
            x->hook_word(cad_claim, PRESS_WORD, PRESS_STOCK, (u32)cad_tramp_raw_press) ||
            x->hook_word(cad_claim, REC_WORD, REC_STOCK, (u32)cad_tramp_raw_rec) ||
+           x->hook_word(cad_claim, TOUCH_WORD, TOUCH_STOCK, (u32)cad_tramp_raw_touch) ||
            x->hook_word(cad_claim, END_WORD, END_STOCK, (u32)cad_tramp_raw_end) ||
            x->hook_word(cad_claim, START_WORD, START_STOCK, (u32)cad_tramp_raw_start) ||
            cad_jump(SHOT_SITE, shot, cad_tramp_raw_shot);

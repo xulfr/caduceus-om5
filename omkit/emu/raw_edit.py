@@ -28,6 +28,7 @@ START = ('wait:1500 write:0x61e43b88=00f00000 write:0xa26e2694=ff030000 write:0x
 # Play, a RAW, OK, RAW Data Edit: the list Current / Custom1 / ... (the two writes: the wizard's timers off, as `s2` needs)
 LIST = 'wait:1500 write:0x60f3f559=00cb write:0x60f3f715=cbcb s2 wait:1500 play wait:1000 ok wait:500 ok wait:800'
 FRONT, REAR, OK, MENU = 'main_dial:%+d wait:600', 'sub_dial:%+d wait:600', 'ok wait:2500', 'menu wait:1500'
+TAP = 'touch:%s:60 wait:800'
 OPEN, RED = 'main_dial:+1 wait:1000', 'rec wait:2500'
 S_AT, S_SIZE = 0x7000, 0x340
 NOTE_AT, NOTE_SIZE = 0xf7c, 125             # the EXIF UserComment, D130
@@ -70,6 +71,10 @@ CASES = {
     'tools': ([OK, OPEN, 'down wait:600', FRONT % 3, RED, LOOK, FRONT % 1, OK, LOOK, OPEN, MENU, MENU, MENU, MENU, 'ok wait:3500', 'ok wait:2500', OK, LOOK],
               [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 404, 405, 402, 403],
               [r'made with the look \(look 1', r'made with the look \(look 2', 'starts with no profile']),
+    # a finger: on the photo opens it, a recipe, Update preview, the strip whole again, a tool, a slider, Update preview, out to the lists, Use this look
+    'touch': ([OK, TAP % '200,200', TAP % '560,320', TAP % '580,24', 'wait:2000', LOOK, TAP % '300,150', TAP % '230,440', 'touch:385,334-520,334 wait:900',
+               TAP % '580,24', 'wait:2000', LOOK, MENU, MENU, MENU, TAP % '630,240', 'wait:2000', MENU, LOOK],
+              [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 405], ['kind 7', r'made with the look \(look 1', r'made with the look \(look 2', 'kind tables back']),
     # left by a half-press with Studio up; Studio again from the control panel, in shooting
     'half-press': ([OK, OPEN, 'down wait:600', FRONT % 1, 's1 wait:3000', LOOK, SHOOT, 's1 wait:2000'],
                    [(2, 0, 2)], [402, 403, 405], ['kind 7', 'kind tables back', 'control panel entry: colour library', 'kind 7', 'kind tables back']),
@@ -92,7 +97,7 @@ CASES = {
 
 # the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
 # wait for the camera's gamma, which OM-Emu's edit never tells
-NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'tools': {0, 1}, 'in-use': {1}, 'after-photo': {0}}
+NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'tools': {0, 1}, 'touch': {0, 1}, 'in-use': {1}, 'after-photo': {0}}
 
 
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters

@@ -64,7 +64,7 @@ A new card gets the host tests and the emulator cases for what changed, not the 
 4. Put the tested commit in HANDOVER's "Emulator-tested to" line, so that the next card starts from there. Say in the reply to
    the owner which cases ran, not that "all tests pass".
 
-A change to the RAW edit in Play (`raw.c`, `rawshot.h`, `rawedit.h`) also gets `python3 omkit/emu/raw_edit.py`, twelve cases in about three
+A change to the RAW edit in Play (`raw.c`, `rawshot.h`, `rawedit.h`) also gets `python3 omkit/emu/raw_edit.py`, thirteen cases in about three
 minutes with `--jobs 4` (`effects` on a card packed with `--effects on`), on OM-Emu's `main` with `omkit/emu/om-emu-raw-play.patch`.
 A change to a photo's RAW in Studio (`rawphoto.c`, `photoraw.h`, core patch 0058) gets `node omkit/emu/studio_raw.mjs EMU BUILD OUT` and the same with `colour` and with `off` after `OUT`, about 40 seconds each (`SCREENS=1` draws
 the real screens). `BUILD` holds `OMKit/` and an unpacked debug card as `card-camera-debug/`.

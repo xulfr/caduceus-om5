@@ -457,7 +457,12 @@ static void rs_key(const omk_ev_raw_edit *d)
         ((u8 *)&k)[i] = 0;
     k.key = d->key;
     k.steps = d->steps;
-    strip_keys(&k);
+    k.x = d->x;
+    k.y = d->y;
+    if (k.key == OMK_KEY_TOUCH)
+        strip_touch(&k);
+    else
+        strip_keys(&k);
 }
 
 static void raw_over(void)

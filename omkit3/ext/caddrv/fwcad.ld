@@ -14,6 +14,7 @@ raw_comp_get = 0x608fef69;              /* -> a0 the component behind it ... */
 raw_comp_free = 0x60875492;             /* ... a0 it -> d0 1 it takes a request now */
 raw_gui_get = 0x60d5a235;               /* -> a0 the GUI's common object */
 raw_data_get = 0x60d42f19;              /* the GUI's shared data: d0 id, a0 to, d1 size -> d0 1 */
+gui_post = 0x60f10ba8;                  /* an event to the GUI's queue, as the keys' come: d0 the event, d1 its data; any task */
 raw_data_put = 0x60d42f31;              /* ... d0 id, d1 size, a0 from, a1 1 tell the screens -> d0 1 */
 alloc_mode_set = 0x604131dc;            /* the image allocator's layout d0 (0xa263fbd4), under its own lock */
 alloc_mode_own = 0x604262be;            /* ... by the camera's settings */

@@ -68,6 +68,8 @@ Firmware E148 1.1; *static* from the disassembly, *emulator* seen in OM-Emu. Not
 - The screen's class has its dial method at `0x612a162c` (+16, `0x60f17b99`) and its key method before it at `0x612a1628` (+12, `0x60f3d463`): d0 is 0 up, 1 down, 2 left,
   3 right, 4 OK, 5 MENU, 6 INFO, 0x15 the bin, 30 and 31 a finger's; result 0 leaves the screen as it is (*emulator*).
 - The record button does not come there. It is GUI event `0x9012`, whose action in the state of that screen (descriptor `0x61238404`) is the word `0x61237d40` (`0x60edbb45`). Other screens share that state.
+- Its release is `0x9013`, action word `0x61237e04` (`0x60ede8c9`: `clr d0`, used by no other state). An event is put in the GUI's queue by `0x60f10ba8` (d0 the event, d1 data; 500 places, its own lock), from any task:
+  sent from the touch task it reaches that action in the GUI task (*emulator*). How a finger works there (D394).
 - The screen now up is the object at `0x61e595e8`. What it shows is data by number (read `0x60f4ab94`'s way): block 202, 448 bytes, is the heading, the bar and, u16 at +440, the kind of C3D background
   (`0x60f1175d`; `0xfff8` the Color Creator's, `0xffff` none); block 220, 788 bytes, is the Yes / No. All zeros in them show nothing (*emulator*).
 - The kind in force is at `0x61e59190`. At rest it is 0 or `0xffff`; the change is made by `0x60f1219d` and `0x60f122fe`. So the Color Creator's drawing comes up there as on the camera's own "Custom" edit, and core's
