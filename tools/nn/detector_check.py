@@ -30,18 +30,18 @@ CASES = [('narrow maps', NARROW, 256, 64, 1, 6000, True), ('narrow maps, sums pa
          ('wide maps', WIDE, 512, 32, 4, 6000, True), ('wide maps, larger values', WIDE, 512, 32, 5, 30000, True)]
 
 
-def case(name, layers, width, height, seed, size, keep):
+def case(name, layers, width, height, seed, size, keep, split=()):
     rng, begin = np.random.default_rng(seed), time.time()
     image = rng.integers(0, 256, (height, width, 3), dtype=np.uint8)
     weights = net.random_weights(layers, seed, size)
-    plan = Plan(layers, weights, width, height, keep=keep)
+    plan = Plan(layers, weights, width, height, keep=keep, split=split)
     want = net.run(layers, weights, image)
     job, maps = emulate.run(plan, image, sizes=True)
     got = emulate.compare(maps, want)
     peak = max(c.peak for w in weights.values() for c in (w if isinstance(w, tuple) else (w,)))
     ok = str(job.flow.stop) == 'Stop.HALT' and not any(w or u for _, w, u, _ in got.values())
     lines = [f'{"exact" if ok else "WRONG"}: {name}, {width} x {height}: {sum(v[0] for v in got.values())} values of '
-             f'{len(got)} maps, {len(job.flow.steps)} words run, largest sum {peak}, weakest rule '
+             f'{len(got)} maps, {len(plan.pieces)} pieces, {len(job.flow.steps)} words run in the last, largest sum {peak}, weakest rule '
              f'{min(v[3] for v in got.values())}, {time.time() - begin:.0f} s']
     if not ok:
         lines += [f'  {n}: {v[1]} wrong, {v[2]} unknown of {v[0]}' for n, v in got.items() if v[1] or v[2]]
@@ -53,7 +53,10 @@ def main():
     a.add_argument('--rows', type=int, default=64)
     rows = a.parse_args().rows
     cases = [('the bird network', net.BIRD, net.WIDTH, rows, 6, 6000, True),
-             ('the bird network, written in place', net.BIRD, net.WIDTH, rows, 7, 6000, False)] + CASES
+             ('the bird network, written in place', net.BIRD, net.WIDTH, rows, 7, 6000, False),
+             ('the bird network, in pieces', net.BIRD, net.WIDTH, rows, 8, 6000, False,
+              ('d2', 'd4', 'd6', 'd8', 'mix', 'join', 'd12')),
+             ('narrow maps, a piece a layer', NARROW, 256, 64, 9, 6000, False, tuple(n.name for n in NARROW[1:]))] + CASES
     ok = True
     with ProcessPoolExecutor(4) as pool:
         for f in [pool.submit(case, *c) for c in cases]:

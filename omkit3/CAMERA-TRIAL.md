@@ -29,7 +29,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
    head? Do the frames flicker, or does a group of green frames flash up at the start or the end? Then no bird in the picture: the camera's own green frames as always.
    In S-AF also with the focus target away from the bird: the focus goes to the bird. Move the target by hand: it is where you put it.
 3. **C-AF**, half-press held, then C-AF+TR. The bird moves, goes behind a branch for a moment, goes to the edge: the focus stays on it, and another bird does not take over. Take a few
-   photos: is the eye sharp?
+   photos: is the eye sharp? Then the same with Subject Detection Off: does the camera keep up as well with it on? (The network now runs in short parts.)
 4. **Lock, new.** Menu, Button Settings, Rec button: **Subject Selection**. With two birds, a press puts "Lock" over the white frame, and it stays on that bird when the other comes nearer the middle.
    Hold the button and turn a dial: the other bird. Press again: no "Lock". At the end, Subject Detection Off: the frames go.
 

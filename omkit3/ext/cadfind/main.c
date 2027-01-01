@@ -119,6 +119,7 @@ static volatile u32 check;                  /* the network against its file's ow
 static volatile struct {
     u32 pictures, passes, seen, eyes, beaks, zooms, held, far, others, busy, bad, no_view;
     u32 front_us, net_us, cpu_us, outcome, result;
+    u32 longest_us, line_us;                /* since the last report: our longest run, the longest wait behind the camera's own jobs */
     s32 top;
     s16 x, y, w, h;
     u32 trail[TRAIL];                       /* a program that did not end as it should: its result's words (tools/nn/routines.py:
@@ -380,6 +381,8 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
     }
     if (r.outcome == OMK_ENGINE_OK && r.words[0] == done) {
         *us = r.done_us - r.start_us;
+        did.longest_us = *us > did.longest_us ? *us : did.longest_us;
+        did.line_us = r.start_us > did.line_us ? r.start_us : did.line_us;
         bad_row = 0;
         return 0;
     }
@@ -394,6 +397,29 @@ static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u
         return -1;
     }
     return 1;
+}
+
+static int wanted(void);
+
+/* The network, as engine(). The camera's own jobs take the engine in turn with ours, and every Live View picture waits for one
+ * of them: so each piece of the network is a run of its own, and what waits goes between two (D360). `end`: no piece that begins
+ * after this place in the list. A photo, or the memory asked for, ends it between two pieces */
+static int net_run(u32 end)
+{
+    u32 k, us = 0, sum = 0;
+    int rc;
+
+    for (k = 0; k < find_runs(&head) && find_run_at(&head, k) <= end; k++) {
+        if (k && wanted() <= 0)
+            return 1;
+        net_par[1] = find_run_at(&head, k);
+        rc = engine(&net, net_par, FIND_DONE, (volatile u32 *)&us);
+        if (rc)
+            return rc;
+        sum += us;
+    }
+    did.net_us = sum;
+    return 0;
 }
 
 /* One question. The task */
@@ -439,7 +465,7 @@ static void probe_run(void)
 static void self_check(void)
 {
     find_check_picture((volatile u32 *)picture, FRONT_W * FRONT_H_, head.check.seed);
-    if (engine(&net, net_par, FIND_DONE, &did.net_us))
+    if (net_run(head.blob))
         return;                             /* the next round asks again, or `stop` */
     did.result = find_check_hash(&head, maps);
     if (did.result == head.check.hash) {
@@ -457,13 +483,13 @@ static void self_check(void)
 static void layer_check(void)
 {
     const find_layer *l = &layers[did.layer];
-    u32 was[FIND_CUT], us;
+    u32 was[FIND_CUT];
     int rc;
 
     if (did.layer < layer_n) {
         find_check_picture((volatile u32 *)picture, FRONT_W * FRONT_H_, head.check.seed);
         find_layer_cut(l, maps, was, 0);
-        rc = engine(&net, net_par, FIND_DONE, (volatile u32 *)&us);
+        rc = net_run(l->at);
         find_layer_cut(l, maps, was, 1);
         if (rc > 0)
             return;
@@ -643,7 +669,7 @@ static int pass(void)
     }
     if (!maps)
         return 1;
-    if (engine(&net, net_par, FIND_DONE, &did.net_us))
+    if (net_run(head.blob))
         return 1;
     t = x->ticks();
     n = find_boxes(&head, maps, FIND_KEEP, &pool, boxes, &top);
@@ -703,12 +729,18 @@ static int shooting(void)
     return app >> 12 == APP_SHOOT >> 12 && app >> 8 != APP_MENUS ? 0 : -1;
 }
 
+/* 1 - a pass is wanted; 0, -1 - as shooting() */
+static int wanted(void)
+{
+    return !go || lent || stop || !power || !photos ? -1 : shooting();
+}
+
 static void task(void)
 {
     int on;
 
     for (;;) {
-        on = !go || lent || stop || !power || !photos ? -1 : shooting();
+        on = wanted();
         if (on <= 0) {
             lose(on < 0);
             last_picture = 0;
@@ -795,7 +827,6 @@ static const char *net_load(const model_name *m)
     maps = (u8 *)net_memory;
     picture = maps + head.picture;
     net_par[0] = (u32)(uptr)net_memory;
-    net_par[1] = 0;
     front_par[3] = (u32)(uptr)picture;
     check = !find_has_check(&head) ? CHECK_NONE : probe.block && !trial_passed(&trial, head.crc) ? CHECK_PROBE : CHECK_ASK;
     probe_go = probe_done = 0;
@@ -1021,6 +1052,10 @@ static void report(u32 now)
     if (did.pictures != pictures)
         LOG(OMK_LOG_INFO, "%u closer looks, focusing in %u passes, out of its reach in %u, others %u, its head in %u; pointing at %d,%d", did.zooms - zooms,
             did.held - helds, did.far - fars, did.others - others, did.beaks - beaks, (int)(point_x * 5 / 64), (int)(point_y * 5 / 64));
+    if (did.pictures != pictures)
+        LOG(OMK_LOG_INFO, "the network in %u runs; our longest on the engine %u us, the longest wait for the camera's own %u us", find_runs(&head),
+            did.longest_us, did.line_us);
+    did.longest_us = did.line_us = 0;
     zooms = did.zooms;
     helds = did.held;
     fars = did.far;

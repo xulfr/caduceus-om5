@@ -5,6 +5,10 @@ Every choice is made here: which rows are in lane memory, when a transfer starts
 engine runs its transfers one at a time in the order given, beside the program; `Plan` keeps that queue and puts in the
 waits. A map in main memory is row by row, in a row channel by channel, each channel whole vectors of 32 pixels.
 
+The list may be in pieces, each a job of its own (`split`): between two of them the engine is free for the camera's own
+jobs, which wait in line behind ours (D360). Nothing is kept in the engine from one layer to the next, so a piece begins with
+a layer.
+
 A layer's output is written over its input where nothing else needs the input (D174): the rows already used are free."""
 import struct
 from collections import deque
@@ -31,7 +35,8 @@ class Data:
 
 
 class Plan:
-    def __init__(self, layers, weights, width=net.WIDTH, height=net.HEIGHT, keep=False):
+    def __init__(self, layers, weights, width=net.WIDTH, height=net.HEIGHT, keep=False, split=()):
+        """split: the names of the layers that begin a new piece"""
         self.layers, self.weights, self.keep = layers, weights, keep
         self.shape = net.shapes(layers, width, height)
         self.program = r.Program()
@@ -40,9 +45,15 @@ class Plan:
         self.blocks, self.events, self.base = [], [], {}
         self.tag, self.low = 0, 0
         self.lane_top = {}
-        self.marks, self.cuts = [], []
+        self.marks, self.cuts, self.pieces = [], [], [0]      # pieces: the chunk each begins with
         self.zero = self.block(bytes(max(width * 4, 24 * VEC)))
         for n in layers:
+            if n.name in split:
+                self.end_piece()
+                if len(self.chunks) % 2:     # a job's first chunk goes to the first half of the list's place (routines.start)
+                    self.chunks.append([])
+                self.pieces.append(len(self.chunks))
+                self.chunks.append([])
             self.marks.append((n.name, len(self.chunks) - 1, len(self.chunks[-1])))
             self.events = []
             getattr(self, n.kind)(n)
@@ -56,7 +67,7 @@ class Plan:
         return r.LIST_CHUNK // 4 - sum(len(e) for e in self.chunks[-1])
 
     def emit(self, *entry):
-        if not self.chunks[-1] and len(self.chunks) == 1:
+        if not self.chunks[-1]:              # the first of a piece
             self._next_chunk_load()
         room = len(entry) + 2 + len(self.queue) // WAITS + 2
         if self.words_left() < room:
@@ -379,14 +390,17 @@ class Plan:
         self.live = {i for i in self.live | {n.name} if i in later or i in net.HEADS or i == n.name}
         self.low = min(self.low, chosen)
 
-    def finish(self):
+    def end_piece(self):
         self.emit(self.program.at['stop'])   # may turn to a new chunk, which loads one more
         self.chunks[-1].pop()
         while self.queue:                    # nothing may be under way at the end, that chunk included
             self.need(self.queue[-1])
         self.chunks[-1].append((self.program.at['stop'],))
         assert self.words_left() >= 0
-        at, image = 0, []
+
+    def finish(self):
+        self.end_piece()
+        image = []
         chunks = [[w for e in c for w in e] for c in self.chunks]
         at = r.LIST_CHUNK * (len(chunks) + 1)
         for b in self.blocks:

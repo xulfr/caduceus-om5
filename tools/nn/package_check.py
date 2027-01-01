@@ -18,6 +18,7 @@ from fenykl.dsp import Boot, Program, Word
 
 import emulate
 import net
+import package
 
 
 def weights(path):
@@ -39,8 +40,8 @@ def main():
     assert (magic, version, len(dsp)) == (0x444b4d4f, 1, head + words * row + consts)
     code = Program(tuple(Word.from_bytes(dsp[head + i * row:][:size]) for i in range(words)))
     tag, version, heads, blob, memory, picture, w, h, crc = struct.unpack_from('<4sHHIIIHHI', file)
-    blob = file[256:256 + blob]
-    assert (tag, version, zlib.crc32(blob)) == (b'BIRD', 1, crc)
+    blob, pieces = file[256:256 + blob], package.pieces(file)
+    assert (tag, zlib.crc32(blob)) == (b'BIRD', crc) and version in (1, 2)
     im = cv2.imread(a.picture)[..., ::-1]
     k = min(im.shape[1] / 4, im.shape[0] / 3)
     y, x = int(im.shape[0] - 3 * k) // 2, int(im.shape[1] - 4 * k) // 2
@@ -50,9 +51,9 @@ def main():
     boot.put(emulate.MEMORY, blob, 'blob')
     boot.put(emulate.MEMORY + picture, np.concatenate([im, np.zeros((h, w, 1), np.uint8)], axis=2).tobytes(), 'picture')
     with emulate.any_size(True):
-        job = boot.run(code, request=[(at, struct.pack('<II', emulate.MEMORY, 0)), (consts_at, dsp[head + words * row:])], limit=20_000_000)
+        job = emulate.pieces(boot, code, pieces, at, (consts_at, dsp[head + words * row:]))
     ok = str(job.flow.stop) == 'Stop.HALT'
-    print(f'{len(job.flow.steps)} words run, {job.flow.stop}')
+    print(f'{len(pieces)} pieces, {len(job.flow.steps)} words run in the last, {job.flow.stop}')
     for i, name in enumerate(net.HEADS):
         place, cols, rows, cell, c, per, _, *scale = struct.unpack_from('<I6H5i', file, 32 + 36 * i)
         got = boot.read(emulate.MEMORY + place, rows * c * per * 64)
