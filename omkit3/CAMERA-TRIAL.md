@@ -1,7 +1,8 @@
 # One card, one list (1 January 2027)
 
-This card takes the place of every earlier one, `0085-77655bee` too, and this list of every earlier list.
-**New since `0085-77655bee`**: the way round Studio you chose (test 5). Nothing else changed.
+This card takes the place of every earlier one, `0085-6dcc311c` too, and this list of every earlier list.
+**New since `0085-6dcc311c`**: a refined bird model (tests 1 to 3). Nothing else changed.
+**Since `0085-77655bee`** also: the way round Studio you chose (test 5).
 **Since `0085-73cf819d`** also: the white frame stays while you half-press (test 2).
 **Since `0085-de9039f7`** also: a new bird detector, which finds more birds, small ones above all, and knows a bird's head (tests 1 to 4).
 **Since `0084-ee7ba2fa`** also: S-AF focuses on the bird, a button that locks one bird, and four recipe faults fixed.

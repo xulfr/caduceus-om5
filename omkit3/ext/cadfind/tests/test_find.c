@@ -180,7 +180,7 @@ static void test_follow(void)
     u32 i;
 
     memset(&s, 0, sizeof(s));
-    b[0] = box(0.1, 250, 190, 60, 40);
+    b[0] = box(-0.2, 250, 190, 60, 40);
     for (i = 0; i < 4; i++)
         CHECK(!find_follow(&s, b, 1, MID, 0, 1) && !s.on);      /* not good enough for a new one */
     b[0] = box(0.7, 100, 100, 60, 40);
