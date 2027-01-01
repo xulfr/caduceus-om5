@@ -87,3 +87,17 @@ No key bar at all (the owner, 00:26). What the stack does not show by itself:
   section, goes round to More, the last: 4.0 presses on average against 5.0 in A, and More is also found by going down (column D2).
 - **INFO** keeps the one hint, a small cap by the views on a tool page: their names show that there is more, not which key. The recipe card is in More.
 - OK on the recipes shoots, as it does on the camera's own picture mode screen: no hint.
+
+## Three takes on the quiet concertina (1 January)
+
+The owner chose the concertina as the direction and asked for two things: OK should open a tool, and the down arrow should be joined
+to it. In all three takes OK and Down both open the picked tool. Today OK on the tool row saves the recipe and shoots; it would still do
+that from the recipes and from an open tool page.
+
+1. **Arrow** (`concertina-1-arrow.jpg`): a small arrow under what is picked. The quietest.
+2. **Peek** (`concertina-2-peek.jpg`): the next section peeks out under a line that dips below what is picked. It shows what Down opens, but
+   is the busiest and covers the most picture on the tools section. A build would show the heading only, as nothing may run off the surface.
+3. **Button** (`concertina-3-button.jpg`), recommended: the picked tool is a light button with its name and a tail pointing down. The recipe
+   page shows all nine icons, faint, with gold dots on the tools in use.
+
+The three dots for More are not drawn on every screen of 2 and 3; the build needs to settle where they go.

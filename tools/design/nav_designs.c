@@ -368,6 +368,64 @@ static void q_more_open(struct display_list *d)
         su_mid(d,x,y,16,122,on?T_CREAM:T_MUTED,an[i]);
     }
 }
+/* Three takes on the quiet concertina (the owner, 1 January: OK should open a tool too, and Down should be joined to it).
+ * 1: an arrow under what is picked. 2: the next section peeks out from under a notch below it. 3: the picked tool a button with a
+ * tail, and on the recipe page the faint signs with the dots of those in use */
+#define NX(i) (68+(i)*73)
+static void t_recipe(struct display_list *d,int y){su_mid(d,360,y,15,300,T_MUTED,su_title(&style,C(1)));}
+static void t_row(struct display_list *d,int y,int skip,int dots)
+{
+    for(int i=0;i<9;i++)if(i!=skip){nsign(d,order[i],NX(i),y,15,T_MUTED);if(dots&&nused>>order[i]&1)st_dot(d,NX(i)+21,y-13,3,T_GOLD);}
+}
+static void t_picked(struct display_list *d,int y,int at,int *x)
+{
+    int t=order[at],w=display_advance(22,nn[t]);
+    nsign(d,t,NX(at),t==WT_ISO?y+2:y,27,T_CREAM);*x=NX(at);
+    if(*x-w/2<20)*x=20+w/2;if(*x+w/2>700)*x=700-w/2;
+    su_mid(d,*x,y+49,22,w+4,T_CREAM,nn[t]);
+}
+static void notch(struct display_list *d,int y,int x)      /* the section below, its edge dipping under what is picked */
+{
+    int p[]={2,y,x-16,y,x,y+11,x+16,y,718,y};
+    st_polyline(d,p,5,7,T_CREAM);
+}
+static void t_scrim(struct display_list *d,int top,int to)
+{
+    for(int i=0;i<14;i++)su_box(d,0,top-42+i*3,SU_W,3,0,T_BG,(unsigned)(0xdc*(i+1)*(i+1)/225));
+    su_box(d,0,top,SU_W,to-top,0,T_BG,0xdc);
+}
+static void t_list(struct display_list *d,int v)
+{
+    int o=v==1?-14:-12;
+    nscrim(d,270+o);su_tabs(d,&style,293+o);vcards(d,o);
+    if(v==1){st_tri(d,360,419,6,2,T_CREAM);q_tool(d,446,3);q_more(d,467);}
+    if(v==2){notch(d,423,360);t_row(d,457,-1,0);}
+    if(v==3)t_row(d,449,-1,1);
+}
+static void t_tools(struct display_list *d,int v,int at)
+{
+    int x;
+    if(v==1){nscrim(d,316);t_recipe(d,332);t_row(d,372,at,0);t_picked(d,372,at,&x);st_tri(d,x,436,7,2,T_CREAM);q_more(d,466);}
+    if(v==2){t_scrim(d,300,480);t_recipe(d,316);t_row(d,356,at,0);t_picked(d,356,at,&x);notch(d,421,NX(at));}
+    if(v==3){
+        int t=order[at];x=NX(at);
+        nscrim(d,326);t_recipe(d,342);t_row(d,388,at,1);
+        su_box(d,x-39,354,78,74,12,T_CREAM,255);st_tri(d,x,433,9,2,T_CREAM);
+        nsign(d,t,x,t==WT_ISO?392:382,t==WT_ISO?25:20,T_BG);if(t!=WT_ISO)su_mid(d,x,420,17,74,T_BG,vshort[t]);
+        if(nused>>t&1)st_dot(d,x+30,363,3,0xb0601cu);
+        q_more(d,466);
+    }
+}
+static void t_peek(struct display_list *d){su_box(d,0,436,SU_W,44,0,T_BG,0x60);}      /* the heading that peeks out, quiet */
+static void t_open(struct display_list *d,int top,int v,int at)
+{
+    if(v!=2){q_round(d,top,1);return;}
+    for(int i=0;i<8;i++)su_box(d,0,top+14-36+i*4,SU_W,4,0,T_BG,(unsigned)(i<4?24*(i+1):(8-i)*24));
+    int y=top+14-16,w=display_advance(15,su_title(&style,C(1)));
+    su_txt(d,28,y+5,15,w+4,T_MUTED,su_title(&style,C(1)));
+    nsign(d,order[at],NX(at),y-1,11,T_CREAM);notch(d,top+14-2,NX(at));
+    q_more(d,466);q_views(d,471);
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -393,6 +451,10 @@ static void shot(const char *name,int what,int a,int b)
     if(what==17)q_tools(&d,a,b);
     if(what==18)q_round(&d,a,b);
     if(what==19)q_more_open(&d);
+    if(what==20)t_list(&d,a);
+    if(what==21)t_tools(&d,a,b);
+    if(what==22)t_open(&d,b==5?178:276,a,b);
+    if(what==23)t_peek(&d);
     if(what==5)strip_frame(&d,&style);
     u32 n=display_finish(&d);CHECK(n);
     CHECK(rd16(nb+8)<=STUDIO_REC_BUDGET && rd32(nb+12)<=STUDIO_BYTE_BUDGET);
@@ -450,6 +512,12 @@ int main(void){
     shot("d_list",12,0,0);shot("d_tools",13,3,0);shot("d_r3",14,276,3);shot("d_r5",14,178,5);shot("d_more",15,0,0);
     shot("qd_list",16,1,0);shot("qd_t3",17,3,1);shot("qd_t5",17,5,1);shot("qa_list",16,0,0);shot("qa_t3",17,3,0);shot("qa_t5",17,5,0);shot("q_more",19,0,0);
     style.ws_tool=WT_COLOUR;shot("qd_r3",18,276,1);shot("qa_r3",18,276,0);style.ws_tool=WT_SPLIT;shot("qd_r5",18,178,1);shot("qa_r5",18,178,0);
+    for(int v=1;v<4;v++){
+        char q[12];
+        snprintf(q,12,"t%d_list",v);shot(q,20,v,0);
+        for(int k=3;k<6;k+=2){snprintf(q,12,"t%d_t%d",v,k);shot(q,21,v,k);style.ws_tool=order[k];snprintf(q,12,"t%d_r%d",v,k);shot(q,22,v,k);}
+    }
+    shot("t_peek",23,0,0);
     film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }
