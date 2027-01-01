@@ -46,3 +46,30 @@ version on the card, and the owner's next idea (front dial for the actions) with
 Build: `tools/design/nav3/build.sh`. The colours of its photo are approximate; no table of the camera's is in it.
 
 The owner said yes to it, with a larger tools' row (D338). The page also shows saved photos (Photo), made from its one picture.
+
+## Round four, a mock-up: films and recipes in parts, tools in groups (1 January)
+
+Not in the module and on no card. `tools/design/nav3/films.patch` is laid over a copy of CADCOLOR by `build.sh`; the page compares it with
+the module as it is, both with 32 films. The films' values are the fitted ones of D341 (`filmfit_data.h`, a copy of the module's on claude/project-thread-40cxky); only Solarised's are made up. What it proposes:
+
+- **Lists**: no Film list. Films are in Colour and Mono after the favourites and your own recipes, with a cassette by the name; a LUT has a cube.
+  A recipe without colour is in Mono and keeps the colour tools. Films go by kind: Portrait, Everyday, Slide, Cinema, Special, B&W film
+  (`nav_film_group`); a favourite is among your own. Three ways through them, all at full size (the first try, a grid of names on Up, was
+  turned down: one more key, and too small):
+  1. **recommended**: the rear dial goes round Mine, the kinds, Mono, B&W film, Camera, Art, back on the film seen last in each; Left and Right
+     go one on, over into the next kind. Art is one turn back from Mine, Mono's own recipes four.
+  2. the same stops on Left and Right, and the rear dial runs along the whole line.
+  3. a kind is one frame, a pack: Down opens it, MENU closes it; the rear dial as on the card (Colour, Mono, Camera, Art).
+- **Parts** (Base's first page): WB, Tone, Colour, Grade, Finish, each with its picture and the film or recipe it is from. The rear dial picks
+  a part, the front dial takes it from another one; None switches it off; All is the whole recipe. It takes the place of Copy a tool in.
+  A tap on the picked part goes into its tool.
+- **Values**: a film is shown with the sliders and curves it amounts to. The colour films fit Studio's sliders closely (tools/filmfit on
+  claude/project-thread-40cxky).
+- **Editing**: always in place, marked with a pencil. Restore (Delete's place) brings a film or an import back as it came; New from this is
+  the only copy.
+- **Tools**, 11 to 7: Base (parts, blend, camera base, ISO), WB, Tone, Colour (HSL, overall Saturation and channel mix), Grade, Finish
+  (Detail, Effects), Undo. INFO goes through a tool's pages. Mono: Base, Tone, Filter (and toning), Finish, Copy in, Undo.
+
+Before it is built: the parts' engine (D341: `ff_source`, `ws_part_take`, `ws_edit`) takes the place of the mock-up's comparing. Its limits are
+not in the mock-up: Solarised and a photographer's own .ISP are swapped, not opened; the colour mix of five black and white films neither.
+Heaviest screen in 36,000 random keys and taps: 387 records, 62 KB. A strength per part is not in it.
