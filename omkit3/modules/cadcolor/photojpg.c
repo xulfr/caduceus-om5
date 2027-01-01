@@ -179,6 +179,17 @@ static void exif(struct pj_dec *d, u32 at, u32 end, struct pj_info *o)
         v = t16(&t, e + 8);
         o->turn = v == 6 ? 1 : v == 3 ? 2 : v == 8 ? 3 : 0;
     }
+    v = t16(&t, dir);                       /* the next directory: the thumbnail's */
+    if (v && v <= 512 && (v = t32(&t, dir + 2 + 12 * v)) != 0) {
+        u32 a = tiff_find(&t, v, 0x201), b = tiff_find(&t, v, 0x202);
+
+        a = a ? t32(&t, a + 8) : 0;
+        b = b ? t32(&t, b + 8) : 0;
+        if (a && b > 128 && a < end - at && end - at - a >= b && is_jpeg(d, at + a)) {
+            o->thumb_at = at + a;
+            o->thumb_len = b;
+        }
+    }
     if (!(e = tiff_find(&t, dir, 0x8769)))
         return;
     dir = t32(&t, e + 8);

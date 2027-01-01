@@ -6,7 +6,7 @@
 #define PHOTO_MAIN main
 #define PHOTO_RAW 0,0
 #define PHOTO_CADDRV
-#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();none_flow();
+#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();thumb_flow();none_flow();
 #endif
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
@@ -52,7 +52,8 @@ static int no_work,works;
 static void *work_photo(omk_mod *m,u32 size){works++;return no_work?0:alloc_photo(m,size);}
 static const omk_photo_layer *layer;
 static omk_photo_layer layer_now;
-static int show_photo(omk_mod *m,const omk_photo_layer *l){(void)m;shows++;layer=0;if(l){layer_now=*l;layer=&layer_now;CHECK(l->w==512&&l->h==384&&l->sw==512&&l->scale==320);}return 0;}
+static int quicks,thumbs;                    /* the pictures of half the size, and the thumbnails */
+static int show_photo(omk_mod *m,const omk_photo_layer *l){(void)m;shows++;layer=0;if(l){layer_now=*l;layer=&layer_now;CHECK((l->w==512&&l->h==384&&l->scale==320)||(l->w==256&&l->h==192&&l->scale==640)||(l->w==160&&l->h==120&&l->scale==1024));CHECK(l->sw==l->w&&l->sh==l->h);quicks+=l->w==256;thumbs+=l->w==160;}return 0;}
 static int busy_photo(const void *p){(void)p;return is_busy;}
 static int asked;
 /* Tables of the camera's kind: a straight gamma and tone, a gain that grows with the saturations, twelve windows */
@@ -98,32 +99,33 @@ static int near_to(u32 p,int r,int g,int b){
     return d<=18;
 }
 
+static void older(int n){front(-n);}         /* the front dial back along the card, as in Play */
 static void browse_flow(void){
     open_visit();look(C(1));
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
     act(SI_PHOTO);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
     CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
     no_work=1;K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
-    front(1);turns();EQ(ph_why(),PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());EQ(works,3);
+    older(1);turns();EQ(ph_why(),PHF_MEMORY);no_work=0;older(1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());EQ(works,3);
     rear(-1);turns();CHECK(!ph.on&&!layer);ph.have=ph.loaded=0;K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS);
     K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO&&ph.on&&!layer);snapshot("photo_wait");
     CHECK(!strcmp(style.photo_say,"Reading the photo"));
     turns();CHECK(layer&&ph.num==112&&!strcmp(ph.folder,"103MINE1")&&!photo_file_open);snapshot("photo");
-    CHECK(style.photo_cover&&!strcmp(style.photo_name,"PC260112.JPG")&&!strcmp(style.photo_say,"Taken in Colour Profile 1. Colours it already has stay."));
-    front(-1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());     /* the newest: no newer */
-    front(1);turns();EQ(ph.num,110);EQ(ph_why(),PHF_READ);snapshot("photo_bad");
-    front(1);turns();EQ(ph.num,1);CHECK(!ph_why());
-    front(1);turns();EQ(ph.num,9999);CHECK(!strcmp(ph.folder,"100OMSYS"));     /* 101 has a RAW alone */
-    front(2);turns();EQ(ph.num,98);
-    front(5);turns();EQ(ph.num,98);CHECK(!ph_why()&&!ph_waits());     /* the oldest */
-    front(-4);turns();EQ(ph.num,110);CHECK(!strcmp(ph.folder,"103MINE1"));
-    finds=0;front(-1);turns();EQ(ph.num,112);CHECK(finds<200&&!ph_why());
+    CHECK(style.photo_cover&&!strcmp(style.photo_name,"PC260112.JPG")&&!style.photo_say&&!strcmp(ph_words(),"Taken in Colour Profile 1. Colours it already has stay."));
+    older(-1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());     /* the newest: no newer */
+    older(1);turns();EQ(ph.num,110);EQ(ph_why(),PHF_READ);snapshot("photo_bad");
+    older(1);turns();EQ(ph.num,1);CHECK(!ph_why());
+    older(1);turns();EQ(ph.num,9999);CHECK(!strcmp(ph.folder,"100OMSYS"));     /* 101 has a RAW alone */
+    older(2);turns();EQ(ph.num,98);
+    older(5);turns();EQ(ph.num,98);CHECK(!ph_why()&&!ph_waits());     /* the oldest */
+    older(-4);turns();EQ(ph.num,110);CHECK(!strcmp(ph.folder,"103MINE1"));
+    finds=0;older(-1);turns();EQ(ph.num,112);CHECK(finds<200&&!ph_why());
     /* D187: steps asked while a turn goes to a photo are gone after it, none lost; those before Live View was chosen are void */
-    more_steps=2;front(1);turns();EQ(ph.num,9999);CHECK(!more_steps&&!ph_asked());
-    more_steps=1;front(1);turns();EQ(ph.num,98);
-    front(-1);turns();EQ(ph.num,103);front(-1);turns();EQ(ph.num,9999);
-    ph_choose(1,-2);ph_choose(0,0);CHECK(!ph_asked());ph_choose(1,0);CHECK(!ph_asked());front(-1);turns();EQ(ph.num,1);
-    front(-1);turns();EQ(ph_why(),PHF_READ);ph_choose(0,0);CHECK(!ph_why());ph_choose(1,0);front(-1);turns();EQ(ph.num,112);CHECK(!ph_why());
+    more_steps=2;older(1);turns();EQ(ph.num,9999);CHECK(!more_steps&&!ph_asked());
+    more_steps=1;older(1);turns();EQ(ph.num,98);
+    older(-1);turns();EQ(ph.num,103);older(-1);turns();EQ(ph.num,9999);
+    ph_choose(1,-2);ph_choose(0,0);CHECK(!ph_asked());ph_choose(1,0);CHECK(!ph_asked());older(-1);turns();EQ(ph.num,1);
+    older(-1);turns();EQ(ph_why(),PHF_READ);ph_choose(0,0);CHECK(!ph_why());ph_choose(1,0);older(-1);turns();EQ(ph.num,112);CHECK(!ph_why());
     K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS&&layer);K(OMK_KEY_MENU);CHECK(!SK.sub&&layer&&visit);snapshot("looks_photo");
 }
 static void tuned_flow(void){
@@ -134,18 +136,30 @@ static void tuned_flow(void){
     K(OMK_KEY_DOWN);turns();CHECK(!sk_lib());
     tool(WT_COLOUR);
     was=pixel(256+70,100);CHECK(!(pixel(20,200)>>8)&&!(pixel(500,200)>>8)&&(was>>24)>120);
-    /* a saturation in the tools: on the photo within its turns, on the other texture; the camera is not asked for a picture */
+    /* a saturation in the tools waits for the red button (D382), whose sign is dim until there is something to update */
+    EQ(style.photo_sign,1);snapshot("photo_uptodate");
+    row_at(1);n=shows;front(-3);turns();EQ(shows,n);EQ(style.photo_sign,2);CHECK(pixel(256+70,100)==was);snapshot("photo_update");
+    front(3);EQ(style.photo_sign,1);        /* turned back: nothing to update */
+    K(OMK_KEY_REC);turns();EQ(shows,n);
+    front(-3);tap(HIT_KEY,OMK_KEY_REC,-1);turns();CHECK(pixel(256+70,100)!=was&&shows>n);EQ(style.photo_sign,1);     /* a finger on the sign is the button */
+    front(3);K(OMK_KEY_REC);turns();CHECK(pixel(256+70,100)==was);
+    /* then on the photo within its turns, half the size first; the camera is not asked for a picture */
     {const void *t=layer->pixels;n=shows;
-     row_at(1);front(-3);turns();now=pixel(256+70,100);CHECK(now!=was&&layer->pixels!=t&&shows==n+1);EQ(asked,11);
-     is_busy=1;front(3);for(int i=0;i<3;i++){if(queued)flush_job();press_raw(OMK_KEY_WAKE,0);}CHECK(shows==n+1);is_busy=0;
+     quicks=0;front(-3);K(OMK_KEY_REC);turns();now=pixel(256+70,100);CHECK(now!=was&&layer->pixels==t&&shows==n+2&&quicks==1);EQ(asked,11);
+     is_busy=1;front(3);K(OMK_KEY_REC);for(int i=0;i<3;i++){if(queued)flush_job();press_raw(OMK_KEY_WAKE,0);}CHECK(shows==n+2);is_busy=0;
      turns();CHECK(layer->pixels==t&&pixel(256+70,100)==was);}
-    front(1);turns();K(OMK_KEY_INFO);n=shows;K(OMK_KEY_INFO);turns();EQ(shows,n);     /* nothing changed: nothing painted */
+    front(1);K(OMK_KEY_REC);turns();K(OMK_KEY_INFO);n=shows;K(OMK_KEY_INFO);turns();EQ(shows,n);     /* nothing changed: nothing painted */
     /* a black and white recipe, a camera mode it knows and one it does not: the photo as it is */
     to_lists();rest();turns();rear(1);EQ(lib.tab,LT_MONO);side(1);turns();now=pixel(256+70,100);CHECK(near_to(now,(int)(now>>24),(int)(now>>24),(int)(now>>24)));
     rear(1);EQ(lib.tab,LT_CAMERA);
     for(int r=0;r<lib.n;r++){side(-20);side(r);turns();EQ(ph_now.kind==PHL_MODE,stock_mode[LR_MODE_INDEX(sk_item())]<=2||stock_mode[LR_MODE_INDEX(sk_item())]==5);}
     rear(1);EQ(lib.tab,LT_ART);turns();CHECK(ph_now.kind==PHL_SAME);CHECK(near_to(pixel(256+70,100),200,30,30));
     rear(-3);EQ(lib.tab,LT_COLOUR);
+}
+static void swipe(int from,int to){
+    touch(from,200,OMK_TOUCH_PRESS);
+    for(int k=1;k<=8;k++)touch(from+(to-from)*k/8,200,OMK_TOUCH_SLIDE);
+    touch(to,200,OMK_TOUCH_LIFT);
 }
 static void more_photo_flow(void){
     /* from a recipe that was in the tools, and Live View again: at once, and the same photo back without reading it */
@@ -155,13 +169,16 @@ static void more_photo_flow(void){
     int n=finds;rear(1);turns();CHECK(layer&&finds==n);
     tap(HIT_ITEM,0,-1);if(queued)flush_job();CHECK(!layer&&!ph.on);tap(HIT_ITEM,1,-1);turns();CHECK(layer);
     u32 num=ph.num;CHECK(!style.photo_close);tap(HIT_ITEM,2,-1);turns();CHECK(ph.on&&!pr.close);     /* no close-up of a JPEG */
-    tap(HIT_ITEM,4,-1);turns();CHECK(ph.num!=num);tap(HIT_ITEM,3,-1);turns();EQ(ph.num,num);
+    swipe(400,500);turns();CHECK(ph.num!=num);swipe(500,400);turns();EQ(ph.num,num);swipe(500,460);turns();EQ(ph.num,num);
+    side(-1);turns();CHECK(ph.num!=num);side(1);turns();EQ(ph.num,num);      /* Left older, Right newer, as in Play */
+    rear(-1);CHECK(!ph.on);older(1);CHECK(ph.on);turns();EQ(ph.num,num);      /* from Live View the photo held, first */
+    K(OMK_KEY_INFO);CHECK(style.photo_say&&ph.about);snapshot("photo_about");K(OMK_KEY_INFO);CHECK(!style.photo_say);
     K(OMK_KEY_OK);CHECK(!SK.sub&&sk_lib()&&visit&&layer);K(OMK_KEY_DOWN);tool(WT_COLOUR);turns();CHECK(layer);snapshot("photo_hsl");      /* the tools on it */
     /* the visit over: the photo off within a step, and the next visit is on Live View */
     to_lists();K(OMK_KEY_MENU);CHECK(!visit);step(0);CHECK(!layer&&!photo_file_open);waited=0;
     open_visit();CHECK(!ph.on&&!layer);step(0);CHECK(!layer);
     /* closed while a photo is read: its file too */
-    act(SI_PHOTO);K(OMK_KEY_OK);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    act(SI_PHOTO);K(OMK_KEY_OK);older(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);
     ph_since(0);ph.state=PH_FIND;ph_open();CHECK(photo_file_open);K(OMK_KEY_MENU);CHECK(!visit);queued=0;ph.job=0;waited=0;
     step(0);CHECK(!layer&&!photo_file_open);
 }
@@ -219,11 +236,27 @@ static void undo_flow(void){
     p.balance=n.balance;p.blacks=n.blacks;p.wb_ab=n.ab;p.wb_gm=n.gm;p.rgb[4]=n.rgb[4];p.grade[3]=n.grade[3];p.curve=n.curve;
     CHECK(ph_recipe(&p,0)==1&&!memcmp(first,ph_m->block,sizeof(first)));
 }
+/* D380: a photo with a thumbnail is seen at once, in the recipe's colours, and the picture itself after it */
+static void thumb_flow(void){
+    struct pj_info o;
+    u32 first;
+    noted_n=photo_thumbed(noted,ph.info.preview_len);dcim[PHOTOS-1].kind=3;
+    open_visit();look(C(1));ph.have=ph.loaded=0;thumbs=0;act(SI_PHOTO);K(OMK_KEY_OK);
+    for(int k=0;k<100&&!thumbs;k++){if(queued)flush_job();waited=0;press_raw(OMK_KEY_WAKE,0);}
+    o=ph.info;CHECK(o.thumb_at&&layer&&layer->w==160&&ph.thumb&&style.photo_cover);
+    CHECK(near_to(((const u32 *)layer->pixels)[omk_photo_at(20,60,160)],0,0,0));       /* turned upright: bars beside it */
+    first=((const u32 *)layer->pixels)[omk_photo_at(100,90,160)];CHECK(first>>24>120);
+    turns();CHECK(layer->w==512&&!ph.thumb&&ph.loaded==PHS_WHOLE);
+    {u32 p=pixel(320,96);CHECK(near_to(first,(int)(p>>24),(int)(p>>16&255),(int)(p>>8&255)));}
+    /* gone on before the picture was read: dropped */
+    older(1);turns();older(-1);if(queued)flush_job();older(1);turns();EQ(ph.num,110);older(-1);turns();EQ(ph.num,112);CHECK(layer->w==512);
+    dcim[PHOTOS-1].kind=0;K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;ph.have=ph.loaded=0;
+}
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;
     ph.have=ph.loaded=0;
     open_visit();act(SI_PHOTO);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
-    front(1);turns();EQ(ph_why(),PHF_CARD);
+    older(1);turns();EQ(ph_why(),PHF_CARD);
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
     photo=0;                                /* a core without the service */
     open_visit();act(SI_PHOTO);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");

@@ -310,9 +310,19 @@ static u32 chroma_of(const s32 v[3])
     return root((u32)(v[1] * v[1]) + (u32)(v[2] * v[2]));
 }
 
-void pc_photo(struct pc_node *n, const struct pc_look *l, u32 from, u32 to)
+/* Is place i of that part? */
+static int part_has(u32 i, int part)
+{
+    u32 odd = (i / (PC_SIDE * PC_SIDE) | i / PC_SIDE % PC_SIDE | i % PC_SIDE) & 1;
+
+    return part == PC_ALL || (part == PC_COARSE) == !odd;
+}
+
+void pc_photo(struct pc_node *n, const struct pc_look *l, u32 from, u32 to, int part)
 {
     for (u32 i = from; i < to && i < PC_NODES; i++) {
+        if (!part_has(i, part))
+            continue;
         u32 rgb[3] = {255 * (i / (PC_SIDE * PC_SIDE)), 255 * (i / PC_SIDE % PC_SIDE), 255 * (i % PC_SIDE)};
         s32 want[3], got[3];
         u16 scene[3];
@@ -328,9 +338,11 @@ void pc_photo(struct pc_node *n, const struct pc_look *l, u32 from, u32 to)
     }
 }
 
-void pc_table(struct pc_lut *t, const struct pc_node *n, const struct pc_look *l, u32 from, u32 to)
+void pc_table(struct pc_lut *t, const struct pc_node *n, const struct pc_look *l, u32 from, u32 to, int part)
 {
     for (u32 i = from; i < to && i < PC_NODES; i++) {
+        if (!part_has(i, part))
+            continue;
         u16 scene[3] = {n[i].scene[0], n[i].scene[1], n[i].scene[2]};
         s32 v[3], rgb[3], share = 256;      /* what the model misses of the colour fades with the colour itself */
         u32 was = n[i].chroma, now;
@@ -347,6 +359,18 @@ void pc_table(struct pc_lut *t, const struct pc_node *n, const struct pc_look *l
             rgb[c] = rgb[c] < 0 ? 0 : rgb[c] > 4080 ? 4080 : rgb[c];
         t[i].rb = (u32)rgb[0] << 16 | (u32)rgb[2];
         t[i].g = (u32)rgb[1];
+    }
+}
+
+void pc_fill(struct pc_lut *t)
+{
+    for (u32 i = 0; i < PC_NODES; i++) {    /* between two coarse places, along the greys' way where more than one is odd */
+        u32 off = (i / (PC_SIDE * PC_SIDE) & 1) * PC_SIDE * PC_SIDE + (i / PC_SIDE % PC_SIDE & 1) * PC_SIDE + (i % PC_SIDE & 1);
+
+        if (!off)
+            continue;
+        t[i].rb = (t[i - off].rb + t[i + off].rb) >> 1 & 0x0fff0fffu;
+        t[i].g = (t[i - off].g + t[i + off].g) >> 1;
     }
 }
 
@@ -415,4 +439,58 @@ void pc_paint(u32 *to, const u32 *from, u32 n, const struct pc_lut *t)
         out = (rb & 0xff000000u) | ((gg + 128) & 0xff00u) << 8 | (rb & 0xff00u) | 255u;
         *to++ = out;
     }
+}
+
+void pc_put(u32 *packed, u32 i, u32 r, u32 g, u32 b)
+{
+    u8 *p = (u8 *)packed + 3 * i;
+
+    p[0] = (u8)(r | g | b ? b : 1);         /* black is next to black: 0 is no photo */
+    p[1] = (u8)g;
+    p[2] = (u8)r;
+}
+
+/* Little endian: four pixels of three words */
+static void four(const u32 *from, u32 v[4])
+{
+    u32 a = from[0], b = from[1], c = from[2];
+
+    v[0] = a << 8;
+    v[1] = b << 16 | (a >> 24) << 8;
+    v[2] = c << 24 | (b >> 16) << 8;
+    v[3] = c & 0xffffff00u;
+}
+
+void pc_unpack(u32 *to, const u32 *packed, u32 from, u32 n)
+{
+    for (packed += PC_PACKED(from); n >= 4; n -= 4, packed += 3, to += 4) {
+        four(packed, to);
+        for (u32 k = 0; k < 4; k++)
+            if (to[k])
+                to[k] |= 255;
+    }
+}
+
+void pc_half(u32 *to, const u32 *packed, u32 w, u32 from, u32 to_tile)
+{
+    u32 tw = w / 16, v[4];
+
+    for (u32 t = from; t < to_tile; t++)
+        for (u32 q = 0; q < 4; q++) {       /* a quarter of a tile is a whole one of the large texture; 4 pixels there a square */
+            const u32 *p = packed + PC_PACKED((((t / tw) * 2 + (q >> 1)) * (2 * tw) + (t % tw) * 2 + (q & 1)) * 64);
+
+            for (u32 k = 0; k < 16; k++, p += 3) {
+                u32 rb = 0, g = 0, n = 0;
+
+                four(p, v);
+                for (u32 j = 0; j < 4; j++)
+                    if (v[j]) {
+                        rb += (v[j] >> 24) << 16 | (v[j] >> 8 & 255);
+                        g += v[j] >> 16 & 255;
+                        n++;
+                    }
+                to[t * 64 + q * 16 + k] = !n ? 0 : n == 4 ? PC_PIXEL((rb + 0x20000) >> 18, (g + 2) >> 2, ((rb & 0xffff) + 2) >> 2) :
+                                                            PC_PIXEL((rb >> 16) / n, g / n, (rb & 0xffff) / n);
+            }
+        }
 }

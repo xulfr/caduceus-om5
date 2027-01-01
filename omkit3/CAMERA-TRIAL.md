@@ -47,7 +47,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
    (Effects, Down, Border). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
 9. **Film.** Studio, rear dial to Film, Portra 400, a photo: as in Live View. Edit it (Down): your version is in Colour as Portra 400 2, the film is as before. The same with Tri-X 400: yours is in Mono.
-10. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK, OK: change the recipe while you look at the photo. Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
+10. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: go through your photos with the front dial, Left / Right or a swipe, as in Play. OK, Down: change the recipe, then press the **red record button**: how long until the photo changes? With a RAW beside it, how long until `RAW` shows at the top left? Then Play, a RAW, OK, RAW Data Edit, Current: the front dial changes the recipe, Yes makes a JPEG that looks like the
    preview. How many seconds does a preview take?
 
 ## Once, when it suits you

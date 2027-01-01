@@ -179,8 +179,8 @@ static unsigned roll(void){rnd=rnd*1103515245u+12345u;return rnd>>8;}
 static int key_log;                         /* TASKS_LOG in the environment: every key, with what is open */
 static void a_key_in(void){
     static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,
-                             OMK_KEY_DIAL_REAR,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_OTHER};
-    unsigned r=roll();u32 key=keys[r%15];int n=(int)(r>>5)%7-3;
+                             OMK_KEY_DIAL_REAR,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_REC,OMK_KEY_TOUCH,OMK_KEY_OTHER};
+    unsigned r=roll();u32 key=keys[r%16];int n=(int)(r>>5)%7-3;
     if(key_log)fprintf(stderr,"key %u n %d | page %d src %d dirty %d sub %d cur %d mono %d job %d apply %x sw %d\n",(unsigned)key,n,style.page,wsd.src,wsd.dirty,SK.sub,view.cursor,mono_visit,archive_job,studio_apply_job,short_write);
     if(!visit){if((r>>9)&1)entry();else press_raw(OMK_KEY_INFO,0);return;}
     if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>7)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}

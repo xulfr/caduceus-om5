@@ -724,21 +724,35 @@ static const char *su_of(const struct studio_style *s)
     if(s->strip.kind==SK_STOCK)return stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&off);
     return s->page==ST_LIBRARY?su_title(s,s->lib_item):su_edited(s);
 }
-/* A saved photo in place of Live View (D118): the two places the recipe can be seen on, and which photo */
+/* A saved photo in place of Live View (D118), looked at as in Play (D380): the photos one by one over the whole screen, and at
+ * the foot its name and what it is looked at as. A line more only when asked for (INFO) or needed */
 static void su_photo(struct display_list *d,const struct studio_style *s)
 {
-    static const char *const n[5]={"Live View","Photo","Close-up","Newer","Older"};
-    const char *name=s->photo_name?s->photo_name:"";
-    su_scrim(d,278);
-    su_txt(d,28,304,20,300,T_CREAM,name);
-    su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
-    for(int i=0;i<5;i++){
-        int x=i<3?28+i*132:446+(i-3)*124;
-        su_chip(d,x,354,i<3?126:118,40,n[i],i==s->photo_view,i<3,0,i>2?!s->photo_on:i==2&&!s->photo_close);
-        hit_add(x-3,350,i<3?132:124,48,HIT_ITEM,i,-1,-1,0,0,0);
+    static const char *const n[3]={"Live View","Photo","Close-up"};
+    const char *say=s->message?s->message:s->photo_say;
+    int x=28,w=su_adv(14,s->photo_name?s->photo_name:"",170);
+    g_panel_end=480;                        /* touch: what is above is the picture */
+    hit_add(0,0,SU_W,424,HIT_PICTURE,0,-1,-1,0,0,0);
+    if(say){su_box(d,0,404,SU_W,28,0,T_BG,0xb0);su_mid(d,360,423,14,664,s->message?su_said(say):T_CREAM,say);}
+    su_box(d,0,432,SU_W,48,0,T_BG,0xdc);
+    su_key(d,&x,&su_back_key);
+    if(s->photo_name)su_txt(d,262-w/2,461,14,170,T_CREAM,s->photo_name);
+    g_dial_sign(d,262-w/2-34,462,1,T_CREAM);
+    for(int i=0;i<3;i++){
+        x=386+i*104;
+        su_chip(d,x,438,98,36,n[i],i==s->photo_view,1,0,i==2&&!s->photo_close);
+        hit_add(x-3,432,104,48,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    if(s->photo_on)g_dial_sign(d,431,380,1,T_CREAM);
-    su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
+}
+/* In the tools over a photo (D382): the red button makes the photo anew. Dim while the photo has every change */
+static void su_update(struct display_list *d,int on)
+{
+    const char *t="Update preview";
+    int w=display_advance(14,t)+34,x=672-w;
+    su_box(d,x,12,w,24,8,T_BG,200);
+    st_dot(d,x+14,24,6,on?0xe0382eu:T_DIM);
+    su_txt(d,x+26,29,14,300,on?T_CREAM:T_MUTED,t);
+    hit_add(x-16,0,w+32,48,HIT_KEY,OMK_KEY_REC,-1,-1,0,0,0);
 }
 
 /* ---- the camera's own modes ---- */
@@ -1714,7 +1728,7 @@ static void su_over(struct display_list *d,const struct studio_style *s,int top)
     su_views(d,s,y);
     hit_add(0,y-36,240,36,HIT_HOME,0,-1,-1,0,0,0);
 }
-static void strip_frame(struct display_list *d,const struct studio_style *s)
+static void strip_screen(struct display_list *d,const struct studio_style *s)
 {
     static struct recipe v;
     static const char *const cp[3]={"Colour Profile 1","Colour Profile 2","Colour Profile 3"},*const mp[3]={"Mono Profile 1","Mono Profile 2","Mono Profile 3"},
@@ -1787,4 +1801,9 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     n=su_top(s);
     if(u->rail)su_box(d,0,n,SU_W,SU_RAIL+SU_UP-n,0,T_BG,0x73);
     su_over(d,s,n);su_raise(d,drawn,hits);su_rail(d,s,used);
+}
+static void strip_frame(struct display_list *d,const struct studio_style *s)
+{
+    strip_screen(d,s);
+    if(s->photo_sign&&!s->sheet)su_update(d,s->photo_sign>1);      /* last: over the picture's touch area */
 }

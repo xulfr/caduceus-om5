@@ -27,6 +27,7 @@ struct pj_info {
     signed char contrast, highlights, midtones, shadows, sat[12];
     char comment[PJ_COMMENT];               /* the EXIF UserComment, where it is ASCII; spaces after its end */
     u32 preview_at, preview_len;            /* the large preview in the file, 0 none */
+    u32 thumb_at, thumb_len;                /* the EXIF's own small one, 0 none */
 };
 enum { PJ_M_VIVID = 1, PJ_M_NATURAL, PJ_M_MUTED, PJ_M_PORTRAIT, PJ_M_IENHANCE, PJ_M_EPORTRAIT, PJ_M_CC, PJ_M_UNDERWATER,
        PJ_M_CP1, PJ_M_CP3 = 11, PJ_M_MP1, PJ_M_MP3 = 14, PJ_M_ART = 17, PJ_M_MP4, PJ_M_MONOTONE = 256, PJ_M_SEPIA = 512 };

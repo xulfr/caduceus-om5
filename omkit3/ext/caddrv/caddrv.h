@@ -12,10 +12,10 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 10               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 11               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: omk_prof_fx border;
                                                9: iso_get, iso_set; 10: no crop_set, crop_state (the
-                                               camera's own Image Aspect has the crops) */
+                                               camera's own Image Aspect has the crops); 11: OMK_KEY_REC */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -73,6 +73,8 @@ typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
 /* Service version 3: the time a module asked for with visit_wake is over. Comes in the GUI task like a key, to the visit
  * that asked and to nobody else; the drawing may change in it. Nobody's, it is dropped. `leave` is not read */
 #define OMK_KEY_WAKE 16
+/* Service version 11: the press of the record (movie) button. Nobody's, it is the camera's as before */
+#define OMK_KEY_REC 17
 typedef struct {
     u32 key;                                /* OMK_KEY_* */
     u32 code;                               /* the firmware's event number */

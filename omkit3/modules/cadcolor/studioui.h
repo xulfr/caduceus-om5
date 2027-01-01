@@ -143,6 +143,7 @@ struct studio_style {
     int photo_can, photo_on, photo_cover;
     const char *photo_name, *photo_say;
     int photo_view, photo_close;            /* 0 Live View, 1 the photo, 2 its middle at full size; whether that can be had (its RAW) */
+    int photo_sign;                         /* D382: in the tools over a photo: 1 the red button updates it, 2 there is something to update */
     const char *photo_note;                 /* what the photo on the screen is made from, 0 nothing to say */
     const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };

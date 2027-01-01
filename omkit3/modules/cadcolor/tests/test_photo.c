@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../photojpg.c"
+#include "omk_photo.h"
 #include "../photocol.c"
 #include "photo_fixture.h"
 #include "photo_noted.h"
@@ -81,6 +82,22 @@ static void files(void)
         for (u32 cut = 300; cut < s2.size; cut += 7) {      /* a file cut short */
             s2.size = file_n = cut;
             (void)pj_scan(&dec, &s2, &o);
+        }
+        memcpy(file, photo_file, sizeof(photo_file));
+        file_n = sizeof(photo_file);
+    }
+    {                                       /* a thumbnail, found and made as large as the quick picture's place */
+        struct pj_src s2 = src;
+        u32 pic;
+        CHECK(!pj_scan(&dec, &src, &o));
+        pic = o.preview_len;
+        s2.size = file_n = photo_thumbed(file, pic);
+        CHECK(!pj_scan(&dec, &s2, &o) && o.thumb_len == pic && o.preview_len == pic && o.preview_at + pic == s2.size && o.mode == PJ_M_CP1);
+        CHECK(!pj_open(&dec, &s2, o.thumb_at, o.thumb_len, 120, 90, 0, 0) && decode() && near_(30, 20, 200, 30, 30) && near_(90, 70, 128, 128, 128));
+        for (u32 cut = 300; cut < s2.size; cut += 7) {
+            s2.size = file_n = cut;
+            if (!pj_scan(&dec, &s2, &o) && o.thumb_at)
+                CHECK(o.thumb_at + o.thumb_len <= cut || o.thumb_at < cut);
         }
         memcpy(file, photo_file, sizeof(photo_file));
         file_n = sizeof(photo_file);
@@ -171,7 +188,7 @@ static void colours(void)
 
     tables(b, 2, 110, 20, 60);
     pc_load(&a, b);
-    pc_photo(node, &a, 0, PC_NODES);
+    pc_photo(node, &a, 0, PC_NODES, PC_ALL);
     pc_same(lut);
     for (u32 k = 0; k < 2; k++) {           /* the photo's own tables, or none: the photo */
         for (u32 i = 0; i < 4096; i++) {
@@ -181,12 +198,12 @@ static void colours(void)
             if (bad > 9)
                 return;
         }
-        pc_table(lut, node, &a, 0, PC_NODES);
+        pc_table(lut, node, &a, 0, PC_NODES, PC_ALL);
     }
     /* other tables: as the camera would have made it from the same light, where the photo's colours are not cut off */
     tables(b, -2, 130, -40, -200);
     pc_load(&z, b);
-    pc_table(lut, node, &z, 0, PC_NODES);
+    pc_table(lut, node, &z, 0, PC_NODES, PC_ALL);
     for (u32 i = 0; i < 1728; i++) {
         u16 s[3];
         s[0] = (u16)(2000 + (i % 12) * (i % 12) * 380);
@@ -205,7 +222,7 @@ static void colours(void)
     /* black and white: no colour is left, not even what the model misses */
     tables(b, 0, 0, 0, 0);
     pc_load(&z, b);
-    pc_table(lut, node, &z, 0, PC_NODES);
+    pc_table(lut, node, &z, 0, PC_NODES, PC_ALL);
     for (u32 i = 0; i < 4096; i += 7) {
         in = PC_PIXEL((i & 15) * 17, (i >> 4 & 15) * 17, (i >> 8) * 17);
         pc_paint(&out, &in, 1, lut);
@@ -215,10 +232,66 @@ static void colours(void)
     }
 }
 
+/* The quick way (D381): an eighth of the places, the others put in between; then the rest: as if made at once. And the photo at rest */
+static void quick(void)
+{
+    static u8 b[OMK_ISPB_SIZE];
+    static struct pc_lut all[PC_NODES];
+    static struct pc_node part[PC_NODES];
+    static u32 tex[64 * 48], packed[PC_PACKED(64 * 48)], back[64 * 48], half[32 * 24];
+    u32 in, x, y, sum = 0, n = 0;
+    int most = 0;
+
+    tables(b, 2, 110, 20, 60);
+    pc_load(&a, b);
+    pc_photo(node, &a, 0, PC_NODES, PC_ALL);
+    pc_photo(part, &a, 0, PC_NODES, PC_COARSE);
+    tables(b, -2, 130, -40, -200);
+    pc_load(&z, b);
+    pc_table(all, node, &z, 0, PC_NODES, PC_ALL);
+    memset(lut, 0, sizeof(lut));
+    pc_table(lut, part, &z, 0, PC_NODES, PC_COARSE);
+    pc_fill(lut);
+    for (u32 i = 0; i < 4096; i++) {
+        int d;
+        in = PC_PIXEL((i & 15) * 17, (i >> 4 & 15) * 17, (i >> 8) * 17);
+        pc_paint(&x, &in, 1, lut);
+        pc_paint(&y, &in, 1, all);
+        d = apart(x, y);
+        sum += (u32)d;
+        n++;
+        most = d > most ? d : most;
+    }
+    if (sum > 4 * n || most > 60)
+        printf("quick: %u.%02u on average, %d at most\n", sum / n, sum * 100 / n % 100, most), bad++;
+    pc_photo(part, &a, 0, PC_NODES, PC_REST);
+    CHECK(!memcmp(part, node, sizeof(part)));
+    pc_table(lut, part, &z, 0, PC_NODES, PC_REST);
+    CHECK(!memcmp(lut, all, sizeof(lut)));
+    for (y = 0; y < 48; y++)
+        for (x = 0; x < 64; x++) {
+            u32 at = omk_photo_at(x, y, 64);
+            tex[at] = x < 8 ? 0 : PC_PIXEL(x * 2, y * 4, 40);
+            if (x >= 8)
+                pc_put(packed, at, x * 2, y * 4, 40);
+        }
+    pc_unpack(back, packed, 0, 64 * 48);
+    CHECK(!memcmp(back, tex, sizeof(tex)));
+    pc_half(half, packed, 64, 0, 32 * 24 / 64);
+    for (y = 0; y < 24; y++)
+        for (x = 0; x < 32; x++) {
+            u32 v = half[omk_photo_at(x, y, 32)];
+            CHECK(x < 4 ? !v : apart(v, PC_PIXEL(x * 4 + 1, y * 8 + 2, 40)) <= 1);
+            if (bad > 9)
+                return;
+        }
+}
+
 int main(void)
 {
     files();
     colours();
+    quick();
     if (!bad)
         puts("ok");
     return bad != 0;

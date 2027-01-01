@@ -23,6 +23,7 @@ static const struct {
     {0x900f, OMK_KEY_MENU_UP}, {0x9014, OMK_KEY_INFO}, {0x9008, OMK_KEY_LEFT}, {0x900a, OMK_KEY_RIGHT},
     {0x9004, OMK_KEY_UP}, {0x9006, OMK_KEY_DOWN}, {PMK_FRONT, OMK_KEY_DIAL_FRONT}, {PMK_REAR, OMK_KEY_DIAL_REAR},
     {0x9016, OMK_KEY_DELETE}, {0x9017, OMK_KEY_DELETE_UP},   /* API 44; research OM5II-PICTURE-MODE-SCREEN.md */
+    {0x9012, OMK_KEY_REC},                  /* state 0x418 gives it to the action as it does every key but Delete */
 };
 
 /* "s1_api" (the firmware's 0x60323a64) comes with a half-press, but not only then: 26 callers, most of them the shooting

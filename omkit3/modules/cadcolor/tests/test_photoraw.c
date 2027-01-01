@@ -62,22 +62,22 @@ static void cam_made(void){
     cam.at=0xb1000000u;cam.w=1920;cam.h=1440;cam.pitch=3840;cam.full_at=0xb4000000u;cam.full_w=5184;cam.full_h=3888;cam.full_pitch=10368;
 }
 /* The next photo's JPEG on the screen */
-static void to_photo(u32 num){for(int i=0;i<12&&ph.num!=num;i++){front(1);for(int k=0;k<60&&ph_quick();k++)pass(1);}EQ(ph.num,num);CHECK(ph.loaded);}
+static void to_photo(u32 num){for(int i=0;i<12&&ph.num!=num;i++){older(1);for(int k=0;k<200&&ph_quick();k++)pass(1);}EQ(ph.num,num);CHECK(ph.loaded);}
 
 static u32 redrawn(void){ph.news++;press_raw(OMK_KEY_WAKE,0);return rd16(frame+8);}
 static int note_drawn(void){u32 n=redrawn(),k;pr.off=1;k=redrawn();pr.off=0;redrawn();return k<n;}     /* pr_note is in the picture */
 static void raw_rest_flow(void){
     open_visit();look(C(1));act(SI_PHOTO);K(OMK_KEY_OK);
-    for(int k=0;k<60&&(ph_quick()||!ph.shown);k++)pass(1);
+    for(int k=0;k<200&&(ph_quick()||!ph.shown);k++)pass(1);
     CHECK(layer&&ph.num==112&&!cam_opens);     /* the newest has no RAW */
     pass(200);EQ(pr.state,PR_NONE);CHECK(!cam_opens&&!style.photo_note&&!style.photo_close&&!ph_waits());
-    to_photo(103);CHECK(!cam_opens);
+    to_photo(103);
     pass(200);EQ(cam_opens,1);CHECK(!strcmp(cam_name,"PC240103.ORF")&&style.photo_close);
-    CHECK(!strcmp(style.photo_say,"Seen from its JPEG while the RAW is read."));snapshot("photo_reading");
+    CHECK(!strcmp(ph_words(),"Seen from its JPEG while the RAW is read."));snapshot("photo_reading");
     cam_read();pass(200);EQ(cam_looks,1);EQ(pr.state,PR_MAKE);EQ(photo_k,0);
-    CHECK(!strcmp(style.photo_say,"Seen from its JPEG while the RAW is developed.")&&!strcmp(style.photo_note,"JPEG - RAW to follow"));
+    CHECK(!strcmp(ph_words(),"Seen from its JPEG while the RAW is developed.")&&!strcmp(style.photo_note,"JPEG - RAW to follow"));
     cam_window=5;cam_made();pass(200);EQ(pr.shown,1);EQ(photo_k,-1);CHECK(!ph_waits());
-    CHECK(settings(1)!=&photo_p&&!strcmp(style.photo_note,"RAW")&&!strcmp(style.photo_say,"Its RAW, developed with this recipe by the camera."));
+    CHECK(settings(1)!=&photo_p&&!strcmp(style.photo_note,"RAW")&&!strcmp(ph_words(),"Its RAW, developed with this recipe by the camera."));
     snapshot("photo_raw");
     /* the fixture is turned by a quarter: the red left half is on top, bars beside the picture */
     CHECK(ph.info.turn&1);
@@ -94,20 +94,23 @@ static void raw_turn_flow(void){
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);pass(1);K(OMK_KEY_DOWN);pass(200);CHECK(!sk_lib()&&pr.shown);     /* the same look: the same picture */
     EQ(cam_looks,1);
     tool(WT_COLOUR);
-    /* the dial turns: the JPEG at once, the camera left alone until it rests */
+    /* the dial turns: the RAW stays as it is, the camera is left alone. The red button: the JPEG at once, and the RAW without a wait */
     row_at(1);
-    for(int i=0;i<4;i++){front(-1);for(int k=0;k<60&&ph_quick();k++)pass(1);pass(1);EQ(pr.shown,0);EQ(cam_looks,1);CHECK(!strcmp(style.photo_note,"JPEG - RAW to follow"));}
+    for(int i=0;i<4;i++){front(-1);pass(100);EQ(pr.shown,1);EQ(cam_looks,1);EQ(style.photo_sign,2);}
+    K(OMK_KEY_REC);for(int k=0;k<200&&pr.shown;k++)pass(1);EQ(pr.shown,0);EQ(cam_looks,1);
+    for(int k=0;k<200&&ph_quick();k++)pass(1);
+    CHECK(!strcmp(style.photo_note,"JPEG - RAW to follow"));
     snapshot("tools_quick");
     pass(200);EQ(cam_looks,2);CHECK(cam_look.sat[0]!=0||cam_look.sat[1]!=0||cam_look.sat[2]!=0);
     was=layer?pixel(256,60):0;
     /* turned again while the camera develops: the JPEG follows, what the camera makes is not shown, the newest look comes next */
-    front(1);for(int k=0;k<60&&ph_quick();k++)pass(1);
+    front(1);K(OMK_KEY_REC);for(int k=0;k<200&&ph_quick();k++)pass(1);
     CHECK(pixel(256,60)!=was||1);cam_ready=cam_gen;tables_right=1;
     pass(5);EQ(cam_looks,2);cam_made();n=shows;pass(8);EQ(shows,n);EQ(pr.shown,0);
     pass(200);EQ(cam_looks,3);cam_made();pass(200);EQ(pr.shown,1);snapshot("tools_raw");
     /* ... or while its picture is brought: dropped */
-    front(1);pass(200);EQ(cam_looks,4);cam_made();cam_window=1000;pass(20);EQ(pr.state,PR_PAINT);
-    front(-1);cam_window=0;for(int k=0;k<60&&ph_quick();k++)pass(1);EQ(pr.shown,0);pass(200);EQ(cam_looks,5);cam_made();pass(200);EQ(pr.shown,1);
+    front(1);K(OMK_KEY_REC);pass(200);EQ(cam_looks,4);cam_made();cam_window=1000;pass(20);EQ(pr.state,PR_PAINT);
+    front(-1);K(OMK_KEY_REC);cam_window=0;for(int k=0;k<200&&ph_quick();k++)pass(1);EQ(pr.shown,0);pass(200);EQ(cam_looks,5);cam_made();pass(200);EQ(pr.shown,1);
 }
 static void raw_look_flow(void){
     to_lists();rest();pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();
@@ -128,17 +131,17 @@ static void raw_none_flow(void){
     int n=cam_opens;
     act(SI_PHOTO);K(OMK_KEY_OK);pass(5);
     /* another photo: this one's given back first, which takes the camera a while */
-    cam_over=1;front(-1);pass(200);EQ(ph.num,9999);CHECK(ph.loaded&&layer);EQ(cam_opens,n);EQ(pr.shown,0);CHECK(pr.open);
+    cam_over=1;older(-1);pass(200);EQ(ph.num,9999);CHECK(ph.loaded&&layer);EQ(cam_opens,n);EQ(pr.shown,0);CHECK(pr.open);
     cam_over=0;cam.state=OMK_RAWPH_NONE;pass(200);EQ(pr.state,PR_NONE);CHECK(!pr.open&&!ph_waits());EQ(cam_opens,n);
-    front(1);pass(200);EQ(ph.num,103);EQ(cam_opens,n+1);
+    older(1);pass(200);EQ(ph.num,103);EQ(cam_opens,n+1);
     cam.state=OMK_RAWPH_FAILED;cam.why=OMK_RAWPH_LARGE;pass(200);EQ(pr.state,PR_FAILED);CHECK(layer&&!pr.open&&!ph_waits()&&!style.photo_note&&!style.photo_close);
-    CHECK(!strcmp(style.photo_say,"A High Res Shot: seen from its JPEG alone."));snapshot("photo_highres");
-    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+2);cam_read();pass(200);
+    CHECK(!strcmp(ph_words(),"A High Res Shot: seen from its JPEG alone."));snapshot("photo_highres");
+    older(-1);pass(200);older(1);pass(200);EQ(cam_opens,n+2);cam_read();pass(200);
     cam.state=OMK_RAWPH_FAILED;cam.why=OMK_RAWPH_DEVELOP;pass(200);EQ(pr.state,PR_FAILED);EQ(photo_k,-1);
-    CHECK(!strcmp(style.photo_say,"The camera could not use its RAW: seen from its JPEG.")&&!ph_waits());
+    CHECK(!strcmp(ph_words(),"The camera could not use its RAW: seen from its JPEG.")&&!ph_waits());
     /* D202: developed, says the camera, and no picture: told once, not developed again and again */
-    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+3);cam_read();pass(200);cam_made();cam.at=0;pass(200);EQ(pr.state,PR_FAILED);CHECK(!ph_waits());
-    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+4);cam_read();pass(200);CHECK(cam.state==OMK_RAWPH_MAKE);
+    older(-1);pass(200);older(1);pass(200);EQ(cam_opens,n+3);cam_read();pass(200);cam_made();cam.at=0;pass(200);EQ(pr.state,PR_FAILED);CHECK(!ph_waits());
+    older(-1);pass(200);older(1);pass(200);EQ(cam_opens,n+4);cam_read();pass(200);CHECK(cam.state==OMK_RAWPH_MAKE);
 }
 static void raw_leave_flow(void){
     int n=cam_closes;
@@ -152,4 +155,4 @@ static void raw_leave_flow(void){
     pr.off=1;open_visit();act(SI_PHOTO);K(OMK_KEY_OK);n=cam_opens;pass(200);EQ(cam_opens,n);CHECK(layer&&!ph_waits());     /* photo_raw = off */
     CHECK(!photo_file_open);
 }
-int main(void){(void)browse_flow;(void)tuned_flow;(void)more_photo_flow;(void)noted_flow;(void)undo_flow;(void)none_flow;(void)turns;note_on=1;raw_ini=1;return photo_main();}
+int main(void){(void)browse_flow;(void)tuned_flow;(void)more_photo_flow;(void)noted_flow;(void)undo_flow;(void)thumb_flow;(void)none_flow;(void)turns;note_on=1;raw_ini=1;return photo_main();}

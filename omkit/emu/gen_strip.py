@@ -1500,7 +1500,7 @@ def longer():
 
 def photo():
     """A saved photo in place of Live View (D118). The card has two: 100OMSYS\\PC260001.JPG, 101OMSYS\\PC260002.JPG. photo: 1 chosen, 2 on the
-    screen, 4 work under way (2816: none on the card); seen: the look it has, one more (or two) for every change"""
+    screen, 4 work under way, 8 a change waits for the red button (2816: none on the card); seen: the look it has, one more (or two) for every change"""
     c = Case('gen-photo', 'A photo from the card: opened, changed with the recipe, the other one, Live View, the lists, leaving', photos=True)
     c('sub+2', kind=0, item=0, photo=0, photoNum=0)
     c('item+1', item=1)
@@ -1508,24 +1508,25 @@ def photo():
     c('on:act,4', grid=4)
     c('ok', sub=8, visit=1)
     c('wait:4000', sub=8, photo=3, photoNum=2)            # the newest
-    c('main+1')
-    c('wait:4000', photo=3, photoNum=1)
-    c('main+1')                                            # the oldest: it stays
-    c('wait:1000', photo=3, photoNum=1)
     c('main-1')
+    c('wait:4000', photo=3, photoNum=1)
+    c('main-1')                                            # the oldest: it stays
+    c('wait:1000', photo=3, photoNum=1)
+    c('main+1')
     c('wait:4000', photo=3, photoNum=2)
     c('sub+1')
     c('wait:500', photo=0, photoNum=2)                     # Live View
-    c('main+1', photo=0)
-    c('right')
+    c('main-1')                                            # back to the photo, not one on
     c('wait:1000', photo=3, photoNum=2)                    # kept: there at once
-    c('left')
+    c('rec')
+    c('wait:1000', photo=3, photoNum=2, visit=1, state='0x418')
+    c('sub+1')
     c('wait:500', photo=0)
     c('on:item,1')
     c('wait:1000', photo=3)
-    c('on:item,4')                                         # Older; beside it Newer, since Close-up came between (D124)
+    c('left')                                              # older, as in Play
     c('wait:4000', photo=3, photoNum=1)
-    c('on:item,3')
+    c('right')
     c('wait:4000', photo=3, photoNum=2)
     c('ok', sub=0, place=0)
     c('wait:500', photo=3)
@@ -1541,7 +1542,13 @@ def photo():
     c('wait:1000', photo=3)
     seen = c.keep()
     c('main+3', dirty=1)
-    c('wait:1000', photo=3, photoSeen='^' + seen)          # an edit on the photo
+    c('wait:1000', photo=11, photoSeen='$' + seen)         # an edit waits for the red button (D382)
+    c('rec')
+    c('wait:1000', photo=3, photoSeen='^' + seen, visit=1, state='0x418')
+    seen = c.keep()
+    c('main-1')
+    c('on:key,17')                                         # its sign, under a finger
+    c('wait:1000', photo=3, photoSeen='^' + seen)
     c.to(0)
     c('wait:3000')
     c('main+1', sub=6)
@@ -1560,7 +1567,7 @@ def photo():
     c('on:act,4', grid=4)
     c('on:act,4', sub=8)
     c('wait:1000', sub=8, photo=257)
-    c('main+1')
+    c('main-1')
     c('wait:500', photo=257)
     c('sub+1')
     c('wait:300', photo=0)

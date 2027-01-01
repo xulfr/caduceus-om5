@@ -51,7 +51,7 @@ static void pr_drop(void)
 static int pr_close_now(void){return pr.close?2:1;}
 static int pr_waits(void)
 {
-    if(pr.off||!ph.loaded||pr.state==PR_NONE||pr.state==PR_FAILED)return pr.open&&pr.state==PR_FAILED;
+    if(pr.off||ph.loaded!=PHS_WHOLE||pr.state==PR_NONE||pr.state==PR_FAILED)return pr.open&&pr.state==PR_FAILED;
     if(pr.state==PR_HAVE&&ph_now.kind==PHL_SAME)return 0;       /* the photo as it was taken: the JPEG is that */
     return pr.state!=PR_HAVE||pr.made!=ph.look_done||pr.shown!=pr_close_now();
 }
@@ -105,7 +105,7 @@ static void pr_line(u32 *to,u32 ow,u32 oh,u32 sw)
         ph_m->rgb[3*x+1]=pr_u8(y-((22554*cb+46802*cr+32768)>>16));
         ph_m->rgb[3*x+2]=pr_u8(y+((116130*cb+32768)>>16));
     }
-    ph_put(to,ow,oh,pr.oy,ph_m->rgb,ow);
+    ph_put(to,PH_W,PH_H,0,ow,oh,pr.oy,ph_m->rgb,ow);
     for(u32 x=0;x<ow;x++)ph_m->sum[x][0]=ph_m->sum[x][1]=ph_m->sum[x][2]=0;
     pr.n=0;
 }
@@ -153,7 +153,7 @@ static void pr_turn(u32 t0)
 {
     caddrv_raw_photo s;
     char name[13];
-    int rested=ph_since(ph.t_rest)>=PR_REST_MS;
+    int rested=ph.press==ph.look_done||ph_since(ph.t_rest)>=PR_REST_MS;
     if(pr.off)return;
     if(pr.state==PR_FAILED){                /* its memory back, whenever that is */
         if(pr.open&&(cad->raw_photo_state(self,&s)||s.state==OMK_RAWPH_NONE||s.state==OMK_RAWPH_FAILED))pr.open=0;
@@ -198,7 +198,7 @@ static void pr_turn(u32 t0)
         if(!pr_paint(t0))return;
         pr.shown=pr.part;
         pr.state=PR_HAVE;
-        ph_layer(ph.face+1);
+        ph_layer(ph.face+1,PH_W,PH_H);
     }
 }
 /* ---- what the screen says (the UI task) ---- */

@@ -42,11 +42,22 @@ void pc_to_rgb(const s32 ycc[3], s32 rgb[3]);      /* not limited */
 
 /* Nodes from..to of a photo made with l; then, for any other tables, of its colours under them. With l itself the photo comes back
  * unchanged. pc_node may be slow memory */
-void pc_photo(struct pc_node *n, const struct pc_look *l, u32 from, u32 to);
-void pc_table(struct pc_lut *t, const struct pc_node *n, const struct pc_look *l, u32 from, u32 to);
+void pc_photo(struct pc_node *n, const struct pc_look *l, u32 from, u32 to, int part);
+void pc_table(struct pc_lut *t, const struct pc_node *n, const struct pc_look *l, u32 from, u32 to, int part);
+/* part: PC_COARSE every other place each way, an eighth of the work, and pc_fill puts the places between them in by what
+ * pc_paint would make of the coarse ones; PC_REST the others, for a table whose coarse places are there; PC_ALL */
+enum { PC_COARSE = 1, PC_REST, PC_ALL };
+void pc_fill(struct pc_lut *t);
 void pc_same(struct pc_lut *t);             /* the photo as it is */
 /* n pixels of 4 bytes A, B, G, R (as the graphics chip reads them) through the table; 0 is no pixel of the photo: black */
 void pc_paint(u32 *to, const u32 *from, u32 n, const struct pc_lut *t);
+/* A photo at rest: three words for four pixels (B, G, R a pixel, 0 no photo there), so that a quarter less of slow memory is
+ * read at every change, and what is left of a texture's size holds the same photo at half the width and height (pc_half) */
+#define PC_PACKED(n) ((n) / 4 * 3)          /* words; n a multiple of 4 */
+void pc_put(u32 *packed, u32 i, u32 r, u32 g, u32 b);   /* pixel i */
+void pc_unpack(u32 *to, const u32 *packed, u32 from, u32 n);    /* pixels from.. as pc_paint takes them; multiples of 4 */
+/* A texture of w x h (omk_photo_at's layout, multiples of 16) as one of half the size: its tiles from..to of w / 2 x h / 2 */
+void pc_half(u32 *to, const u32 *packed, u32 w, u32 from, u32 to_tile);
 #define PC_PIXEL(r, g, b) ((u32)(r) << 24 | (u32)(g) << 16 | (u32)(b) << 8 | 255u)      /* little endian */
 
 #endif

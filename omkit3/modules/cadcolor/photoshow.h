@@ -8,15 +8,28 @@
  * PH_TURN_MS, one for every wake of the screen's timer (visit_wake), so a turn never holds up the core loop. Each side writes
  * its own words only.
  *
+ * A photo comes as in Play (D380): its EXIF's thumbnail at once, in the recipe's colours, the picture itself as soon as it is
+ * decoded. A change of the look too (D381): first the photo at half its size with an eighth of the table reckoned, within a turn
+ * or two, then the whole, which is dropped for the next change.
+ *
+ * In the tools a change waits for the red record button (D382): only then is it given to the core task (ph_follow).
+ *
  * With a RAW beside the JPEG, that is what stays on the screen once the dial rests (photoraw.h). */
 #define PH_W 512                            /* the texture, a size the firmware uses itself: 4:3 as Live View */
 #define PH_H 384
 #define PH_BYTES (PH_W * PH_H * 4)
+#define PH_HW (PH_W/2)                       /* the quick picture's */
+#define PH_HH (PH_H/2)
+#define PH_HALF_AT PC_PACKED(PH_W*PH_H)     /* in ph_photo: behind the photo, which is packed */
+#define PH_TW 160                           /* a thumbnail's, in the quick one's place until the photo is decoded */
+#define PH_TH 120
 #define PH_X 40                             /* on the screen: 640 x 480, where Live View's 4:3 is */
 #define PH_SCALE 320
 #define PH_TURN_MS 30
 #define PH_NEWEST (-0x7fff)                 /* ph_choose: the newest photo of the card */
-enum { PH_IDLE, PH_FIND, PH_DECODE, PH_WAS, PH_LEARN, PH_TABLE, PH_PAINT };
+enum { PH_IDLE, PH_FIND, PH_THUMB, PH_DECODE, PH_HALF, PH_WAS, PH_LEARN };      /* the photo's way in */
+enum { PHC_NONE, PHC_TABLE, PHC_PAINT };    /* ... and its colours' */
+enum { PHS_NONE, PHS_QUICK, PHS_WHOLE };    /* loaded: what there is of it */
 enum { PHF_NONE, PHF_CARD, PHF_READ, PHF_MEMORY, PHF_HERE };     /* why there is no photo */
 enum { PHL_SAME, PHL_RECIPE, PHL_MODE };
 enum { PHN_NONE, PHN_OFF, PHN_NO_FILM };     /* no recipe noted; its look is taken off; its film is not here: it stays */
@@ -37,6 +50,9 @@ static struct {
     volatile int base;                      /* `steps` when Live View was last chosen: those before are void */
     volatile u32 era;                       /* counts those times; written after base */
     volatile u32 look_seq;                  /* odd while ph_want is written */
+    int take, stale;                        /* D382: the look is to be given whatever the strip is on; it waits for the red button */
+    volatile u32 press;                     /* the look_seq the red button gave: nothing more is to be waited for */
+    int about;                              /* INFO: the line about the photo is up */
     u32 drawn;                              /* `news` at the last drawing */
     volatile int job;                       /* a turn is queued */
     /* the core task's */
@@ -48,27 +64,34 @@ static struct {
     char folder[9], name[13];
     u32 num, bytes;                         /* the file's number (its last four digits) */
     int have;                               /* folder and name are a photo's */
-    int loaded;                             /* ph_photo and ph_node are that photo's */
+    volatile int loaded;                    /* PHS_*: what ph_photo and ph_node have of that photo */
+    int thumb;                              /* the quick picture is the thumbnail */
     struct pj_info info;
     struct pn_note note;                    /* the recipe it was taken with, as the photo has it (D130) */
     int noted;                              /* PHN_* */
     int main;                               /* the picture itself is decoded, not the preview */
-    u32 at, look_done;                      /* the work's place; the look the picture on the screen has */
+    u32 at;                                 /* the way in's place */
+    int same;                               /* the look asked for leaves the photo as it is */
+    int paint, whole;                       /* PHC_*: a picture being coloured, the whole one or the quick one */
+    u32 c_at, c_seq;                        /* ... its place, and the look_seq it is of */
+    u32 look_done, fine;                    /* the look the picture on the screen has, and the one it has in its whole size */
     int face;                               /* the texture being painted */
     omk_file *f;
-    u32 t0, t_read, t_paint;                /* for the log */
+    u32 t0, t_first, t_read, t_paint, t_quick;      /* for the log */
+    volatile u32 t_want;                    /* when the look was last changed (the UI task's) */
     u32 t_rest;                             /* the quick preview has been on the screen since */
     int logged;
 } ph;
 static struct ph_look ph_want, ph_now;
-static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is (their layout) */
+static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is, packed, with the quick one behind it (their layout) */
 static struct pc_node *ph_node;
 static const cadfind_subject *ph_lender;      /* the bird detector, 0 without: ph_photo is lent by it for a visit, both do not fit */
 static int ph_lent;
 /* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D186) */
 static struct ph_mem {
     struct pj_dec dec;
-    struct pc_look tables;
+    struct pc_look own, tables;             /* what the photo was made with; what it is to be shown with */
+    u32 some[256];                          /* unpacked pixels */
     struct pc_lut lut[PC_NODES];
     u8 block[OMK_ISPB_SIZE];
     u32 row[1024];                          /* photoraw.h: a row of the camera's picture, 2048 pixels */
@@ -151,10 +174,10 @@ static int ph_read(void *ctx,u32 at,u8 *buf,u32 n)
     return !ph.f||photo->seek(self,ph.f,at)?0:(int)api->file_read(ph.f,buf,n);
 }
 static void ph_close(void){if(ph.f){api->file_close(ph.f);ph.f=0;}}
-/* Line y of a picture ow x oh into a texture, turned upright, in the middle */
-static void ph_put(u32 *to,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
+/* Line y of a picture ow x oh into a texture of tw x th, or the packed photo, turned upright, in the middle */
+static void ph_put(u32 *to,u32 tw,u32 th,int packed,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
 {
-    u32 w=ph.info.turn&1?oh:ow,h=ph.info.turn&1?ow:oh,x0=(PH_W-w)/2,y0=(PH_H-h)/2;
+    u32 w=ph.info.turn&1?oh:ow,h=ph.info.turn&1?ow:oh,x0=(tw-w)/2,y0=(th-h)/2;
     for(u32 i=0;i<n;i++,rgb+=3){
         u32 x,v;
         switch(ph.info.turn){
@@ -164,10 +187,13 @@ static void ph_put(u32 *to,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
         default:x=i;v=y;
         }
         x+=x0;v+=y0;
-        if(x<PH_W&&v<PH_H)to[omk_photo_at(x,PH_H-1-v,PH_W)]=PC_PIXEL(rgb[0],rgb[1],rgb[2]);
+        if(x>=tw||v>=th)continue;
+        v=omk_photo_at(x,th-1-v,tw);
+        if(packed)pc_put(to,v,rgb[0],rgb[1],rgb[2]);else to[v]=PC_PIXEL(rgb[0],rgb[1],rgb[2]);
     }
 }
-static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,ph_m->dec.ow,ph_m->dec.oh,y,rgb,n);}
+static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,PH_W,PH_H,1,ph_m->dec.ow,ph_m->dec.oh,y,rgb,n);}
+static void ph_line_thumb(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo+PH_HALF_AT,PH_TW,PH_TH,0,ph_m->dec.ow,ph_m->dec.oh,y,rgb,n);}
 static int ph_memory(void)                  /* 1; 0 none; -1 later */
 {
     if(!ph_photo&&ph_lender){
@@ -184,23 +210,34 @@ static int ph_memory(void)                  /* 1; 0 none; -1 later */
     if(!ph_node)ph_node=photo->alloc(self,PC_NODES*sizeof(struct pc_node));
     return ph_node!=0;
 }
-/* The file's head, then its preview or the picture itself made ready to decode: 0, or why not */
+/* The file's head, and its thumbnail made ready to decode where it has one (ph.thumb): 0, or why not */
 static int ph_open(void)
 {
     struct pj_src src={ph_read,0,ph.bytes};
-    int rc=-1,side;
+    int side;
     ph_close();
     ph.f=photo->open(self,ph.folder,ph.name);
     if(!ph.f)return PHF_CARD;
     if(pj_scan(&ph_m->dec,&src,&ph.info))return PHF_READ;
     side=ph.info.turn&1;
+    ph.thumb=ph.info.thumb_at&&!pj_open(&ph_m->dec,&src,ph.info.thumb_at,ph.info.thumb_len,side?PH_TH:PH_TW,side?PH_TW:PH_TH,0,0);
+    if(!ph.thumb)return 0;
+    ph_m->dec.out=ph_line_thumb;ph_m->dec.out_ctx=0;
+    for(u32 i=0;i<PH_TW*PH_TH;i++)ph_photo[PH_HALF_AT+i]=0;      /* the bars beside the photo */
+    return 0;
+}
+/* Its preview, or the picture itself, made ready: 0, or why not */
+static int ph_open_photo(void)
+{
+    struct pj_src src={ph_read,0,ph.bytes};
+    int rc=-1,side=ph.info.turn&1;
     ph.main=0;
     if(ph.info.preview_at)
         rc=pj_open(&ph_m->dec,&src,ph.info.preview_at,ph.info.preview_len,side?PH_H:PH_W,side?PH_W:PH_H,ph.info.w,ph.info.h);
     if(rc){ph.main=1;rc=pj_open(&ph_m->dec,&src,0,ph.bytes,side?PH_H:PH_W,side?PH_W:PH_H,0,0);}
     if(rc)return PHF_READ;
     ph_m->dec.out=ph_line;ph_m->dec.out_ctx=0;
-    for(u32 i=0;i<PH_W*PH_H;i++)ph_photo[i]=0;      /* the bars beside the photo */
+    if(side||ph_m->dec.ow!=PH_W||ph_m->dec.oh!=PH_H)for(u32 i=0;i<PH_HALF_AT;i++)ph_photo[i]=0;
     return 0;
 }
 
@@ -253,7 +290,7 @@ static int ph_was(void)
         if(film<0)return -1;
         if(film){
             if(ph_recipe(&was,1)!=1)return 0;
-            pc_load(&ph_m->tables,ph_m->block);
+            pc_load(&ph_m->own,ph_m->block);
             ph.noted=PHN_OFF;
             return 1;
         }
@@ -263,7 +300,7 @@ static int ph_was(void)
     k.highlights=ph.info.highlights;k.midtones=ph.info.midtones;k.shadows=ph.info.shadows;
     if(k.mode==11)for(int i=0;i<12;i++)k.sat[i]=ph.info.sat[i];
     if(!ph_ask(&k,ph_m->block))return 0;
-    pc_load(&ph_m->tables,ph_m->block);
+    pc_load(&ph_m->own,ph_m->block);
     return 1;
 }
 static signed char ph_lim(int v,int m){return (signed char)(v<-m?-m:v>m?m:v);}
@@ -335,13 +372,13 @@ static int ph_make(void)
 }
 
 /* ---- the core task's turns ---- */
-static void ph_failed(int why){ph_close();ph.state=PH_IDLE;ph.fail_era=ph.era_done;ph.fail=why;ph.look_done=ph.look_seq;ph.news++;}
-static void ph_layer(int face)              /* + 1; 0 none */
+static void ph_failed(int why){ph_close();ph.state=PH_IDLE;ph.paint=PHC_NONE;ph.fail_era=ph.era_done;ph.fail=why;ph.look_done=ph.look_seq;ph.news++;}
+static void ph_layer(int face,u32 w,u32 h)  /* + 1, its texture's size; 0 none */
 {
     omk_photo_layer l={0};
     int rc;
     if(face){
-        l.pixels=ph_face[face-1];l.w=l.sw=PH_W;l.h=l.sh=PH_H;l.x=PH_X;l.y=0;l.scale=PH_SCALE;
+        l.pixels=ph_face[face-1];l.w=l.sw=(u16)w;l.h=l.sh=(u16)h;l.x=PH_X;l.y=0;l.scale=(u16)(PH_SCALE*PH_W/w);
     }
     rc=photo->show(self,face?&l:0);
     if(rc&&face){ph_failed(PHF_HERE);face=0;}
@@ -351,7 +388,7 @@ static void ph_layer(int face)              /* + 1; 0 none */
 #include "photoraw.h"
 static int ph_quick(void)                   /* the JPEG's part has something left to do */
 {
-    return ph.on&&(ph_asked()||ph.state||(!ph_why()&&(!ph.loaded||ph.look_done!=ph.look_seq)));
+    return ph.on&&(ph_asked()||ph.state||(!ph_why()&&(ph.loaded!=PHS_WHOLE||ph.paint||ph.fine!=ph.look_seq)));
 }
 static int ph_waits(void)                   /* anything left to do */
 {
@@ -367,6 +404,108 @@ static int ph_take(int *newest)
     ph.newest_done=n;ph.went=s;
     return go;
 }
+/* A step of the photo's way in, state by state: 1, or -1 the next turn */
+static int ph_in(void)
+{
+    int rc;
+    switch(ph.state){
+    case PH_FIND:
+        rc=ph_memory();
+        if(rc<0)return -1;
+        rc=rc?ph_open():PHF_MEMORY;
+        if(rc){ph_failed(rc);return -1;}
+        ph.state=ph.thumb?PH_THUMB:PH_WAS;break;
+    case PH_THUMB:
+        if(pj_step(&ph_m->dec))ph.state=PH_WAS;
+        break;
+    case PH_WAS:
+        rc=ph_was();
+        if(rc<0)return -1;                  /* the card is busy: the next turn */
+        if(!rc){ph_failed(PHF_HERE);return -1;}
+        ph.at=0;ph.state=PH_LEARN;break;
+    case PH_LEARN:                          /* coarse for the thumbnail, the rest once the photo is there */
+        pc_photo(ph_node,&ph_m->own,ph.at,ph.at+PC_SIDE,ph.loaded?PC_REST:PC_COARSE);
+        ph.at+=PC_SIDE;
+        if(ph.at<PC_NODES)break;
+        if(!ph.loaded){
+            ph.look_done=ph.fine=ph.look_seq-2;ph.logged=0;
+            if(ph.thumb){ph.loaded=PHS_QUICK;ph.news++;}
+            rc=ph_open_photo();
+            if(rc){ph_failed(rc);return -1;}
+            ph.state=PH_DECODE;
+        }else{ph.loaded=PHS_WHOLE;ph.state=PH_IDLE;ph.news++;}
+        break;
+    case PH_DECODE:
+        if(!pj_step(&ph_m->dec))break;
+        ph_close();
+        ph.t_read=ph_since(ph.t0);
+        ph.at=0;ph.state=PH_HALF;break;
+    case PH_HALF:                           /* the thumbnail's place is taken: from here on the photo itself is the quick one's */
+        ph.thumb=0;
+        pc_half(ph_photo+PH_HALF_AT,ph_photo,PH_W,ph.at,ph.at+8);
+        ph.at+=8;
+        if(ph.at<PH_HW*PH_HH/64)break;
+        if(!ph.loaded)ph.loaded=PHS_QUICK;
+        ph.at=0;ph.state=PH_LEARN;break;
+    default:ph.state=PH_IDLE;
+    }
+    return 1;
+}
+/* A step of its colours: 1, 0 nothing to do, -1 the next turn. A change of the look comes before anything else; the whole
+ * picture, and what is left of the way in, wait for it */
+static int ph_colour(void)
+{
+    u32 seq=ph.look_seq,w=PH_W,h=PH_H;
+    int rc;
+    if(!ph.loaded||ph_why()||ph.state==PH_HALF)return 0;
+    if(!ph.paint||(ph.whole&&seq!=ph.c_seq)){
+        int whole=seq==ph.look_done;
+        if(whole&&(ph.loaded!=PHS_WHOLE||seq==ph.fine))return 0;
+        if(seq&1)return -1;
+        if(!whole){
+            ph_now=ph_want;
+            if(seq!=ph.look_seq)return 1;   /* written meanwhile: again */
+            ph.t_paint=ph.t_want;
+            rc=ph_make();
+            if(rc<0)return -1;
+            ph.same=!rc;
+        }
+        ph.whole=whole;ph.c_seq=seq;ph.c_at=0;ph.face=ph.shown==1;
+        ph.paint=ph.same?PHC_PAINT:PHC_TABLE;
+        if(ph.same)pc_same(ph_m->lut);
+        return 1;
+    }
+    if(ph.paint==PHC_TABLE){
+        pc_table(ph_m->lut,ph_node,&ph_m->tables,ph.c_at,ph.c_at+4*PC_SIDE,ph.whole?PC_REST:PC_COARSE);
+        ph.c_at+=4*PC_SIDE;
+        if(ph.c_at>=PC_NODES){ph.c_at=0;ph.paint=PHC_PAINT;if(!ph.whole)pc_fill(ph_m->lut);}
+        return 1;
+    }
+    if(!ph.c_at&&photo->busy(ph_face[ph.face]))return -1;     /* the renderer still has it: the next turn */
+    if(ph.whole){
+        for(u32 i=0;i<PH_W*8;i+=256){
+            pc_unpack(ph_m->some,ph_photo,ph.c_at+i,256);
+            pc_paint(ph_face[ph.face]+ph.c_at+i,ph_m->some,256,ph_m->lut);
+        }
+    }else{
+        w=ph.thumb?PH_TW:PH_HW;h=ph.thumb?PH_TH:PH_HH;
+        pc_paint(ph_face[ph.face]+ph.c_at,ph_photo+PH_HALF_AT+ph.c_at,w*8,ph_m->lut);
+    }
+    ph.c_at+=w*8;
+    if(ph.c_at<w*h)return 1;
+    ph.paint=PHC_NONE;
+    if(ph.whole)ph.fine=ph.c_seq;else{pr.shown=0;ph.look_done=ph.c_seq;ph.t_rest=api->ms();ph.t_quick=ph_since(ph.t_paint);if(!ph.logged){ph.logged=1;ph.t_first=ph_since(ph.t0);}}
+    ph_layer(ph.face+1,w,h);
+    if(ph.whole&&ph.shown){
+        if(ph.logged<2){
+            ph.logged=2;
+            api->log(self,OMK_LOG_INFO,"photo: %s\\%s shown, mode %u, %s%s; first seen after %u ms, read in %u ms, whole after %u ms",ph.folder,ph.name,
+                     ph.info.has&PJ_HAS_MODE?ph.info.mode:0,ph.main?"the picture itself":"its preview",
+                     ph.noted==PHN_OFF?", its recipe taken off":ph.noted?", its recipe's film not here":"",ph.t_first,ph.t_read,ph_since(ph.t0));
+        }else api->log(self,OMK_LOG_DEBUG,"photo: a change seen after %u ms, whole after %u ms",ph.t_quick,ph_since(ph.t_paint));
+    }
+    return 1;
+}
 static void ph_work(void)
 {
     u32 t0=api->ms(),era=ph.era;
@@ -374,8 +513,9 @@ static void ph_work(void)
     if(era!=ph.era_done){ph.went=ph.base;ph.era_done=era;}
     if(!ph.on||!visit){                     /* Live View again, or the visit over */
         pr_drop();
-        if(ph.shown)ph_layer(0);
-        ph_close();ph.state=PH_IDLE;ph.look_done=0;
+        if(ph.shown)ph_layer(0,0,0);
+        ph_close();ph.state=PH_IDLE;ph.paint=PHC_NONE;ph.look_done=ph.fine=0;
+        if(ph.loaded!=PHS_WHOLE)ph.loaded=PHS_NONE;
         if(!visit&&ph_lent){ph_lent=0;ph_photo=0;ph.loaded=0;ph_lender->give_back();}
         return;                             /* what is loaded stays: the same photo again is there at once */
     }
@@ -395,81 +535,33 @@ static void ph_work(void)
             if(!moved&&ph.have&&(ph.loaded||ph.state)){ph.news++;return;}    /* the last one either way */
             if(!ph.have){ph_failed(PHF_CARD);return;}
         }
-        ph.news++;ph.loaded=0;ph.state=PH_FIND;
+        ph.news++;ph.loaded=PHS_NONE;ph.paint=PHC_NONE;ph.state=PH_FIND;
         return;
     }
-    while(ph_since(t0)<PH_TURN_MS)switch(ph.state){
-    case PH_FIND:{
-        int m=ph_memory(),why;
-        if(m<0)return;
-        why=m?ph_open():PHF_MEMORY;
-        if(why){ph_failed(why);return;}
-        ph.state=PH_DECODE;break;}
-    case PH_DECODE:
-        if(!pj_step(&ph_m->dec))break;
-        ph_close();
-        ph.t_read=ph_since(ph.t0);
-        ph.state=PH_WAS;break;
-    case PH_WAS:{
-        int rc=ph_was();
-        if(rc<0)return;                     /* the card is busy: the next turn */
-        if(!rc){ph_failed(PHF_HERE);return;}
-        ph.at=0;ph.state=PH_LEARN;break;}
-    case PH_LEARN:
-        pc_photo(ph_node,&ph_m->tables,ph.at,ph.at+PC_SIDE);
-        ph.at+=PC_SIDE;
-        if(ph.at>=PC_NODES){ph.look_done=ph.look_seq-2;ph.loaded=1;ph.logged=0;ph.state=PH_IDLE;ph.news++;}
-        break;
-    case PH_IDLE:{
-        u32 seq=ph.look_seq;
-        int rc;
-        if(ph_why()){if(pr.open)pr_drop();return;}
-        if(!ph.loaded){if(!ph.have)return;ph.t0=t0;ph.state=PH_FIND;break;}
-        if(seq==ph.look_done){pr_turn(t0);return;}
-        if(seq&1)return;
-        ph_now=ph_want;
-        if(seq!=ph.look_seq)break;          /* written meanwhile: again */
-        rc=ph_make();
-        if(rc<0)return;
-        ph.look_done=seq;ph.t_paint=api->ms();
-        ph.at=0;ph.face=ph.shown==1;
-        if(rc)ph.state=PH_TABLE;else{pc_same(ph_m->lut);ph.state=PH_PAINT;}
-        break;}
-    case PH_TABLE:
-        pc_table(ph_m->lut,ph_node,&ph_m->tables,ph.at,ph.at+4*PC_SIDE);
-        ph.at+=4*PC_SIDE;
-        if(ph.at>=PC_NODES){ph.at=0;ph.state=PH_PAINT;}
-        break;
-    case PH_PAINT:
-        if(!ph.at&&photo->busy(ph_face[ph.face]))return;     /* the renderer still has it: the next turn */
-        pc_paint(ph_face[ph.face]+ph.at,ph_photo+ph.at,PH_W*8,ph_m->lut);
-        ph.at+=PH_W*8;
-        if(ph.at<PH_W*PH_H)break;
-        pr.shown=0;
-        ph_layer(ph.face+1);
-        ph.t_rest=api->ms();
-        ph.state=PH_IDLE;                   /* last: the UI task draws once nothing is left to do */
-        if(ph.shown&&!ph.logged){
-            ph.logged=1;
-            api->log(self,OMK_LOG_INFO,"photo: %s\\%s shown, mode %u, %s%s; read in %u ms, coloured in %u ms",ph.folder,ph.name,
-                     ph.info.has&PJ_HAS_MODE?ph.info.mode:0,ph.main?"the picture itself":"its preview",
-                     ph.noted==PHN_OFF?", its recipe taken off":ph.noted?", its recipe's film not here":"",ph.t_read,ph_since(ph.t_paint));
+    while(ph_since(t0)<PH_TURN_MS){
+        int rc=ph_colour();
+        if(!rc&&ph.state!=PH_IDLE)rc=ph_in();
+        else if(!rc){
+            if(ph_why()){if(pr.open)pr_drop();return;}
+            if(ph.loaded){pr_turn(t0);return;}
+            if(!ph.have)return;
+            ph.t0=t0;ph.state=PH_FIND;rc=1;
         }
-        break;
-    default:ph.state=PH_IDLE;return;
+        if(rc<0)return;
     }
 }
 static void ph_turn(void *arg){(void)arg;ph.job=0;ph_work();}
 
 /* ---- the UI task's side ---- */
 static int sk_kind(void),sk_lib(void),sk_item(void);     /* stripkeys.h */
+static int ph_edits(void){return !sk_lib()&&sk_kind()!=SK_STOCK;}
 static void ph_kick(void)                   /* a turn now, and the screen's timer for the next */
 {
     if(!ph_waits()&&!(ph.shown&&!ph.on))return;
     if(!ph.job){ph.job=1;if(api->defer(self,ph_turn,0))ph.job=0;}
     if(visit&&cad->visit_wake)cad->visit_wake(self,visit,ph_quick()||pr.state==PR_PAINT?1:PR_WAKE_MS);
 }
-/* What the strip is on, as the photo's colours; changed: given to the core task */
+/* What the strip is on, as the photo's colours; changed: given to the core task, in the tools when the red button asks for it */
 static void ph_follow(void)
 {
     static struct ph_look n;                /* static: the UI task's stack is small */
@@ -507,13 +599,16 @@ static void ph_follow(void)
     }
     for(i=0;i<sizeof(n)&&a[i]==b[i];i++)
         ;
-    if(i<sizeof(n)||!ph.look_seq){ph.look_seq++;ph_want=n;ph.look_seq++;}
+    ph.stale=i<sizeof(n)&&ph.look_seq;
+    if(ph.stale&&!ph.take&&ph_edits())return;
+    if(ph.stale||!ph.look_seq){ph.look_seq++;ph_want=n;ph.t_want=api->ms();ph.look_seq++;}
+    ph.stale=ph.take=0;
 }
 /* Live View (0), or a photo: go on from the one held (PH_NEWEST the newest) */
 static void ph_choose(int on,int go)
 {
     if(on&&photo){
-        ph.on=1;
+        ph.on=ph.take=1;ph.press=1;         /* no look's: on the way along the card a RAW waits for the dial to rest */
         if(!ph.have||go==PH_NEWEST)ph.newest++;else ph.steps+=go;
     }else{ph.on=0;ph.base=ph.steps;ph.era++;pr.close=0;}     /* what was asked for and not done is void, and so is a failure */
 }
@@ -526,6 +621,10 @@ static void ph_look_at(int v)
     if((v!=0)!=ph.on)ph_choose(v!=0,0);
     pr.close=v==2;
 }
+/* The red button: the photo with what the strip is on now */
+static void ph_update(void){ph.take=1;ph_follow();ph.press=ph.look_seq;}
+/* One on along the card, as in Play: 1 the next, newer; from Live View the photo held first */
+static void ph_browse(int dir){if(dir)ph_choose(1,ph.on?-dir:0);}
 static int ph_there(void){return photo&&ph.on;}
 /* The photo's name and what there is to know of it, for the screen */
 static const char *ph_words(void)
@@ -535,10 +634,9 @@ static const char *ph_words(void)
     static char b[80];
     u32 n=0;
     int k=ph.info.mode,why=ph_why();
-    if(!ph.on)return "Changes show on what the camera sees.";
     if(why)return why==PHF_CARD?"No JPEG found on the card.":why==PHF_READ?"This file cannot be read here.":
                   why==PHF_MEMORY?"Not enough memory.":"Not possible on this camera firmware.";
-    if(ph_asked()||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_WAS||ph.state==PH_LEARN)return "Reading the photo";
+    if(ph_asked()||!ph.shown||!ph.loaded)return "Reading the photo";
     if(pr_words())return pr_words();
     if(!(ph.info.has&PJ_HAS_MODE))return "Its picture mode is not known: taken as Natural.";
     if((k>=PJ_M_MP1&&k<=PJ_M_MP3)||k==PJ_M_MP4||k==PJ_M_MONOTONE||k==PJ_M_SEPIA)return "A black and white photo: only its tones can change.";
@@ -560,7 +658,8 @@ static void ph_style(void)                  /* before a frame */
     style.photo_on=ph_there();
     style.photo_cover=ph.on&&ph.shown;
     style.photo_name=ph.on?ph.have&&ph_why()!=PHF_CARD?ph.name:"Photo":"Live View";
-    style.photo_say=ph_words();
+    style.photo_say=ph.on&&(ph.about||ph_why()||!ph.shown||pr.state==PR_FAILED)?ph_words():0;
+    style.photo_sign=!ph.on||!ph.shown||!ph_edits()||style.strip.sub?0:1+ph.stale;
     style.photo_view=ph_view();style.photo_close=ph.on&&pr_can();
     style.photo_note=ph.on&&ph.shown?pr_note():0;
 }

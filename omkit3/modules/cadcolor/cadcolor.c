@@ -1955,7 +1955,7 @@ static int mono_draw(void)
     ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
     ms.photo_can = style.photo_can;ms.photo_on = style.photo_on;ms.photo_cover = style.photo_cover;
     ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;ms.photo_note = style.photo_note;
-    ms.photo_view = style.photo_view;ms.photo_close = style.photo_close;
+    ms.photo_sign = style.photo_sign;ms.photo_view = style.photo_view;ms.photo_close = style.photo_close;
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
@@ -4713,6 +4713,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
                  "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
                  style.sheet,mono_visit,visit);
+    if(d->key==OMK_KEY_REC && !(studio_on && visit && style.strip.on && ph.on))return 0;      /* D382: the camera's but for a photo */
     if(d->key==OMK_KEY_WAKE)return studio_on?strip_wake(d):1;      /* D118, D150: a photo's work, a write's end */
     if(d->key==OMK_KEY_TOUCH)return style.strip.on && studio_on?strip_touch(d):touch_key(d);   /* API 44: never the camera's */
     if(studio_on && (d->key==OMK_KEY_OK || d->key==OMK_KEY_OK_HOLD || d->key==OMK_KEY_INFO))

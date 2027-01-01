@@ -748,7 +748,7 @@ static void first_tool_flow(void){
 /* Keys at random: every frame drawn, every number in its range, the visit always left by MENU */
 static void random_flow(void){
     static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,
-                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE};
+                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_REC,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE};
     unsigned q=12345;
     int refused=0;
     unsigned long seed=getenv("STRIP_SEED")?strtoul(getenv("STRIP_SEED"),0,0):0;
@@ -762,7 +762,7 @@ static void random_flow(void){
         }
         busy=(q>>17)%23==0;                 /* the card taken away for a moment */
         if(!visit && !(((q>>10)&8)||current_profile==OMK_PROF_NONE?entry():press_raw(OMK_KEY_INFO,0))){refused++;continue;}
-        unsigned r=q>>8;u32 key=keys[r%17];int n=(int)(r>>4)%7-3;
+        unsigned r=q>>8;u32 key=keys[r%18];int n=(int)(r>>4)%7-3;
         if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>8)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}
         else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
         else K(key);

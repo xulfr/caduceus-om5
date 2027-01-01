@@ -48,7 +48,7 @@ of a session.log list what can be touched on each screen.
 | `sheet` | 6 the question which Colour or Monochrome Profile to use |
 | `home`, `homeMono`, `palette` | Settings |
 | `message` | the line of text shown |
-| `photo` | a sum: 1 a photo is chosen, 2 it is on the screen, 4 work on it under way; from bit 8 why there is none (1 no JPEG on the card, 2 it cannot be read, 3 no memory, 4 not on this camera) |
+| `photo` | a sum: 1 a photo is chosen, 2 it is on the screen, 4 work on it under way, 8 a change waits for the red button (D382); from bit 8 why there is none (1 no JPEG on the card, 2 it cannot be read, 3 no memory, 4 not on this camera) |
 | `iso`, `isoYours` | the camera's ISO setting as the module saw it last (0 Auto, 256 a stop, 1280 is ISO 100; -1 not a photo mode); the photographer's own while a recipe's is on, -1 none held (D230). These two follow without a key |
 | `photoNum`, `photoSeen` | the number in the file's name; the state of the recipe it is coloured with (another number after a change) |
 
@@ -156,9 +156,10 @@ Try Natural, Monotone, Color Creator, i-Enhance, Custom, a Colour Profile, a Mon
 
 ### Photo
 From the actions: a saved photo in place of Live View (D118). Cases with `"photos": true` have two on the card.
-- It opens on the newest photo, or on the one looked at last. Rear dial, Left and Right: Live View or Photo. Front dial: newer and older,
-  stopping at both ends. Touch does each. OK and MENU close it; the photo stays under the lists and the tools.
-- `photoSeen` changes after another recipe, list or mode and after every edit. Leaving Studio puts Live View back, also for the next visit.
+- It opens on the newest photo, or on the one looked at last. Rear dial: Live View, Photo, Close-up. Front dial, Left and Right, a swipe:
+  the next (right) or the one before, stopping at both ends; from Live View the photo again. INFO: the line about it. OK and MENU close it; the photo stays under the lists and the tools.
+- `photoSeen` changes after another recipe, list or mode. An edit in a tool: `photo` has 8 and `photoSeen` stays until `rec` (or `on:key,17`, its sign).
+  `rec` without a photo leaves Studio, as before. Leaving Studio puts Live View back, also for the next visit.
 - No JPEG on the card: said so, `photo` 257.
 
 ## Longer runs

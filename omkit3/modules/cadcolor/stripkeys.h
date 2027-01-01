@@ -425,7 +425,8 @@ static void sk_rear(int steps)
 static void sk_side(int dir)                /* Left, Right: the item; round HSL's wheel as they point; across the grid, which has none */
 {
     int p=sk_rear_param();
-    if(p==WP_AB)ws_step(&wsd,p,dir);
+    if(SK.sub==SB_PHOTO)ph_browse(dir);
+    else if(p==WP_AB)ws_step(&wsd,p,dir);
     else sk_pick(p>=0&&sk_tool()==WT_COLOUR?-dir:dir);
 }
 /* Another view. The wheel and the grid have rows of their own: the place that means the same */
@@ -451,7 +452,7 @@ static void sk_turn(int steps)              /* the number */
         return;
     }
     if(sk_listing()||SK.sub==SB_OPTIONS){sk_act(steps);return;}
-    if(SK.sub==SB_PHOTO){if(ph.on)ph_choose(1,steps);return;}
+    if(SK.sub==SB_PHOTO){ph_browse(steps);return;}
     if(SK.sub==SB_COPY||SK.sub==SB_SETTINGS){sk_pick(steps);return;}
     if(SK.sub)return;
     if(sk_kind()==SK_STOCK){
@@ -573,6 +574,7 @@ static void sk_trash(void)
 static void sk_info(void)
 {
     int t;
+    if(SK.sub==SB_PHOTO){ph.about=!ph.about;return;}
     if(style.sheet||(SK.sub&&SK.sub!=SB_CARD))return;
     if(!sk_lib()&&!mono_visit&&wsd.dirty)ws_wb_flush();   /* FW-4: the camera takes a changed WB in this press */
     if(sk_more())return;
@@ -836,6 +838,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     case OMK_KEY_UP:if(SK.sub!=SB_BRING)sk_updown(-1);break;
     case OMK_KEY_DOWN:if(SK.sub!=SB_BRING)sk_updown(1);break;
     case OMK_KEY_INFO:if(SK.sub!=SB_BRING)sk_info();break;
+    case OMK_KEY_REC:ph_update();break;
     case OMK_KEY_DELETE:if(SK.sub!=SB_BRING)sk_trash();break;
     case OMK_KEY_MENU:over=sk_menu(d);break;
     case OMK_KEY_OK:over=sk_ok(d);break;
@@ -874,8 +877,8 @@ static void sk_probe(void)
     b[PB_HOME]=(u32)style.home[0];b[PB_HOME_MONO]=(u32)style.home[1];b[PB_PALETTE]=(u32)studio_palette_now();
     b[PB_JOB]=(u32)(archive_job&0xff)|(u32)(mono_job&0xff)<<8;
     b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;b[PB_FILM]=film_on;     /* the areas a touch can land on, 52 bytes each */
-    /* a photo: 1 chosen, 2 on the screen, 4 work under way, its failure from bit 8; its number; the look it is coloured with */
-    b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)ph_why()<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
+    /* a photo: 1 chosen, 2 on the screen, 4 work under way, 8 a change waits for the red button, its failure from bit 8; its number; the look it is coloured with */
+    b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)(ph.on&&ph.stale)<<3|(u32)ph_why()<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
     b[PB_ADDS]=(u32)imported;               /* the colour items that are Add's, before the recipes */
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
@@ -883,6 +886,7 @@ static void sk_probe(void)
 /* ---- touch: the same moves under a finger ---- */
 static struct st_hit sk_held;
 static int sk_holding,sk_x0,sk_y0;
+#define SK_SWIPE 60                         /* pixels: a finger that only trembles is no swipe */
 /* A grade's wheel under a finger: round its hue, by 10 degrees as the dial counts them, and out from the middle its saturation */
 static void sk_wheel(const struct st_hit *h,int x,int y)
 {
@@ -994,6 +998,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
     case HIT_KEY:                           /* a key's sign at the foot: that key */
         if(h.idx==OMK_KEY_UP||h.idx==OMK_KEY_DOWN)sk_updown(h.idx==OMK_KEY_UP?-1:1);
         else if(h.idx==OMK_KEY_INFO)sk_info();
+        else if(h.idx==OMK_KEY_REC)ph_update();
         else if(h.idx==OMK_KEY_MENU&&SK.sub!=SB_BRING&&(SK.sub||style.sheet||sk_place())){u32 was=tail;sk_menu(d);tail=was;}     /* a step back, never out */
         return;
     case HIT_ACT:                           /* tapped once it is picked and named, again it is done */
@@ -1005,7 +1010,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         if(style.sheet){sk_pick(h.idx-sk_now());return;}
         SK.rail=0;
         if(SK.sub==SB_PHOTO){
-            if(h.idx<3)ph_look_at(h.idx);else if(ph.on)ph_choose(1,h.idx==3?-1:1);
+            ph_look_at(h.idx);
             return;
         }
         if(h.sector>=0){
@@ -1037,6 +1042,10 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     style.message=0;mono.message=0;sk_ack=0;
     strip_prepare();
     if((u32)d->steps==OMK_TOUCH_SLIDE){
+        if(SK.sub==SB_PHOTO){               /* a photo pushed aside, as in Play: one for each finger laid down */
+            if(sk_holding||(x-sk_x0<SK_SWIPE&&sk_x0-x<SK_SWIPE))return 1;
+            sk_holding=2;ph_browse(x<sk_x0?1:-1);sk_draw();return 1;
+        }
         if(!sk_holding){                    /* the slider under the press is held; from anywhere else a slide is nothing */
             int k=studio_hit(sk_x0,sk_y0,&sk_held);
             sk_holding=(k==HIT_BAR||k==HIT_GRID||k==HIT_WHEEL)&&!style.sheet&&!SK.sub?1:2;

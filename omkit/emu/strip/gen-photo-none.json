@@ -6,7 +6,7 @@
   ["on:act,4", {"grid": 4}],
   ["on:act,4", {"sub": 8}],
   ["wait:1000", {"sub": 8, "photo": 257}],
-  ["main+1", {}],
+  ["main-1", {}],
   ["wait:500", {"photo": 257}],
   ["sub+1", {}],
   ["wait:300", {"photo": 0}],

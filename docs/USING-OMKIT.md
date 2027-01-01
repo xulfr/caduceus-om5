@@ -81,8 +81,9 @@ changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a
 ## A saved photo instead of Live View
 
 In the recipe list press **Up** and choose **Photo**. Studio shows the newest JPEG of
-the card; the front dial goes to older ones, the rear dial between Live View and the photo. Press OK and choose or edit recipes: the photo
-follows. The file on the card is never changed. Next time Studio opens on Live View again.
+the card. The front dial, Left and Right or a swipe go through the photos as in Play; the rear dial goes between Live View, the photo and its middle at full size
+(with a RAW). INFO says more about the photo. Press OK and choose a recipe: the photo follows. When you edit one, press the **red record button** to update the
+preview; the sign at the top right is red while there is something to update. On Live View the red button is the camera's own. The file on the card is never changed. Next time Studio opens on Live View again.
 
 The photo is a preview. It keeps its own white balance (only a recipe's amber/green shift shows), and grain, glow, halation, clarity and
 sharpness are not shown on it. Use a photo taken in a plain picture mode, such as Natural: one taken with a recipe, an ART filter or in
