@@ -19,7 +19,7 @@ const NAME_MAX = 12, OM3_LEN = 1632, OM3_LOOKS = 20, OM3_NAMES = 1312, CURVES_LE
 const ISO_LIST = [80, 100, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600,
   32000, 40000, 51200, 64000, 80000, 102400];
 const isoCode = (n) => (n === 80 ? 1194 : n === 100 ? 1280 : 1536 + Math.floor(256 * (ISO_LIST.indexOf(n) - 2) / 3));
-const MORE = { iso: 0, border: 0, blacks: 0, whites: 0, balance: 0, glow: 0, clarity: 0, halation: 0, grain: 0, split: [0, 0, 0, 0], rgb: Array(15).fill(0), mix: Array(6).fill(0) };
+const MORE = { iso: 0, border: 0, csat: 0, blacks: 0, whites: 0, balance: 0, glow: 0, clarity: 0, halation: 0, grain: 0, split: [0, 0, 0, 0], rgb: Array(15).fill(0), mix: Array(6).fill(0) };
 
 function crc32(...parts) {
   let c = 0xffffffff;
@@ -251,7 +251,7 @@ function lost(f, target) {
   if (f.only && f.only !== target) return null;
   const out = [], say = (on, what) => { if (on) out.push(what); };
   if (target === 'recipes') return out;                      // whole recipes (photocode.js)
-  say(f.iso && target !== 'om3', 'ISO'); say(f.border, 'border');
+  say(f.iso && target !== 'om3', 'ISO'); say(f.border, 'border'); say(f.csat, 'saturation of the whole picture');
   const n = f.from && f.from.om5;
   if (n) {                                                   // a recipe from a photo: what only the OM-5 has
     say(n.film, 'the film preset it is built on'); say(n.curve.length, 'tone curve'); say(n.grade.some(Boolean), 'colour grade'); say(n.tints[3], 'midtone tint');

@@ -25,6 +25,7 @@
 #include "../mono.c"
 #include "../recipemix.c"
 #include "../film.c"
+#include "../filmfit.c"
 #include "../photojpg.c"
 #include "../photocol.c"
 #include "../photonote.c"

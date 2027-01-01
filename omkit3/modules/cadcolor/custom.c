@@ -51,10 +51,9 @@ u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
         buf[len++] = magic[i];
     for (i = 0; i < n; i++)
         for (j = 0; j < sizeof(s[i].x_end); j++)
-            if (s[i].used && s[i].x_end[j])
-                size = sizeof(s[i]);
-    if (size == CM_STATE_V9)
-        buf[4] = 9;
+            if (s[i].used && s[i].x_end[j] && size < sizeof(s[i]))
+                size = j + CM_X_END < RX_SAT ? CM_STATE_V10 : sizeof(s[i]);
+    buf[4] = size == CM_STATE_V9 ? 9 : size == CM_STATE_V10 ? 10 : 11;
     buf[len++] = kind;
     buf[len++] = 0;
     buf[len++] = 0;
@@ -79,8 +78,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 10)
+    if (buf[4] == 11)
         size = sizeof(*s);
+    else if (buf[4] == 10)                  /* before Saturation and a film's parts */
+        size = CM_STATE_V10;
     else if (buf[4] == 9)                   /* before the border and the ISO */
         size = CM_STATE_V9;
     else if (buf[4] == 8)                   /* before the films */
@@ -136,6 +137,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
             s[i].x_end[RX_BORDER - CM_X_END] = 0;
         if (s[i].x_end[RX_ISO - CM_X_END] < 0 || s[i].x_end[RX_ISO - CM_X_END] > RX_ISO_MAX)
             s[i].x_end[RX_ISO - CM_X_END] = 0;
+        if (s[i].x_end[RX_SAT - CM_X_END] < RX_SAT_MIN || s[i].x_end[RX_SAT - CM_X_END] > RX_SAT_MAX)
+            s[i].x_end[RX_SAT - CM_X_END] = 0;
+        if (s[i].x_end[RX_PARTS - CM_X_END] < 0 || s[i].x_end[RX_PARTS - CM_X_END] > FILM_P_ALL)
+            s[i].x_end[RX_PARTS - CM_X_END] = 0;
         for (j = RX_RGB; j < RX_RGB + RX_RGB_N; j++)     /* the R G B curves: out of range, straight */
             if (s[i].x_more[j - CM_X] < -RX_RGB_MAX || s[i].x_more[j - CM_X] > RX_RGB_MAX)
                 s[i].x_more[j - CM_X] = 0;

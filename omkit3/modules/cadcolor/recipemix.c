@@ -157,6 +157,10 @@ int rx_check(const signed char x[RX_COUNT])
         return 1 + RX_BORDER;
     if (x[RX_ISO] < 0 || x[RX_ISO] > RX_ISO_MAX)
         return 1 + RX_ISO;
+    if (x[RX_SAT] < RX_SAT_MIN || x[RX_SAT] > RX_SAT_MAX)
+        return 1 + RX_SAT;
+    if (x[RX_PARTS] < 0 || x[RX_PARTS] > 15)
+        return 1 + RX_PARTS;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -366,6 +370,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
                      w > 50 ? b->x[RX_BORDER] : a->x[RX_BORDER];     /* the border: the same */
     for (i = RX_FILM; i < RX_FILM + RX_FILM_N; i++)    /* the film: the larger share's (a tie: A) */
         r.x[i] = w > 50 ? b->x[i] : a->x[i];
+    r.x[RX_PARTS] = w > 50 ? b->x[RX_PARTS] : a->x[RX_PARTS];
+    r.x[RX_SAT] = (signed char)mix_value(a->x[RX_SAT], b->x[RX_SAT], w, RX_SAT_MIN, RX_SAT_MAX);
     r.x[RX_ISO] = w > 50 ? b->x[RX_ISO] : a->x[RX_ISO];    /* the ISO, the same */
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;

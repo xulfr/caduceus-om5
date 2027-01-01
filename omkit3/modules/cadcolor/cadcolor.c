@@ -69,6 +69,7 @@ typedef struct {
     signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
     signed char rgb[RX_RGB_N];              /* the R G B curves (recipemix.h RX_RGB) */
     signed char grade[RX_GRADE_N];          /* the colour grade over the tints (recipemix.h RX_GRADE) */
+    signed char csat, parts;                /* D341: Saturation (RX_SAT), the film's parts given up (RX_PARTS) */
     u32 film;                               /* D111: the film whose block the tables start from (film.h id), 0 none */
     signed char cells[FILM_CELLS];          /* ... and the look's camera settings that act on it */
     signed char shot_ab, shot_gm;           /* D130: the WB shift the recipe sets, for a photo's note; not in the tables */
@@ -290,6 +291,8 @@ static void base_from(prof_t *p, const signed char *x)
         p->rgb[i] = x ? x[RX_RGB + i] : 0;
     for (u32 i = 0; i < RX_GRADE_N; i++)
         p->grade[i] = x ? x[RX_GRADE + i] : 0;
+    p->csat = x ? x[RX_SAT] : 0;
+    p->parts = x ? x[RX_PARTS] : 0;
     p->film = x ? film_id_get(x + RX_FILM) : 0;
 }
 
@@ -351,7 +354,8 @@ static int tone_set(const prof_t *p)
 
 static int any_set(const prof_t *p)
 {
-    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm || base_on(p) || p->film;
+    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm || base_on(p) || p->film ||
+           (p->csat && !p->mono_on);
 }
 
 /* R5-25: the camera base's mode codes (core API 45) by enum rx_base */
@@ -360,16 +364,27 @@ static s16 base_tone[256];                  /* the base's tone over Natural's at
 static u16 base_gain[2];                    /* the Cb, Cr gains it gives: the camera's own x the base's over Natural's */
 static u32 base_logged;                     /* the job's mode code last logged */
 
+/* A gain of Cb or Cr with p's Saturation */
+static u16 sat_gain(const prof_t *p, u32 v)
+{
+    int f = 20 + (p->csat < RX_SAT_MIN ? RX_SAT_MIN : p->csat > RX_SAT_MAX ? RX_SAT_MAX : p->csat);
+
+    v = p->mono_on ? v : (v * (u32)f + 10) / 20;
+    return (u16)(v > 1023 ? 1023 : v);
+}
+
 /* The camera base of p as base_tone and base_gain (core API 45: the camera's own choice for its last job, Natural's and
- * the base's modes, their shares blended): an id of it, or NO_GAMMA - none, or not known yet (no job seen) */
-static u32 camera_base(const prof_t *p)
+ * the base's modes, their shares blended): an id of it, or NO_GAMMA - none, or not known yet (no job seen).
+ * base 0: p's Saturation alone, on the camera's own gains (base_tone is then 0) */
+static int gains_set(const prof_t *p) { return p->csat && !p->mono_on; }
+static u32 camera_base(const prof_t *p, int base)
 {
     static u16 t[3][256];                   /* static: the core task's stack */
     u16 g[3][4];
     u32 code = 0, id = 0x9e3779b9u, kind = OMK_ISP_STILLS;
-    int m = p->base[2], rc, k;
+    int m = base ? p->base[2] : 0, rc, k;
 
-    if (!base_on(p))
+    if (!base && !gains_set(p))
         return NO_GAMMA;
     rc = api->isp_mode_base(self, kind, OMK_BASE_NATURAL, t[0], g[0], &code);
     if (rc) {
@@ -377,9 +392,9 @@ static u32 camera_base(const prof_t *p)
         rc = api->isp_mode_base(self, kind, OMK_BASE_NATURAL, t[0], g[0], &code);
     }
     if (!rc)
-        rc = api->isp_mode_base(self, kind, base_mode[p->base[0] % RXB_COUNT], t[1], g[1], 0);
+        rc = api->isp_mode_base(self, kind, base ? base_mode[p->base[0] % RXB_COUNT] : OMK_BASE_NATURAL, t[1], g[1], 0);
     if (!rc)
-        rc = api->isp_mode_base(self, kind, base_mode[p->base[1] % RXB_COUNT], t[2], g[2], 0);
+        rc = api->isp_mode_base(self, kind, base ? base_mode[p->base[1] % RXB_COUNT] : OMK_BASE_NATURAL, t[2], g[2], 0);
     if (code != base_logged) {
         base_logged = code;
         api->log(self, OMK_LOG_INFO, "camera base: the camera's mode %u, code %d", code, rc);
@@ -396,7 +411,7 @@ static u32 camera_base(const prof_t *p)
         u32 own = (u32)((RX_BASE_MIX_MAX - m) * g[1][k] + m * g[2][k]);
         u32 v = g[0][2 + k];                /* the camera's own gain of this job */
         v = (v * own + 5u * g[0][k]) / (10u * g[0][k]);
-        base_gain[k] = (u16)(v < 64 ? 64 : v > 1023 ? 1023 : v);
+        base_gain[k] = sat_gain(p, v < 64 ? 64 : v > 1023 ? 1023 : v);
         id = (id ^ base_gain[k]) * 16777619u;
     }
     return id == NO_GAMMA ? 0 : id;
@@ -548,7 +563,8 @@ static int film_get(u32 id)
     return 1;
 }
 
-/* The film's block with p's settings over it, whole: nothing of it waits for the camera's own tables */
+/* The film's block with p's settings over it, whole: nothing of it waits for the camera's own tables. Without the parts p has
+ * given up (p->parts): those are the caller's to fill, and `camera` and `tone` stay as they are with the tone part */
 static void film_put(const prof_t *p)
 {
     static u16 nodes[256];                  /* static: the core task's stack */
@@ -562,15 +578,21 @@ static void film_put(const prof_t *p)
         m[i] = (s16)omk_ispb_u16(block, OMK_ISPB_MATRIX + 2 * i);
     for (u32 i = 0; i < OMK_ISPB_SIZE; i++)
         block[i] = film_tables[i];
-    if (mix)
+    film_drop(block, p->parts);
+    if (mix && !(p->parts & FILM_P_COLOUR))
         film_matrix(block, m);
+    if (gains_set(p) && !(p->parts & FILM_P_SAT))
+        col_put_gains(block, sat_gain(p, omk_ispb_u16(block, OMK_ISPB_CB)), sat_gain(p, omk_ispb_u16(block, OMK_ISPB_CR)));
+    if (!(p->parts & FILM_P_SHIFTS))
+        film_sectors(block, p->hue, p->light, p->cells);
+    if (p->parts & FILM_P_TONE)
+        return;
     film_tone(block, p->cells);             /* on the film's gamma: before the tints change it */
     if (p->curve.n && !rc_check(&p->curve)) {
         film_tone_get(block, tone);
         rc_nodes(&p->curve, tone, nodes);
         col_put_tone(block, nodes);
     }
-    film_sectors(block, p->hue, p->light, p->cells);
     if (tone_set(p)) {                      /* fills `deltas` */
         film_gamma_get(block, camera);
         col_put_gamma(block, camera, (const s16 (*)[256])deltas);
@@ -581,7 +603,8 @@ static void publish_tables(u32 wanted)
 {
     const prof_t *p = 0;
     u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, based = NO_GAMMA, i;
-    int rc, film = 0, changed = dirty;
+    u32 gamma_key = NO_GAMMA, tone_key = NO_GAMMA;
+    int rc, film = 0, base = 0, open = FILM_P_ALL, changed = dirty;     /* open: the parts that are the camera's own */
 
     if (changed)                            /* taken before the settings are read (D160): a key's change from here on is */
         dirty = 0;                          /* the next step's, not lost with this one's */
@@ -594,16 +617,21 @@ static void publish_tables(u32 wanted)
         dirty = 1;
         return;
     }
-    if (film)
-        gamma = tone_id = p->film == NO_GAMMA ? 0 : p->film;
-    else if (p) {
-        gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
-        based = camera_base(p);             /* R5-25: also fills base_tone and base_gain */
-        tone_id = camera_tone(p, based != NO_GAMMA);   /* also fills `tone` */
-        if (tone_id != NO_GAMMA && based != NO_GAMMA)
-            tone_id = (tone_id ^ based) == NO_GAMMA ? 0 : tone_id ^ based;
+    if (p) {
+        if (film)
+            open = p->parts;
+        base = !film && base_on(p);
+        if (open & FILM_P_TONE)
+            gamma = camera_gamma(p);        /* also fills `deltas` and `camera` */
+        if (open & FILM_P_SAT)
+            based = camera_base(p, base);   /* R5-25: also fills base_tone and base_gain */
+        if (open & FILM_P_TONE)
+            tone_id = camera_tone(p, base && based != NO_GAMMA);   /* also fills `tone` */
+        /* what these tables were built on: two numbers, `film` and `based` in them */
+        gamma_key = film ? (gamma ^ p->film) + 1 : gamma;
+        tone_key = based == NO_GAMMA ? tone_id : (tone_id ^ based) == NO_GAMMA ? 0 : tone_id ^ based;
     }
-    if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !changed)
+    if (wanted == shown && gamma_key == shown_gamma && tone_key == shown_tone && !changed)
         return;
     if (settle_until && (int)(api->ms() - settle_until) < 0) {   /* held back after a mode change: the next step */
         dirty = 1;
@@ -612,17 +640,17 @@ static void publish_tables(u32 wanted)
     settle_until = 0;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
-    } else if (film) {
-        film_put(p);
-        rc = api->isp_override(self, block, OMK_ISPB_SIZE);
     } else {
-        for (i = 0; i < OMK_ISPB_SIZE; i++)
-            block[i] = 0;
-        if (hsl_set(p))
+        if (film)
+            film_put(p);
+        else
+            for (i = 0; i < OMK_ISPB_SIZE; i++)
+                block[i] = 0;
+        if (hsl_set(p) && (open & FILM_P_SHIFTS))
             col_put_hsl(block, p->hue, p->light);
         if (p->mono_on)
             col_put_mono(block, p->mono_filter, p->mono_level);
-        else
+        else if (open & FILM_P_COLOUR)
             col_put_mix_wb_k(block, p->mix, p->wb_ab, p->wb_gm, 128 + p->wb_kr, 128 + p->wb_kb);
         if (gamma != NO_GAMMA) {
             tone_set(p);
@@ -643,7 +671,8 @@ static void publish_tables(u32 wanted)
     else if (!p)
         api->log(self, OMK_LOG_INFO, "the camera's own colour tables");
     else if (film)
-        api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on, film %08x", slot_of(wanted) + 1, p->film);
+        api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on, film %08x%s", slot_of(wanted) + 1, p->film,
+                 open ? ", parts of it" : "");
     else
         api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on%s%s%s", slot_of(wanted) + 1,
                  gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "",
@@ -652,10 +681,11 @@ static void publish_tables(u32 wanted)
     tables_refused = rc != 0;
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     film_on = !rc && p && film ? p->film : 0;
-    shown_gamma = gamma;
-    shown_tone = tone_id;
-    shown_partial = !rc && p && !film && ((gamma == NO_GAMMA && tone_set(p)) || (tone_id == NO_GAMMA && p->curve.n) ||
-                                 (based == NO_GAMMA && base_on(p)));
+    shown_gamma = gamma_key;
+    shown_tone = tone_key;
+    shown_partial = !rc && p && (((open & FILM_P_TONE) && ((gamma == NO_GAMMA && tone_set(p)) ||
+                                                           (tone_id == NO_GAMMA && p->curve.n))) ||
+                                 ((open & FILM_P_SAT) && based == NO_GAMMA && (base || gains_set(p))));
 }
 
 /* A profile's settings as the editor's draft, and back */

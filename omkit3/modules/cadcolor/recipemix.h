@@ -29,6 +29,7 @@
  *  - the film (RX_FILM): the larger share's, a film or none - two films' tables are not blended;
  *  - the ART effect and the border: the larger share's, or the other's when one has none;
  *  - the ISO (RX_ISO): the larger share's, an ISO or none;
+ *  - Saturation (RX_SAT): by share; the parts of the film given up (RX_PARTS): with the film;
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -89,7 +90,13 @@
                                                place in the camera's list: 1 L64, 2 L100, 3 200 .. RX_ISO_MAX 25600 in thirds
                                                of a stop. Chosen, not mixed: from the larger share */
 #define RX_ISO_MAX 24
-#define RX_COUNT 54
+#define RX_SAT 54                           /* D341: the whole picture's saturation, x 5 %: RX_SAT_MIN (none, black and white) ..
+                                               RX_SAT_MAX (+50 %) - the gains of Cb and Cr */
+#define RX_SAT_MIN (-20)
+#define RX_SAT_MAX 10
+#define RX_PARTS 55                         /* D341: the parts of its film the recipe has given up (film.h enum film_part): there
+                                               the sliders lie over the camera's own tables. 0: the film whole, or no film */
+#define RX_COUNT 56
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

@@ -37,9 +37,10 @@ static const struct { u16 at; u8 n, step; signed char lo, hi; u8 bits, group; } 
     {AT(art), 2, 1, 0, RX_ART_MAX, 3, 17}, {AT(art) + 2, 1, 1, 0, RX_ART_EFFECTS, 3, 17},
     {AT(border), 1, 1, -RX_BORDER_MAX, RX_BORDER_MAX, 4, 18}, {AT(iso), 1, 1, 0, RX_ISO_MAX, 5, 19},
     {AT(zero), 1, 1, 0, 1, 1, 20},
+    {AT(sat), 1, 1, RX_SAT_MIN, RX_SAT_MAX, 5, 21}, {AT(parts), 1, 1, 0, FILM_P_ALL, 4, 21}, {AT(cut), 1, 1, 0, 1, 1, 21},
 };
 #define PN_PARTS (sizeof(pn_part) / sizeof(pn_part[0]))
-typedef char pn_split_ok[PN_PARTS == PN_TABLE_PARTS + 18 ? 1 : -1];
+typedef char pn_split_ok[PN_PARTS == PN_TABLE_PARTS + 21 ? 1 : -1];
 
 struct pn_bits { u8 *b; u32 at, end; };     /* in bits; past the end nothing is written and 0 read, at goes on */
 
@@ -224,7 +225,18 @@ int pn_write(const struct pn_note *n, char out[PN_MAX + 1])
     ok = pn_pack(n, n->whole ? PN_ALL : PN_TABLES, b, PN_BYTES, &w);
     if (!ok)
         ok = pn_pack(n, PN_NO_CELLS, b, PN_BYTES, &w);
-    if (!ok)
+    if (!ok && (n->sat || n->parts)) {      /* the tables are made from these two: what goes is the rest beside them */
+        static struct pn_note m;            /* static: the core task's stack */
+
+        m = *n;
+        for (u32 i = AT(wb); i < AT(sat); i++)
+            ((u8 *)&m)[i] = 0;
+        m.zero = 0;
+        m.cut = 1;
+        if (m.parts == FILM_P_ALL)          /* nothing of the film is in the tables: its name's room */
+            m.film = 0, m.parts = 0;
+        ok = pn_pack(&m, PN_NO_CELLS, b, PN_BYTES, &w);
+    } else if (!ok)
         ok = pn_pack(n, PN_TABLES, b, PN_BYTES, &w);
     return ok > 0 ? pn_text(n, b, (w.at + 7) / 8, out) : 0;
 }
@@ -292,6 +304,10 @@ static int pn_parse(const char *t, u32 len, struct pn_note *n)
         n->whole = bits_get(&r, 1) ? PN_NO_CELLS : PN_ALL;
         if (!parts_get(&r, n, PN_TABLE_PARTS, PN_PARTS))
             return 0;
+        if (n->cut) {
+            n->cut = 0;
+            n->whole = PN_TABLES;
+        }
     }
     return 1;                               /* groups after these are a later version's */
 }
@@ -331,6 +347,8 @@ void pn_x_get(const signed char *x, struct pn_note *n)
     n->art[2] = x[RX_ART];
     n->border = x[RX_BORDER];
     n->iso = x[RX_ISO];
+    n->sat = x[RX_SAT];
+    n->parts = x[RX_PARTS];
 }
 
 void pn_recipe(const struct pn_note *n, struct recipe *r)
@@ -379,6 +397,8 @@ void pn_recipe(const struct pn_note *n, struct recipe *r)
     r->x[RX_ART] = n->art[2];
     r->x[RX_BORDER] = n->border;
     r->x[RX_ISO] = n->iso;
+    r->x[RX_SAT] = n->sat;
+    r->x[RX_PARTS] = n->parts;
     for (i = 0; i < 3; i++)
         r->x[RX_BASE + i] = n->base[i];
     for (i = 0; i < RX_RGB_N; i++)

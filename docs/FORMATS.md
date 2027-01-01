@@ -114,6 +114,8 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 
 - A note from before D240 (cards 0057-`0b9c9c59` to 0072) ends after the Tone curve: Studio and LookLab read it, but sharpness, white balance mode and effects are not in it,
   and the camera's settings only on a film.
+- Since 0.85 (D342), behind the WB shift 0/0: Saturation (5 bits, -20 to 10 x 5 %), the film's parts the recipe has given up (4 bits: 1 colour mix, 2 Saturation, 4 tone, 8 the
+  twelve colours; there the settings lie over the camera's own tables), and one bit for "cut": the settings from white balance mode to ISO had no room. With all four parts given up the film's name can be gone too.
 - Too long for the 108 characters (many settings at once, on a film with a long Tone curve): the camera's settings go first, then all of the rest.
 - Black and white recipes write no note. Another picture mode's photo has the line of the recipe in the profile, so a reader that can should compare the mode.
 - Apps and sites that write a photo again often drop the comment.

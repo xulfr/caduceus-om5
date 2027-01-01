@@ -267,6 +267,7 @@ static int ph_noted(prof_t *p)
     for(i=0;i<3;i++)p->base[i]=n->base[i];
     for(i=0;i<RX_RGB_N;i++)p->rgb[i]=n->rgb[i];
     for(i=0;i<RX_GRADE_N;i++)p->grade[i]=n->grade[i];
+    p->csat=n->sat;p->parts=n->parts;
     p->film=n->film;p->curve=n->curve;
     if(n->film||!n->slot)for(i=0;i<FILM_CELLS;i++)p->cells[i]=n->cells[i];
     else{                                   /* the camera's settings at the shot: the maker's own words */
@@ -311,9 +312,9 @@ static int ph_recipe(const prof_t *p,int was)
     static u16 t[3][256];                   /* static: the core task's stack */
     omk_photo_look k={0};
     u32 g[3][2];
-    int film=p->film&&!p->mono_on?film_get(p->film):0,base=was?base_set(p):base_on(p);
+    int film=p->film&&!p->mono_on?film_get(p->film):0,base=!film&&(was?base_set(p):base_on(p));
     if(film<0)return -1;
-    if(film){
+    if(film&&!p->parts){
         film_put(p);
         for(u32 i=0;i<OMK_ISPB_SIZE;i++)ph_m->block[i]=block[i];
         return 1;
@@ -353,10 +354,13 @@ static int ph_recipe(const prof_t *p,int was)
     if(hsl_set(p))col_put_hsl(ph_m->block,p->hue,p->light);
     if(p->mono_on)col_put_mono(ph_m->block,p->mono_filter,p->mono_level);
     else col_put_mix_wb_k(ph_m->block,p->mix,p->wb_ab,p->wb_gm,128,128);
+    if(gains_set(p))
+        col_put_gains(ph_m->block,sat_gain(p,omk_ispb_u16(ph_m->block,OMK_ISPB_CB)),sat_gain(p,omk_ispb_u16(ph_m->block,OMK_ISPB_CR)));
     if(tone_set(p)){
         film_gamma_get(ph_m->block,camera);
         col_put_gamma(ph_m->block,camera,(const s16 (*)[256])deltas);
     }
+    if(film){film_put(p);film_keep(ph_m->block,block,p->parts);}     /* the parts that are still the film's */
     return 1;
 }
 /* ph_now's tables into ph_m->tables: 1, 0 none (the photo stays as it is), -1 later */
