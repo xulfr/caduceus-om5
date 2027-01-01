@@ -171,6 +171,7 @@ static void nwall(struct display_list *d,int r,int c)
 /* ---- variations on 1 (the owner, 1 January): on the recipe page a quiet row of signs, no names; Down lights it up. Down from
  * any tool stays More's page. In all three the row's ends join, and the front dial goes three at a time ---- */
 static const char *const vshort[WT_COUNT]={[WT_BASE]="Base",[WT_WB]="WB",[WT_TONE]="Tone",[WT_COLOUR]="HSL",[WT_MIX]="Mix",[WT_SPLIT]="Grade",[WT_DETAIL]="Detail",[WT_FX]="Effects",[WT_ISO]="ISO"};
+static int noedge;
 static void vcards(struct display_list *d,int o)
 {
     static const short px[5]={0,90,262,470,642},pw[5]={78,160,196,160,78};
@@ -180,7 +181,7 @@ static void vcards(struct display_list *d,int o)
         int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=(on?318:326)+o,bh=on?80:64;
         if(r<0||r>=l->n)continue;
         su_box(d,bx,by,bw,bh,ST_R,on?T_RAISED:T_SURFACE,on?255:i==-2||i==2?0xb0:0xd0);
-        if(on)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
+        if(on&&!noedge)su_edge(d,bx,by,bw,bh,ST_R,T_CREAM,10);
         if(i>=-1&&i<=1)su_look(d,s,l->row[r],bx,by,bw,bh,on);
         if(on)su_mid(d,360,421+o,20,206,T_CREAM,su_title(s,it));
         else if(i==-1||i==1)su_mid(d,bx+80,420+o,14,170,T_MUTED,su_title(s,l->row[r]));
@@ -451,6 +452,106 @@ static void h_tools(struct display_list *d,int at)
     if(nused>>t&1)st_dot(d,x+30,363,3,0xb0601cu);
     q_more(d,466);
 }
+/* Riffs on the notched line (the owner, 1 January): everything at the foot, the recipe's own actions above the recipes (Up), and
+ * Copy a tool in and Undo at the end of the tools' row, so that there is no More. 1: a line above and one below. 2: the line rises
+ * round what is picked, as a folder's tab. 3: the words stand in the line */
+#define MX(i) (60+(i)*60)
+static const char *m_name(int i){return i<9?nn[order[i]]:i==9?"Copy a tool in":"Undo changes";}
+static void m_sign(struct display_list *d,int i,int x,int y,int r,unsigned c)
+{
+    if(i<9){nsign(d,order[i],x,order[i]==WT_ISO&&r>20?y+2:y,r,c);return;}
+    int k=r*3/4,w=r*10/16<7?7:r*10/16;
+    if(i==9){                                              /* an arrow into a tray */
+        int a[]={x-k,y+k/3,x-k,y+k,x+k,y+k,x+k,y+k/3},b[]={x,y-k,x,y+k/3},h[]={x-k/2,y-k/5,x,y+k/3,x+k/2,y-k/5};
+        st_polyline(d,a,4,w,c);st_polyline(d,b,2,w,c);st_polyline(d,h,3,w,c);
+    }else{                                                 /* an arrow that turns back */
+        int a[]={x-k,y-k/3,x+k/3,y-k/3,x+k*3/4,y-k/8,x+k,y+k/3,x+k*3/4,y+k*3/4,x+k/3,y+k,x-k/3,y+k},h[]={x-k/2,y-k*5/6,x-k,y-k/3,x-k/2,y+k/6};
+        st_polyline(d,a,7,w,c);st_polyline(d,h,3,w,c);
+    }
+}
+static void m_row(struct display_list *d,int y,int skip,int dots)
+{
+    for(int i=0;i<11;i++)if(i!=skip){m_sign(d,i,MX(i),y,15,T_MUTED);if(dots&&i<9&&nused>>order[i]&1)st_dot(d,MX(i)+20,y-13,3,T_GOLD);}
+    su_box(d,MX(8)+29,y-12,2,24,0,T_LINE,255);
+}
+static int m_clamp(int x,int w){return x-w/2<20?20+w/2:x+w/2>700?700-w/2:x;}
+static void m_line(struct display_list *d,int y,int x,int dip,unsigned c)      /* dip: 11 down, -11 up, 0 none */
+{
+    int p[]={2,y,x-16,y,x,y+dip,x+16,y,718,y};
+    st_polyline(d,p,5,7,c);
+}
+static void m_tab(struct display_list *d,int y,int a,int b,int top)
+{
+    int p[]={2,y,a,y,a,top+8,a+8,top,b-8,top,b,top+8,b,y,718,y};
+    su_box(d,a,top,b-a,y-top,8,T_BG,0xa0);st_polyline(d,p,8,7,T_CREAM);
+}
+static void m_word(struct display_list *d,int y,int x,int size,const char *t,int dir)     /* in the line: dir 0 up, 2 down, -1 no arrow */
+{
+    int w=display_advance(size,t),k=dir<0?0:20,h=(w+k)/2+12;x=m_clamp(x,2*h);
+    int a[]={2,y,x-h,y},b[]={x+h,y,718,y};
+    if(x-h>4)st_polyline(d,a,2,7,T_CREAM);
+    if(x+h<716)st_polyline(d,b,2,7,T_CREAM);
+    su_txt(d,x-h+12,y+size*3/8,size,w+4,T_CREAM,t);if(dir>=0)st_tri(d,x+h-18,y,6,dir,T_CREAM);
+}
+static void m_under(struct display_list *d,int y){su_box(d,0,y,SU_W,480-y,0,T_BG,0x70);}
+static void m_list(struct display_list *d,int v)
+{
+    int o=v==2?-8:-14;
+    if(v==1){
+        nscrim(d,216);su_mid(d,360,232,14,660,T_MUTED,"New from this    Rename    Favourite    Delete    Add recipes");
+        m_line(d,253,360,-11,T_CREAM);
+    }else if(v==3){nscrim(d,232);m_word(d,245,360,15,"New, rename, delete",0);}
+    else nscrim(d,262);
+    su_tabs(d,&style,293+o+(v==2?0:-1));
+    if(v==2){
+        m_under(d,431);noedge=1;m_tab(d,431,250,470,303);vcards(d,o);noedge=0;
+        st_tri(d,462,280,5,0,T_CREAM);su_txt(d,474,285,14,160,T_CREAM,"New, rename, delete");
+        st_tri(d,650,280,5,2,T_CREAM);su_txt(d,662,285,14,50,T_CREAM,"Edit");
+    }else{vcards(d,o);m_under(d,v==3?428:424);if(v==1)m_line(d,424,360,11,T_CREAM);else m_word(d,428,360,15,"Edit",2);}
+    m_row(d,v==1?458:459,-1,1);
+}
+static void m_actions(struct display_list *d,int v)
+{
+    static const char *const an[8]={"Recipe card","Photo","Add recipes","Settings","New from this","Rename","Delete","Favourite"};
+    nscrim(d,316);
+    for(int i=0;i<8;i++){
+        int x=102+i%4*172,y=i/4?394:346,on=i==4;
+        if(on){su_box(d,x-76,y-25,152,38,ST_R,T_RAISED,255);su_edge(d,x-76,y-25,152,38,ST_R,T_CREAM,10);}
+        su_mid(d,x,y,16,150,on?T_CREAM:T_MUTED,an[i]);
+    }
+    const char *t=su_title(&style,C(1));int w=display_advance(20,t);
+    m_under(d,430);
+    if(v==1){m_line(d,430,360,-11,T_CREAM);su_mid(d,360,463,20,300,T_CREAM,t);}
+    if(v==2){                                              /* the tab hangs down round the recipe's name */
+        int a=360-w/2-22,b=360+w/2+22,p[]={2,426,a,426,a,464,a+8,472,b-8,472,b,464,b,426,718,426};
+        st_polyline(d,p,8,7,T_CREAM);su_mid(d,360,457,20,300,T_CREAM,t);
+    }
+    if(v==3)m_word(d,444,360,20,t,-1);
+}
+static void m_tools(struct display_list *d,int v,int at)
+{
+    const char *n=v!=2?m_name(at):at<9?vshort[order[at]]:at==9?"Copy in":"Undo";int w=display_advance(22,n),x=MX(at),t=m_clamp(x,w+(v==2?28:0));
+    if(v==1){nscrim(d,300);t_recipe(d,314);m_line(d,325,360,8,T_LINE);m_row(d,362,at,1);m_sign(d,at,x,362,24,T_CREAM);su_mid(d,t,409,22,w+4,T_CREAM,n);m_under(d,422);m_line(d,422,x,11,T_CREAM);}
+    if(v==2){
+        int h=w/2+14;if(h<36)h=36;t=m_clamp(x,2*h);
+        nscrim(d,304);t_recipe(d,318);m_under(d,424);m_tab(d,424,t-h,t+h,334);
+        for(int i=0;i<11;i++)if(i!=at){int q=i<at?at<2?t-h-26:50+i*(t-h-76)/(at-1):at>8?t+h+24:670-(10-i)*(644-t-h)/(9-at);     /* the rest close up beside the tab */
+            m_sign(d,i,q,376,15,T_MUTED);if(i<9&&nused>>order[i]&1)st_dot(d,q+20,363,3,T_GOLD);}
+        m_sign(d,at,t,364,22,T_CREAM);su_mid(d,t,411,22,w+4,T_CREAM,n);
+    }
+    if(v==3){nscrim(d,322);t_recipe(d,336);m_row(d,378,at,1);m_sign(d,at,x,376,24,T_CREAM);m_under(d,420);m_word(d,420,x,20,n,2);}
+    if(at==9)su_mid(d,360,461,16,660,T_MUTED,"HSL, a curve or any tool from another recipe");
+}
+static void m_open(struct display_list *d,int top,int v,int at)
+{
+    int y=top+12,x=MX(at),w=display_advance(15,su_title(&style,C(1)));
+    for(int i=0;i<8;i++)su_box(d,0,y-34+i*4,SU_W,4,0,T_BG,(unsigned)(i<4?24*(i+1):(8-i)*24));
+    su_txt(d,28,y-9,15,w+4,T_MUTED,su_title(&style,C(1)));
+    if(v==1){m_sign(d,at,x,y-15,11,T_CREAM);m_line(d,y,x,11,T_CREAM);}
+    if(v==2){m_tab(d,y,x-24,x+24,y-32);m_sign(d,at,x,y-15,11,T_CREAM);}
+    if(v==3)m_word(d,y-4,x,16,m_name(at),-1);
+    q_views(d,471);
+}
 static void shot(const char *name,int what,int a,int b)
 {
     struct display_list d;
@@ -480,6 +581,10 @@ static void shot(const char *name,int what,int a,int b)
     if(what==21)t_tools(&d,a,b);
     if(what==22)t_open(&d,b==5?178:276,a,b);
     if(what==23)t_peek(&d);
+    if(what==27)m_list(&d,a);
+    if(what==28)m_actions(&d,a);
+    if(what==29)m_tools(&d,a,b);
+    if(what==30)m_open(&d,178,a,b);
     if(what==24)h_list(&d);
     if(what==25)h_tools(&d,a);
     if(what==26){h_name(&d);q_more(&d,466);q_views(&d,471);}
@@ -547,6 +652,11 @@ int main(void){
     }
     shot("t_peek",23,0,0);
     shot("h_list",24,0,0);shot("h_t3",25,3,0);shot("h_t5",25,5,0);style.ws_tool=order[5];shot("h_r5",26,0,0);
+    for(int v=1;v<4;v++){
+        char q[12];
+        snprintf(q,12,"m%d_list",v);shot(q,27,v,0);snprintf(q,12,"m%d_act",v);shot(q,28,v,0);snprintf(q,12,"m%d_r5",v);shot(q,30,v,5);
+        for(int k=3;k<10;k++){snprintf(q,12,"m%d_t%d",v,k);shot(q,29,v,k);}
+    }
     film(1);nused=0;shot("v_film",7,0,0);nused=u;
     puts(failed?"FAILED":"ok");return failed;
 }

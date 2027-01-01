@@ -109,3 +109,36 @@ concertina's. It separates recipes from tools best, and the name as a title read
 about the same as in take 3 (216 of 480 lines against 222), but at both ends: the clear band in the middle is 180 lines against 216, and
 the sky, which a recipe changes a lot, is under the cards. The eye also goes from top to foot on Down. Take 3 stays the recommendation.
 Not known: whether the camera draws readouts of its own along the top in Studio; check on the camera before building this one.
+
+## Riffs on the notched line (1 January)
+
+The owner keeps everything at the foot (recipes across the top is dropped), likes take 2 for its white notched line, and wants the
+recipe's own actions reached from the recipes, without passing the tools. In all three pictures More is gone:
+
+- **Up from the recipes: the recipe's actions.** New from this, Rename, Delete, Favourite; above them Recipe card, Photo, Add recipes,
+  Settings. Photo and Settings belong to neither recipe nor tool; they live here because this is Studio's top level.
+- **Down: the tools**, with Copy a tool in and Undo changes as two more places at the row's end, after a thin divider. Two actions are
+  too few for a section. They take no key of their own: OK or Down opens the one picked, as with a tool.
+- Down past a tool page's last row does nothing.
+
+| Presses from a recipe | Today | The line |
+| --- | --- | --- |
+| New from this | 2 | 2 |
+| Copy a tool in | 11 | 4 |
+| Undo changes | 12 | 4 |
+| Recipe card (INFO is still 1) | 13 | 3 |
+| Settings | 13 | 4 |
+| HSL | 1 | 2 |
+| The nine tools, average | 5.1 | 3.3 |
+
+`nav_count.py` prints them all; HSL is the only one that gets longer.
+
+| Picture covered by solid shade | Today | 1 | 2 | 3 |
+| --- | --- | --- | --- | --- |
+| Recipes | 44 % | 55 % | 45 % | 52 % |
+| Tools | - | 38 % | 37 % | 33 % |
+| Colour grade open | 63 % | about 65 % | about 65 % | about 65 % |
+
+1. `line-1-two-lines.jpg`: a line above with a notch up to the actions, one below with a notch down to the tools.
+2. `line-2-tab.jpg`, recommended: the line rises round what is picked, as a folder's tab. Short names in the tab ("Grade").
+3. `line-3-words.jpg`: the words stand in the line with a small arrow, and there is no notch.

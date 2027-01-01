@@ -65,6 +65,25 @@ def three(s):                            # the wall: rows of five, the tools' th
     return out + [('w', (y + d, min(x, len(r[y + d]) - 1))) for d in (-1, 1) if 0 <= y + d < 4] + [('done', r[y][x])]
 
 
+R = ['New from this', 'Rename', 'Delete', 'Favourite', 'Recipe card', 'Photo', 'Add recipes', 'Settings']
+OPTIONS = ['New from this', 'Favourite', 'Rename', 'Delete', 'Photo', 'Add recipes']     # today's, Up from the recipes, two a row
+
+
+def line(s):                             # the notched line: eleven places, Copy a tool in and Undo last
+    i = s[1]
+    return [('bar', (i + d) % 11) for d in (-1, 1, -3, 3)] + [('done', (T + ['Copy a tool in', 'Undo changes'])[i])]
+
+
+def recipe_actions(s):                   # Up from the recipes: two rows of four, the nearer first, the ends join
+    y, x = s[1]
+    return [('a', (y, (x + d) % 4)) for d in (-1, 1)] + [('a', (1 - y, x))] + [('done', R[y * 4 + x])]
+
+
+def options(s):
+    i = s[1]
+    return [('o', j) for j in (i - 1, i + 1, i - 2, i + 2) if 0 <= j < 6] + [('done', OPTIONS[i])]
+
+
 def count(step, start, to_bar):              # to_bar: today Down opens HSL and MENU goes to the bar; in the designs Down does
     seen, q, got = {start}, deque([(start, to_bar)]), {}
     while q:
@@ -89,3 +108,7 @@ if __name__ == '__main__':
         print(f'{n:16}' + f'{c[0][n]:7}' + ''.join(f'{x[n]:5}' for x in c[1:]))
     for name, l in (('tools', T), ('More', A)):
         print(f'{"average, " + name:16}' + f'{sum(c[0][n] for n in l) / len(l):7.1f}' + ''.join(f'{sum(x[n] for n in l) / len(l):5.1f}' for x in c[1:]))
+    o, n = count(options, ('o', 0), 1), {**count(line, ('bar', 3), 1), **count(recipe_actions, ('a', (0, 0)), 1)}
+    print(f"\n{'the line':16}{'today':>7}{'line':>6}")
+    for k in T + R + ['Copy a tool in', 'Undo changes']:
+        print(f'{k:16}{min(c[0].get(k, 99), o.get(k, 99)):7}{n[k]:6}')
