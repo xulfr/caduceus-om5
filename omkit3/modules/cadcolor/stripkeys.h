@@ -13,6 +13,8 @@
  * The engine is the one the panels use: wsd and ws_* for a colour look, mono and mono_key for a mono one, se for a stock
  * mode's settings, the same saves. The strip keeps where it is (style.strip) and nothing of the recipe's */
 #define SK (style.strip)
+static void rs_style(void),rs_end(void),rs_update(void);       /* rawedit.h */
+static int rs_use(void);
 static struct ws_draft sk_first;            /* the look as it was opened: Undo changes */
 static struct mono_ui sk_mfirst;
 static s16 sk_own[SE_MAX];                  /* the same for a stock mode's settings, kept while its strip is up */
@@ -58,6 +60,7 @@ static void strip_prepare(void)
 {
     if(!SK.on)return;
     int kind=sk_kind(),lib=sk_lib();
+    SK.raw=rs_on;
     SK.bring=notice?-notice:bring_n;SK.kept=recipes_kept_name();
     if(SK.sub==SB_BRING&&!notice&&(!bring_n||bring_full))SK.sub=SB_NONE;     /* answered, and on the card; or no room: to delete some, asked again the next time */
     if(lib&&SK.sub!=SB_BRING&&kind!=SK_STOCK){
@@ -67,7 +70,7 @@ static void strip_prepare(void)
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
     unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO;
-    ph_style();
+    if(rs_on)rs_style();else ph_style();
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
     else if(mono_visit){
         int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0),is=lib?mono_item>=0:mono.source>=0;
@@ -85,6 +88,7 @@ static void strip_prepare(void)
         if(sk_item()<0)can=1u<<SI_SETTINGS;      /* New recipe */
         if(archive_writable&&!SK.adding)can|=1u<<SI_ADD;
     }
+    if(rs_on)can&=1u<<SI_RECIPE|1u<<SI_COPY|1u<<SI_UNDO;
     SK.can=can;
     if(se.open&&se.message)sk_say(se.message);
     se_fill();
@@ -152,6 +156,12 @@ static void ws_discard(void);
 /* From the look being edited back to Looks, saved as it is left: 0 - not yet (a message says why) */
 static int sk_to_looks(void)
 {
+    if(rs_on){                              /* the draft stays: into the same recipe again, and it goes on (sk_go) */
+        if(mono_visit){mono.page=MP_LIBRARY;mono_item=mono.cursor=mono.source;}
+        else{style.page=ST_LIBRARY;view.cursor=style.lib_item=wsd.src;}
+        SK.more=0;SK.sub=SB_NONE;
+        return 1;
+    }
     if(mono_visit){
         if(mono.dirty){
             mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
@@ -204,7 +214,9 @@ static int sk_go(int to)                    /* to a place (sk_places): 0 - refus
         return 1;
     }
     if(!to)return sk_to_looks();
-    if(!from){
+    if(!from&&rs_on&&(mono_visit?mono.dirty&&mono.source==mono_item:wsd.dirty&&wsd.src==view.cursor)){
+        if(mono_visit)mono.page=MP_EDITOR;else style.page=ST_WORKSPACE;
+    }else if(!from){
         /* on what a failed write left of it, if there is that (D188): Undo then goes back to the recipe itself */
         if(mono_visit){int i=mono_item>=0?mono_item:-1;sk_mono_open(i);mono_again(i);}
         else{
@@ -451,7 +463,7 @@ static void sk_turn(int steps)              /* the number */
         *c=sk_letters[((j+steps)%n+n)%n];
         return;
     }
-    if(sk_listing()||SK.sub==SB_OPTIONS){sk_act(steps);return;}
+    if(sk_listing()||SK.sub==SB_OPTIONS){if(rs_on)sk_recipes(steps);else sk_act(steps);return;}
     if(SK.sub==SB_PHOTO){ph_browse(steps);return;}
     if(SK.sub==SB_COPY||SK.sub==SB_SETTINGS){sk_pick(steps);return;}
     if(SK.sub)return;
@@ -530,7 +542,7 @@ static void sk_trash(void)
         return;
     }
     if(sk_lib()){
-        if(sk_item()<0||SK.rail)return;
+        if(sk_item()<0||SK.rail||rs_on)return;
         if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say(lib.tab==LT_FILM?"Films stay as they are":"Not one of your recipes yet");
         else if(!archive_writable)sk_say("Recipes read only");
         else{SK.opts=SK.sub==SB_OPTIONS;SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
@@ -748,6 +760,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
     if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
     if(SK.sub==SB_COPY){sk_copy();return 0;}
     if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
+    if(rs_on)return rs_use();
     if(sk_kind()==SK_STOCK){
         const char *m=0;
         int it=sk_item();
@@ -771,6 +784,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
  * own picture mode screen open under it: its carousel, one more MENU away from the picture */
 static void sk_leave(omk_ev_pm_key *d)
 {
+    if(rs_on){rs_end();return;}
     if(se.open)se_close();
     cp_give_back();
     view.open=0;
@@ -838,7 +852,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     case OMK_KEY_UP:if(SK.sub!=SB_BRING)sk_updown(-1);break;
     case OMK_KEY_DOWN:if(SK.sub!=SB_BRING)sk_updown(1);break;
     case OMK_KEY_INFO:if(SK.sub!=SB_BRING)sk_info();break;
-    case OMK_KEY_REC:ph_update();break;
+    case OMK_KEY_REC:if(rs_on)rs_update();else ph_update();break;
     case OMK_KEY_DELETE:if(SK.sub!=SB_BRING)sk_trash();break;
     case OMK_KEY_MENU:over=sk_menu(d);break;
     case OMK_KEY_OK:over=sk_ok(d);break;

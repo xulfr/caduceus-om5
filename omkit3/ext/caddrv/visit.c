@@ -90,17 +90,15 @@ u32 cad_pm_timeout_ms(void)
  * handler (GUI task, CPU 0); ended by the module, or by CADDRV from the key hook (the screen closed), a half-press,
  * sleep and power-off. The state is taken and changed under the lock; the end callback runs after it, once */
 static omk_mod *v_owner;
-static u32 v_gen, v_last;
+static u32 v_gen, v_last, v_screen;
 static omk_visit_fn v_end;
 static void *v_ctx;
-
-void cad_draw_off(void);                    /* draw.c */
 
 u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
 {
     u32 st, gen = 0;
 
-    if (!m || screen != OMK_UI_PICTMODE || !end || x->cpu() || !cad_pm_key_active())
+    if (!m || !end || x->cpu() || !(screen == OMK_UI_PICTMODE ? cad_pm_key_active() : screen == OMK_UI_RAWEDIT && cad_raw_window()))
         return 0;
     st = x->lock();
     if (!v_owner) {
@@ -110,13 +108,22 @@ u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
         v_owner = m;
         v_end = end;
         v_ctx = ctx;
+        v_screen = screen;
     }
     x->unlock(st);
     if (!gen)
         LOG(OMK_LOG_WARN, "ui: a visit is already open");
-    else
+    else if (screen == OMK_UI_PICTMODE)
         cad_pm_trash_route(1);              /* the trash button reaches the module's keys */
     return gen;
+}
+
+/* The visit is over: its screen shows its own again (the strip at the screen's next redraw) */
+static void over(void)
+{
+    if (v_screen == OMK_UI_PICTMODE)
+        cad_pm_trash_route(0);
+    cad_draw_off(v_screen);
 }
 
 static int take(omk_mod *m, u32 gen)
@@ -129,10 +136,8 @@ static int take(omk_mod *m, u32 gen)
         v_gen = 0;
     }
     x->unlock(st);
-    if (ok) {
-        cad_pm_trash_route(0);
-        cad_draw_off();                     /* the strip shows its own again (at the screen's next redraw) */
-    }
+    if (ok)
+        over();
     return ok;
 }
 
@@ -151,7 +156,17 @@ u32 cad_visit_now(omk_mod *m)
 
 int cad_visit_any(void)
 {
-    return v_owner != 0;
+    return v_owner != 0 && v_screen == OMK_UI_PICTMODE;
+}
+
+int cad_visit_raw(void)
+{
+    return v_owner != 0 && v_screen == OMK_UI_RAWEDIT;
+}
+
+int cad_visit_screen(omk_mod *m, u32 gen)
+{
+    return cad_visit_valid(m, gen) ? (int)v_screen : 0;
 }
 
 int cad_visit_valid(omk_mod *m, u32 gen)
@@ -176,10 +191,8 @@ void cad_visit_revoke(u32 reason)
         gen = 0;
     }
     x->unlock(st);
-    if (gen) {
-        cad_pm_trash_route(0);
-        cad_draw_off();
-    }
+    if (gen)
+        over();
     if (gen && end)
         end(gen, reason, ctx);
 }

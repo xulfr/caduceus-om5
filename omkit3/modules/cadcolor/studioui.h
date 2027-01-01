@@ -48,6 +48,7 @@ extern const signed char so_item[SO_COUNT];
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
     int on;
+    int raw;                                /* over a RAW in Play (rawedit.h): a look for that photo alone, nothing saved */
     int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
     int rail;                               /* 1 - on the tools' row, at the foot; the picked one's page is over it */
     int fold;                               /* 1 - one line, the picture clear above it */

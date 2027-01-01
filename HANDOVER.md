@@ -30,15 +30,14 @@ on every step. Dated evidence goes to an archive page or a topic document.
   17:23: most of it works, no restarts reported; faults: Studio closed once after power-on, the first photo without glow (D100), Colour
   grade unclear (D101). The lone slider was dropped (D98).
 - **Card 0041** (`dd836365`; `4d98e270` is the same with the HSL tap fix, the base of the alpha release): 0039 and D98 to D105. **Not camera-tested** step by step.
-- **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
-  Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
 - **Card 0056-`f19f827a`** (branch `claude/project-thread-zkf4th`): a tester builds from that branch: do not change it. **Not camera-tested.**
 - **The one card** (from `claude/next-alpha`; takes the place of every card between 0054 and 0081, of `engine`, `subject` and `bird`): **not camera-tested.** What to test:
   `omkit3/CAMERA-TRIAL.md`, one list. The older lists: `docs/archive/CAMERA-TRIAL-2026-12-30.md`. It is finished when the trained BIRD is on it.
 
 ## Active work
 
-0. **The one card now: `caduceus3-0087-f66eac63-photo-update-next-alpha.zip`** (SHA-256 `979f66d4…23aa`): `0087-26f44182-raw-animals` (the way back) plus quicker editing on a saved photo (D380 to D382, CADCOLOR 0.85, CADDRV 0.10, `caddrv.ui` 11; branch `claude/project-thread-0gmlaa`, which has `claude/next-alpha` `0052dd9` in it): photos looked through as in Play, a soft picture first, edits shown when the red record button is pressed. **Not camera-tested**; its times are estimates.
+0. **The one card now: `caduceus3-0088-4fddb3fc-raw-studio-next-alpha.zip`** (SHA-256 `03dac3c6…ac5e`): the card below plus Studio over a RAW's preview in Play (D390 to D393, core patch 0088, CADCOLOR 0.86, CADDRV 0.11, `caddrv.ui` 12; branch `claude/project-thread-8em5be`). **Not camera-tested.** Host tests: all. Emulator: `raw_edit.py`, all but `effects`; the strip cases are in its line below.
+   **The card before: `caduceus3-0087-f66eac63-photo-update-next-alpha.zip`** (SHA-256 `979f66d4…23aa`): `0087-26f44182-raw-animals` (the way back) plus quicker editing on a saved photo (D380 to D382, CADCOLOR 0.85, CADDRV 0.10, `caddrv.ui` 11; branch `claude/project-thread-0gmlaa`, which has `claude/next-alpha` `0052dd9` in it): photos looked through as in Play, a soft picture first, edits shown when the red record button is pressed. **Not camera-tested**; its times are estimates.
    **The card before: `caduceus3-0087-26f44182-raw-animals-next-alpha.zip`** (SHA-256 `7621bd85…21c2`): `0085-b183a23e` (the way back) with CADFIND 0.13 (the network in eight runs D360, no switch-off D350-D352, OM-3 frames, sign and arrow pad D370-D372), core patches 0086 (the crops' signs, D340) and 0087 (a saved photo's tables, D343), `photo_raw = on` (`--photo-raw on`, at the owner's word, list test 6, D183) and a first `ANIMAL` detector (boxes only, one run a pass, not eight). Pack with `--find` `engine-files-pieces` and `ANIMAL.BIN`, `ANIMAL.DSP` beside them. The RAW view never had 0087's fault: the camera builds its tables itself from S (`rawshot.h`), `drv_photo_tables` serves the JPEG view alone (read in the code). Cards of the same day before it: `0086-7bbb5b19` (`3e1c13bf…3a76`) and `-raw` (`ea7993ae…191f`). **Not camera-tested.**
    **The card before, with the refined bird model** (`caduceus3-0085-b183a23e-next-alpha.zip`, SHA-256 `69d42753…eb5a`): `0085-6dcc311c` (the way back) with the refined `BIRD.BIN` and CADFIND 0.11 (D339), nothing else. **Not camera-tested.** `0085-6dcc311c` (SHA-256 `419feca8…4e4c`): `0085-3079c40c` (the way back, item 1) with CADCOLOR 0.84, nothing else: the front dial for a recipe's actions and the sweep (D337), the larger tools' row (D338). **Not camera-tested.**
 1. **The card before, with the way round Studio the owner chose on 1 January** (`caduceus3-0085-3079c40c-next-alpha.zip`, SHA-256 `c084e184…86c1`), on `claude/next-alpha`: `0085-77655bee` (the way back) with CADCOLOR 0.83 (D336), nothing else. **Not camera-tested.** Keys and screens: `omkit3/STRIP-TEST-PLAN.md`. `0085-77655bee` is `0085-73cf819d` with CADFIND 0.10 (D335, the white frame through half-press). `0085-73cf819d`, the round-two bird model: tried by the owner on a video on a monitor, 1 January ("working pretty well", tracks a bird behind branches; no log, card not named). It is `0085-de9039f7` (the way back) with the new `BIRD.BIN` and `BIRD.DSP` and CADFIND 0.9 (the start and keep scores, D334), nothing else.
@@ -59,8 +58,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - `photo_raw` becomes on by default once steps R1 to R9 pass on a camera: a photo taken while a RAW is developed is not proven safe (D183).
 - First start after a USB Storage copy shows the old files: fixed in patch 0040 (D99), on card 0041, to be camera-tested. The copy that
   puts 0041 on still needs one more switch-off ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
-- A shot before the core loads (about the first 1-2 s) keeps the camera's own look. Only a loader change could fix it,
-  and none is planned.
+- A shot before the core loads (about the first 1-2 s) keeps the camera's own look: a loader change, not planned.
 - Not built: the GND effect.
 
 ## Validation needed before a card goes to the owner

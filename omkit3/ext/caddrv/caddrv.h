@@ -12,10 +12,11 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 11               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 12               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: omk_prof_fx border;
                                                9: iso_get, iso_set; 10: no crop_set, crop_state (the
-                                               camera's own Image Aspect has the crops); 11: OMK_KEY_REC */
+                                               camera's own Image Aspect has the crops); 11: OMK_KEY_REC;
+                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY) */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -36,6 +37,8 @@ typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
 #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
 #define OMK_UI_SCREENS 2                    /* ids 1..OMK_UI_SCREENS-1 */
 #endif
+
+#define OMK_UI_RAWEDIT 2                    /* service version 12: the Yes / No over the preview of Play's RAW Data Edit, "Current" */
 
 #ifndef OMK_KEY_OK
 /* A key or dial on the picture mode screen (the direct selection screen of the picture mode, OM-5 Mark II 1.1: its
@@ -176,14 +179,23 @@ typedef struct omk_prof_fx {
  * Event "caddrv.raw_edit": OPEN - it starts, before its first preview; DIAL - a dial turned on the Yes / No preview: a
  * REPLACE handler that does not call next takes it, and the camera makes the preview again with the look given by then
  * (nobody's: the camera moves its Yes / No); CLOSE - it is over (saved, left, the shutter, power off): the look is
- * dropped. OPEN and DIAL come in the GUI task, CLOSE there or in the core task (both CPU 0). Phases: REPLACE */
+ * dropped. OPEN and DIAL come in the GUI task, CLOSE there or in the core task (both CPU 0). Phases: REPLACE
+ *
+ * Service version 12: KEY - a key of that screen, `key` one of OMK_KEY_*: without a visit INFO and the record button alone,
+ * the camera's own unless taken. DIAL and KEY are where a visit over that screen begins (visit_begin, OMK_UI_RAWEDIT):
+ * ui_draw then draws over the preview, the whole screen only, in place of the camera's Yes / No and heading, and every key
+ * and dial comes here as KEY (`steps`: + is to the right for both dials), none to the camera. visit_end brings the Yes / No
+ * back as it was. The preview is made again only where a handler gave a look (raw_look) during the event. busy: the one before is
+ * still being made, raw_look is refused. A half-press, sleep or power-off ends such a visit as any other (CLOSE comes too) */
 #define OMK_RAW_OPEN 1
 #define OMK_RAW_DIAL 2
 #define OMK_RAW_CLOSE 3
+#define OMK_RAW_KEY 4
 typedef struct {
     u32 what;                               /* OMK_RAW_* */
-    u32 key;                                /* OMK_KEY_DIAL_FRONT or _REAR, else 0 */
+    u32 key;                                /* DIAL: OMK_KEY_DIAL_FRONT or _REAR; KEY: OMK_KEY_*; else 0 */
     s32 steps;                              /* as omk_ev_pm_key */
+    u32 busy;                               /* 1 - a preview is being made */
 } omk_ev_raw_edit;
 /* A look for a RAW edit: a Colour or Monochrome Profile's shot with these values in place of the profile's own cells,
  * which are not touched. Values as the cells hold them (prof_write) */
@@ -260,7 +272,7 @@ typedef struct caddrv_ui {
      * on CPU 0; -3 the firmware's table is not as we know it */
     int (*pm_listed)(u32 prof);
     /* Version 5: the RAW edit under way takes look r (copied; 0 - the profile in force again) and shows title (0 or "" -
-     * the camera's) in its heading. From the event "caddrv.raw_edit" (OPEN, DIAL) only. The look's number (> 0): the
+     * the camera's) in its heading. From the event "caddrv.raw_edit" (OPEN, DIAL, KEY) only. The look's number (> 0): the
      * camera develops with it once raw_ready says that the module's colour tables for it are in force; 0 refused (not in
      * such an event, no such profile, not hooked) */
     u32 (*raw_look)(omk_mod *m, const caddrv_raw *r, const char *title);

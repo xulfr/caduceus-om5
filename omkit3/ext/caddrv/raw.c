@@ -6,7 +6,9 @@
  *   gives. The job then has a profile's key, so the colour tables and the still effects of that key apply as on a photo;
  * - the dials on its Yes / No preview go to the module (cad_hook_raw_key), and the preview is asked for again, the calls
  *   the screen makes when it opens (0x60f4f9f3). The look's name is the screen's heading;
- * - nothing of the camera's settings is written.
+ * - nothing of the camera's settings is written;
+ * - a module's visit (visit.c, OMK_UI_RAWEDIT) may take that screen over: every key goes to it, its drawing is in the place
+ *   of the Yes / No, which comes back when it ends (cad_raw_dress, cad_raw_undress).
  * Only the edit "Current" (kind 0): Custom 1 / 2 and ART bracketing stay the camera's. Research:
  * research/OM5II-RAW-EDIT-PROFILES-2026-12-27.md. Not camera-tested.
  *
@@ -21,6 +23,12 @@
 
 #define KEY_WORD 0x612a162c                 /* the class of the Yes / No over the preview, its method +16: d0 the dial, d1 its steps; 0 nothing to do */
 #define KEY_STOCK 0x60f17b99
+#define PRESS_WORD 0x612a1628               /* ... its method +12: d0 the key (key_of); 1 - the screen's caller goes on */
+#define PRESS_STOCK 0x60f3d463
+#define REC_WORD 0x61237d40                 /* the action of event 0x9012 in the GUI's state of that screen (descriptor 0x61238404), which other
+                                               screens share */
+#define REC_STOCK 0x60edbb45
+#define SCREEN_NOW 0x61e595e8               /* the object of the Yes / No that is up */
 #define END_WORD 0x60bb5d78                 /* the edit object's methods: +8 the end ... */
 #define END_STOCK 0x608e3130
 #define START_WORD 0x60bb5d90               /* ... +32 the start of "Current" */
@@ -31,6 +39,11 @@
 #define HEAD_DATA 202                       /* the heading's shared data: u16 +0 how the first item is given (4 the number of a
                                                text, 5 the text itself, from +12), +4 the number */
 #define HEAD_SIZE 448
+#define HEAD_KIND 220                       /* u16 +440: the C3D background under the screen (0x60f1175d) ... */
+#define KIND_NONE 0xffff
+#define KIND_CC 0xfff8                      /* ... the Color Creator's, as in the camera's own RAW Data Edit, Custom */
+#define ITEMS_DATA 220                      /* the Yes / No itself: its two texts and which is picked */
+#define ITEMS_SIZE 788
 #define HEAD_NUMBER 4
 #define HEAD_TEXT 5
 #define HEAD_CHARS 40                       /* the next item is at +116 */
@@ -62,7 +75,10 @@ static struct {
 
 static int open_now;                        /* an edit is under way */
 static int studio;                          /* the look is a photo's under Studio (rawphoto.c), which is no edit */
-static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN or DIAL, else 0 */
+static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN, DIAL or KEY, else 0 */
+static int asked;                           /* a look was given in it */
+static int dressed;                         /* a visit's drawing is in the place of the screen's own (cad_raw_dress) */
+static u8 kept_head[HEAD_SIZE] __attribute__((aligned(4))), kept_items[ITEMS_SIZE] __attribute__((aligned(4)));
 static int given;                           /* the look is a module's, else the profile in force */
 static int answers;                         /* a module gave a look in this edit: it says when the profile's own tables are back, too */
 static u32 number, mod_ready, said;         /* the last look's number; the module's word; the fillings logged */
@@ -181,33 +197,94 @@ int cad_raw_made(u32 gen)
     return SB->did_gen == gen && SB->did == DID_LOOK;
 }
 
+/* t as the heading in its data; 0 or "" - the camera's text */
+static void head_text(u8 *d, const char *t)
+{
+    u16 *w = (u16 *)d;
+    u32 n;
+
+    w[0] = t && t[0] ? HEAD_TEXT : HEAD_NUMBER;
+    for (n = 0; t && t[n] && n < HEAD_CHARS; n++)
+        w[6 + n] = t[n] >= 32 && t[n] < 127 && t[n] != '@' ? (u8)t[n] : '?';
+    w[6 + n] = 0;
+}
+
 /* The heading over the preview: the screen's heading data (0x60f4ab94 sets them, the heading's part 0x60df1d74 shows
  * them), its first item as our text in place of the camera's text by number; 0 or "" - the camera's again. 0 - done */
 static int heading(const char *t)
 {
     static u8 d[HEAD_SIZE] __attribute__((aligned(4)));
-    volatile u16 *w = (volatile u16 *)d;
-    u32 n;
+    const u16 *w = (const u16 *)d;
 
+    if (dressed) {
+        head_text(kept_head, t);
+        return 0;
+    }
     if (cad_raw_head_get(HEAD_DATA, d, HEAD_SIZE) != 1 || (w[0] != HEAD_NUMBER && w[0] != HEAD_TEXT) || w[2] != TEXT_RAW_EDIT)
         return -1;
-    w[0] = t && t[0] ? HEAD_TEXT : HEAD_NUMBER;
-    for (n = 0; t && t[n] && n < HEAD_CHARS; n++)
-        w[6 + n] = t[n] >= 32 && t[n] < 127 && t[n] != '@' ? (u8)t[n] : '?';
-    w[6 + n] = 0;
+    head_text(d, t);
     return cad_raw_head_put(HEAD_DATA, HEAD_SIZE, d) == 1 ? 0 : -1;
+}
+
+/* Play's Yes / No screen is up over the preview of "Current" */
+static int on_screen(void)
+{
+    u32 o = *(volatile u32 *)SCREEN_NOW;
+
+    return open_now && ram_ptr(o) && *(volatile u16 *)(o + SCREEN_ID) == SCREEN_CURRENT;
+}
+
+int cad_raw_window(void)
+{
+    return (window == OMK_RAW_DIAL || window == OMK_RAW_KEY) && on_screen();
+}
+
+/* A visit's drawing is published: the screen's own heading, bar and Yes / No away and the Color Creator's background under it,
+ * which comes as the drawing (core.draw, go). Every drawing asks for it: that is the frame's order too. 0 - done */
+int cad_raw_dress(void)
+{
+    static u8 none[ITEMS_SIZE] __attribute__((aligned(4)));
+    const u16 *w = (const u16 *)kept_head;
+
+    if (!dressed && (cad_raw_head_get(HEAD_DATA, kept_head, HEAD_SIZE) != 1 || w[2] != TEXT_RAW_EDIT || w[HEAD_KIND] != KIND_NONE ||
+                     cad_raw_head_get(ITEMS_DATA, kept_items, ITEMS_SIZE) != 1)) {
+        LOG(OMK_LOG_WARN, "raw edit: nothing drawn over it: the screen's data are not as expected");
+        return -1;
+    }
+    if (!cad_draw_go()) {
+        LOG(OMK_LOG_WARN, "raw edit: nothing drawn over it: another drawing still runs");
+        return -1;
+    }
+    if (!dressed) {
+        cad_raw_head_put(ITEMS_DATA, ITEMS_SIZE, none);
+        dressed = 1;
+    }
+    *(u16 *)(none + 2 * HEAD_KIND) = KIND_CC;
+    cad_raw_head_put(HEAD_DATA, HEAD_SIZE, none);
+    *(u16 *)(none + 2 * HEAD_KIND) = 0;
+    return 0;
+}
+
+void cad_raw_undress(void)
+{
+    if (!dressed)
+        return;
+    dressed = 0;
+    cad_raw_head_put(HEAD_DATA, HEAD_SIZE, kept_head);
+    cad_raw_head_put(ITEMS_DATA, ITEMS_SIZE, kept_items);
 }
 
 u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title)
 {
-    if (!m || !window || !open_now || x->cpu() != 0)
+    if (!m || !window || !open_now || x->cpu() != 0 || (window != OMK_RAW_OPEN && !cad_raw_free()))
         return 0;
     answers = 1;
     if (!r)
         own_look();
     else if (r->prof == OMK_PROF_NONE || !take_look(r))
         return 0;
-    if (window == OMK_RAW_DIAL && heading(title))
+    asked = 1;
+    if (window != OMK_RAW_OPEN && heading(title))
         LOG(OMK_LOG_WARN, "raw edit: the look's name not shown");
     return number;
 }
@@ -257,6 +334,8 @@ static int tell(u32 what, u32 key, s32 steps)
     d.what = what;
     d.key = key;
     d.steps = steps;
+    d.busy = what != OMK_RAW_CLOSE && what != OMK_RAW_OPEN && !cad_raw_free();
+    asked = 0;
     window = what != OMK_RAW_CLOSE ? (int)what : 0;
     x->ev_raise(self, ev_raw_edit, &d, raw_orig, &taken);
     window = 0;
@@ -270,6 +349,8 @@ void cad_raw_close(void)
     open_now = 0;
     given = 0;
     SB->gen = 0;
+    if (cad_visit_raw())
+        cad_visit_revoke(OMK_VISIT_END_LEAVE);
     tell(OMK_RAW_CLOSE, 0, 0);
 }
 
@@ -299,11 +380,24 @@ static int preview_again(void)
     return 0;
 }
 
+/* The event of a dial or key, and the preview again where it brought a look. 1 - taken */
+static int give(u32 what, u32 key, s32 steps)
+{
+    int rc;
+
+    if (!tell(what, key, steps))
+        return 0;
+    rc = asked && open_now ? preview_again() : 0;
+    if (rc)
+        LOG(OMK_LOG_WARN, "raw edit: the preview not asked for again (%d)", rc);
+    return 1;
+}
+
 /* A dial on a Yes / No screen of this class (GUI task). Its result: 0 - the screen stays as it is */
 void cad_hook_raw_key(cad_regs *r)
 {
     u32 dial = r->d0 & 0xffff;
-    int rc, front;
+    int front;
 
     if (!open_now || x->cpu() != 0 || *(volatile u16 *)(r->a0 + SCREEN_ID) != SCREEN_CURRENT ||
         (dial != DIAL_REAR && dial != DIAL_FRONT)) {
@@ -311,16 +405,42 @@ void cad_hook_raw_key(cad_regs *r)
         return;
     }
     r->result = 0;
-    if (!cad_raw_free())                      /* the preview before is still being made: the turn is not counted */
-        return;
     front = dial == DIAL_FRONT;             /* this screen counts the front dial the other way round than the picture mode one */
-    if (!tell(OMK_RAW_DIAL, front ? OMK_KEY_DIAL_FRONT : OMK_KEY_DIAL_REAR, front ? -(s16)r->d1 : (s16)r->d1)) {
+    if (!give(cad_visit_raw() ? OMK_RAW_KEY : OMK_RAW_DIAL, front ? OMK_KEY_DIAL_FRONT : OMK_KEY_DIAL_REAR,
+              front ? -(s16)r->d1 : (s16)r->d1) && !cad_visit_raw())
         r->result = cad_call_regs(KEY_STOCK, r);
-        return;
+}
+
+static u32 key_of(u32 d0)                   /* the method's keys as OMK_KEY_*; 0 the others (30, 31: a finger's) */
+{
+    static const u8 to[] = {OMK_KEY_UP, OMK_KEY_DOWN, OMK_KEY_LEFT, OMK_KEY_RIGHT, OMK_KEY_OK, OMK_KEY_MENU, OMK_KEY_INFO};
+
+    return d0 < sizeof(to) ? to[d0] : d0 == 0x15 ? OMK_KEY_DELETE : 0;
+}
+
+/* A key there. During a visit none reaches the camera, nor any sign of a finger; else only INFO is offered */
+void cad_hook_raw_press(cad_regs *r)
+{
+    u32 key = key_of(r->d0 & 0xffff);
+
+    if (open_now && x->cpu() == 0 && *(volatile u16 *)(r->a0 + SCREEN_ID) == SCREEN_CURRENT &&
+        (cad_visit_raw() || key == OMK_KEY_INFO)) {
+        r->result = 0;
+        if (!key || give(OMK_RAW_KEY, key, 0) || cad_visit_raw())
+            return;
     }
-    rc = preview_again();
-    if (rc)
-        LOG(OMK_LOG_WARN, "raw edit: the preview not asked for again (%d)", rc);
+    r->result = cad_call_regs(PRESS_STOCK, r);
+}
+
+/* The record button */
+void cad_hook_raw_rec(cad_regs *r)
+{
+    if (x->cpu() == 0 && on_screen()) {
+        r->result = 0;
+        if (give(OMK_RAW_KEY, OMK_KEY_REC, 0) || cad_visit_raw())
+            return;
+    }
+    r->result = cad_call_regs(REC_STOCK, r);
 }
 
 /* The start of "Current", before the camera's own (GUI task) */
@@ -341,6 +461,8 @@ void cad_hook_raw_start(cad_regs *r)
 
 void cad_hook_raw_end(cad_regs *r)
 {
+    if (x->cpu() == 0 && cad_visit_raw())   /* before the screen goes: its own data and no background of ours */
+        cad_visit_revoke(OMK_VISIT_END_LEAVE);
     r->result = cad_call_regs(END_STOCK, r);
     if (x->cpu() == 0) {
         cad_raw_close();
@@ -461,6 +583,8 @@ int cad_raw_reserve(void)
     static const u8 shot[5] = {0xcd, 0x58, 0x05, 0x00, 0x00};
 
     return x->hook_word(cad_claim, KEY_WORD, KEY_STOCK, (u32)cad_tramp_raw_key) ||
+           x->hook_word(cad_claim, PRESS_WORD, PRESS_STOCK, (u32)cad_tramp_raw_press) ||
+           x->hook_word(cad_claim, REC_WORD, REC_STOCK, (u32)cad_tramp_raw_rec) ||
            x->hook_word(cad_claim, END_WORD, END_STOCK, (u32)cad_tramp_raw_end) ||
            x->hook_word(cad_claim, START_WORD, START_STOCK, (u32)cad_tramp_raw_start) ||
            cad_jump(SHOT_SITE, shot, cad_tramp_raw_shot);

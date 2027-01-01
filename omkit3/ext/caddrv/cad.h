@@ -62,7 +62,8 @@ extern int cad_claim;
 int cad_jump(u32 site, const u8 *stock, void (*target)(void));
 
 /* visit.c */
-int cad_visit_any(void);
+int cad_visit_any(void);                    /* a visit over the picture mode screen */
+int cad_visit_raw(void);                    /* ... over the RAW edit in Play */
 int cad_visit_valid(omk_mod *m, u32 gen);
 void cad_visit_revoke(u32 reason);
 u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
@@ -72,6 +73,7 @@ int cad_visit_wake(omk_mod *m, u32 gen, u32 ms);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
 int cad_ut_reserve(void);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);
+int cad_visit_screen(omk_mod *m, u32 gen);  /* OMK_UI_*, 0 not m's visit gen */
 
 /* stack.c: focus stacking with lenses off the camera's list */
 int cad_stack_reserve(void);
@@ -81,7 +83,8 @@ void cad_stack_gui(void);
 int cad_draw_install(void);
 int cad_touch_reserve(void);
 void cad_touch_service(void);
-void cad_draw_off(void);
+void cad_draw_off(u32 screen);              /* OMK_UI_* */
+int cad_draw_go(void);                      /* GUI task: 1 - the RAW edit's screen may ask for its background now */
 int cad_full_up(void);
 int cad_full_ending(void);
 void cad_settle_key(void);
@@ -121,6 +124,8 @@ u32 cad_raw_head_put(u32 id, u32 size, const void *from);    /* ... and set, the
 int cad_raw_free(void);                     /* 1 - the RAW edit takes a request now */
 void cad_sleep(u32 ms);
 void cad_tramp_raw_key(void);
+void cad_tramp_raw_press(void);
+void cad_tramp_raw_rec(void);
 void cad_tramp_raw_end(void);
 void cad_tramp_raw_start(void);
 void cad_tramp_raw_shot(void);
@@ -129,6 +134,9 @@ u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title);
 void cad_raw_ready(omk_mod *m, u32 gen);
 void cad_raw_note(omk_mod *m, const char *text);
 void cad_raw_close(void);
+int cad_raw_window(void);                   /* GUI task: a visit may begin over the RAW edit */
+int cad_raw_dress(void);                    /* ... its screen shows the visit's drawing in place of its own */
+void cad_raw_undress(void);
 void cad_raw_service(void);                 /* core task, every 50 ms */
 void cad_raw_gui(void);                      /* GUI task, now and then: what an edit that is over left to do */
 const omk_prof_fx *cad_raw_fx(u32 *prof);   /* the look given to the RAW edit under way: its profile and effects, or 0 */

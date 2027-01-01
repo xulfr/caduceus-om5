@@ -2,7 +2,8 @@
  * On the Yes / No preview of the camera's RAW Data Edit > Current the front dial goes through one of Studio's lists, the
  * rear dial to the next list (Colour, Film, Mono): the films, and your recipes in the order Studio shows them, before the first one
  * "the profile in use" (the camera's own heading). The look goes to CADDRV (raw_look) and into `preview`, as a strip
- * look over Live View does; no profile, no camera setting and no file changes */
+ * look over Live View does; no profile, no camera setting and no file changes. That is without Studio's own screens over the
+ * preview ([CADCOLOR] raw_studio = off, or a camera that did not show them); with them the dials open those, below */
 #define RAW_LISTS 3
 static struct lib_list raw_list;
 static int raw_tab, raw_row[RAW_LISTS], raw_n;  /* the list, the row in each: -1 the profile in use; the rows it has */
@@ -60,21 +61,27 @@ static void raw_of(const struct recipe *r, caddrv_raw *o)
     o->fx = fx_of(r->x);
 }
 
+/* ... and its tables */
+static void raw_tables(const struct recipe *r, prof_t *p)
+{
+    unpack(r->v, p);
+    p->mono_on = 0;
+    p->curve = r->curve;
+    base_from(p, r->x);
+    film_cells(&r->look, p->cells);
+    shift_of(&r->look, &p->shot_ab, &p->shot_gm);
+    rest_from(p, r->x, r->v[EV_SHARP]);
+    p->wb_ab = p->wb_gm = 0;                /* the camera develops with the recipe's own white balance */
+    p->wb_kr = p->wb_kb = 0;
+}
+
 static void raw_colour(int i, caddrv_raw *o)
 {
     static struct recipe r;                 /* static: the GUI task's stack */
 
     resolve(i, &r);
     raw_of(&r, o);
-    unpack(r.v, &preview);
-    preview.mono_on = 0;
-    preview.curve = r.curve;
-    base_from(&preview, r.x);
-    film_cells(&r.look, preview.cells);
-    shift_of(&r.look, &preview.shot_ab, &preview.shot_gm);
-    rest_from(&preview, r.x, r.v[EV_SHARP]);
-    preview.wb_ab = preview.wb_gm = 0;      /* the camera develops with the recipe's own white balance */
-    preview.wb_kr = preview.wb_kb = 0;
+    raw_tables(&r, &preview);
 }
 
 static void raw_of_mono(const struct mono_look *l, caddrv_raw *o)
@@ -166,10 +173,295 @@ static int raw_dial(const omk_ev_raw_edit *d)
     return raw_give();
 }
 
+/* ---- Studio over that preview (D390): the strip's own lists and tools, on a draft for this photo alone ----
+ * A dial, INFO or the record button on the Yes / No opens it (a visit, OMK_UI_RAWEDIT), the keys are stripkeys.h's. The picture is the
+ * camera's preview: the record button has it made again with what the strip is on, OK takes that (and has it made if it is not
+ * yet) and goes back to the Yes / No, which saves it; MENU goes back too, with the look of the preview. What the strip does to the
+ * look stays in the draft: no recipe, profile or setting changes (rs_on in ws_commit, drafts.h, preview_follow).
+ * All of the strip's own state is changed for this one's while it is up, and back after it (rs_swap): Studio over Live View is as it was left */
+struct rs_look { caddrv_raw o; prof_t p; int mono; };
+static struct rs_look rs_want, rs_given;    /* of what the strip is on; of the preview */
+static int rs_have;                         /* rs_given is there; else the preview is the profile's in use */
+static int rs_kept;                         /* the state aside is this edit's: open where it was */
+static int rs_busy, rs_studio = 1;          /* a preview is being made; [CADCOLOR] raw_studio */
+static int rs_item = -1;                    /* where its lists were left, from one photo to the next */
+static char rs_said[64];
+
+#define RS_STATE(X) X(style) X(wsd) X(sk_first) X(mono) X(sk_mfirst) X(view) X(mono_item) X(mono_visit) X(no_dest) X(lib_scroll) \
+    X(mono_scroll) X(tab_item) X(ws_channel) X(ws_zone) X(sk_went) X(ws_keep) X(ws_named) X(ws_id) X(sk_ack) X(sk_drop) X(tail)
+static struct {
+#define X(v) __typeof__(v) v##_;
+    RS_STATE(X)
+#undef X
+} rs_aside;
+
+static void rs_exchange(void *a, void *b, u32 n)
+{
+    u8 *p = a, *q = b;
+
+    for (u32 i = 0; i < n; i++) {
+        u8 t = p[i];
+        p[i] = q[i];
+        q[i] = t;
+    }
+}
+static void rs_swap(void)
+{
+#define X(v) rs_exchange(&v, &rs_aside.v##_, sizeof(v));
+    RS_STATE(X)
+#undef X
+}
+
+/* What the strip is on, into rs_want. 0 - nothing to develop with */
+static int rs_look_now(void)
+{
+    static struct recipe r;                 /* static: the GUI task's stack */
+    int it = sk_item();
+
+    for (u32 i = 0; i < sizeof(rs_want); i++)
+        ((u8 *)&rs_want)[i] = 0;
+    if (sk_lib() && (it < 0 || it >= nlooks + MONO_PRESETS + (int)mono_lib.count))
+        return 0;
+    rs_want.mono = mono_visit;
+    if (mono_visit) {
+        raw_of_mono(sk_lib() ? mono_at(&mono_lib, mono_item) : &mono.draft, &rs_want.o);
+        return 1;
+    }
+    if (sk_lib())
+        resolve(it, &r);
+    else
+        ws_value(&wsd, &r);
+    raw_of(&r, &rs_want.o);
+    raw_tables(&r, &rs_want.p);
+    return 1;
+}
+static int rs_stale(void)
+{
+    const u8 *a = (const u8 *)&rs_want, *b = (const u8 *)&rs_given;
+    u32 i;
+
+    if (!rs_look_now())
+        return 0;
+    for (i = 0; i < sizeof(rs_want) && a[i] == b[i]; i++)
+        ;
+    return !rs_have || i < sizeof(rs_want);
+}
+
+/* Before a frame: the record button's sign, and the look the preview has */
+static void rs_style(void)
+{
+    static const char iso[] = "A photo keeps the ISO it was taken with";
+    int stale = rs_stale();
+
+    style.photo_can = style.photo_on = style.photo_cover = style.photo_view = style.photo_close = 0;
+    style.photo_name = style.photo_say = 0;
+    style.wb_pending = 0;
+    style.photo_sign = SK.sub && SK.sub != SB_CARD ? 0 : 1 + stale;
+    style.photo_note = SK.sub == SB_CARD ? 0 : rs_said;
+    if (!sk_lib() && !SK.more && (mono_visit ? mono.tool == MT_ISO : style.ws_tool == WT_ISO))
+        sk_say(iso);
+    else if (style.message == iso || mono.message == iso)
+        sk_say(0);
+}
+
+static void rs_says(const char *name, int edited)
+{
+    u32 n = 0;
+
+    rs_said[0] = 0;
+    put_text(rs_said, sizeof(rs_said), &n, "Preview: ");
+    put_text(rs_said, sizeof(rs_said), &n, name);
+    while (n && rs_said[n - 1] == ' ')
+        rs_said[--n] = 0;
+    if (edited)
+        put_text(rs_said, sizeof(rs_said), &n, ", edited");
+}
+
+/* The camera's preview with what the strip is on. 1 - it has it (now, or already) */
+static int rs_give(void)
+{
+    static char title[40];
+    const char *name;
+    int edited, it = sk_item();
+    u32 n = 0, gen;
+
+    if (!rs_stale())
+        return 1;
+    if (rs_busy) {
+        sk_say("Still developing: press again");
+        return 0;
+    }
+    edited = sk_changed();
+    name = mono_visit ? mono_at(&mono_lib, sk_lib() ? mono_item : mono.source < 0 ? 0 : mono.source)->name :
+           looks[sk_lib() ? it : wsd.src < 0 ? 0 : wsd.src].name;
+    rs_says(name, edited);
+    title[0] = 0;
+    put_text(title, sizeof(title), &n, raw_words[lib.tab == LT_MONO ? 2 : lib.tab == LT_FILM ? 1 : 0]);
+    put_text(title, sizeof(title), &n, rs_said + 9);        /* past "Preview: " */
+    raw_gen = 0;
+    for (int i = 0; i <= LOOK_NAME; i++)
+        raw_name[i] = i < LOOK_NAME ? name[i] : 0;
+    preview = rs_want.p;
+    preview_k = rs_want.mono ? -1 : (int)raw_slot(0);
+    raw_mono_on = rs_want.mono;
+    dirty = 1;
+    gen = cad->raw_look(self, &rs_want.o, title);
+    raw_gen = gen;
+    rs_have = gen != 0;
+    if (!gen) {
+        rs_says("profile in use", 0);
+        sk_say("Not possible with this recipe");
+        api->log(self, OMK_LOG_WARN, "raw edit: %s refused", title);
+        return 0;
+    }
+    rs_given = rs_want;
+    show_soon();
+    OMK_LOG_D(api, self, "raw edit: %s", title);
+    return 1;
+}
+/* The record button: the preview, and the strip in one line so that the photo is seen; again, with nothing new, the strip back.
+ * The dials go on as they are in the one line, Up, Down and MENU open it */
+static void rs_update(void)
+{
+    int stale = rs_stale();
+
+    if (rs_give() && !SK.rail && !SK.sub)
+        SK.fold = stale || !SK.fold;
+}
+
+static void rs_closed(void)
+{
+    rs_item = sk_lib() ? sk_item() : mono_visit ? nlooks + mono.source : wsd.src;
+    visit = 0;
+    rs_on = 0;
+    lib_raw = 0;
+    rs_swap();
+    rs_kept = 1;
+    if (style.strip.on)
+        sk_probe();
+}
+static void rs_over(u32 gen, u32 reason, void *ctx)     /* ended by CADDRV: the edit left, the shutter, sleep */
+{
+    (void)reason;
+    (void)ctx;
+    if (rs_on && gen == visit)
+        rs_closed();
+}
+static void rs_end(void)
+{
+    u32 gen = visit;
+
+    rs_closed();
+    cad->visit_end(self, gen);
+}
+static int rs_use(void)                     /* OK: 1 - the visit is over */
+{
+    if (!rs_give())
+        return 0;
+    rs_end();
+    return 1;
+}
+
+static int rs_open(void)
+{
+    int home[2], it = rs_item, tab;
+
+    if (!rs_studio || !raw_on || rs_on || visit || !studio_on || !style.strip.on)
+        return 0;
+    collect_job();
+    mono_collect();
+    if (!save_free() || studio_apply_job || ws_commit_due)
+        return 0;                           /* a recipe is still being saved: the next time */
+    lib_raw = 1;
+    for (tab = 0; tab < RAW_LISTS; tab++) {     /* the recipe it was on, else the first there is */
+        raw_build(tab);
+        if (it < 0 && raw_n)
+            it = raw_list.row[0];
+        if (lib_find(&raw_list, it) >= 0)
+            break;
+        if (tab == RAW_LISTS - 1 && it >= 0 && it == rs_item) {
+            it = rs_item = -1;
+            tab = -1;
+        }
+    }
+    if (tab == RAW_LISTS) {
+        lib_raw = 0;
+        return 0;
+    }
+    visit = cad->visit_begin(self, OMK_UI_RAWEDIT, rs_over, 0);
+    if (!visit) {
+        lib_raw = 0;
+        return 0;
+    }
+    ph_choose(0, 0);
+    home[0] = style.home[0];
+    home[1] = style.home[1];
+    if (!rs_kept) {                         /* from Studio as it is */
+#define X(v) { const u8 *a = (const u8 *)&v; u8 *b = (u8 *)&rs_aside.v##_; for (u32 i = 0; i < sizeof(v); i++) b[i] = a[i]; }
+        RS_STATE(X)
+#undef X
+    } else
+        rs_swap();
+    rs_on = 1;
+    style.home[0] = home[0];
+    style.home[1] = home[1];
+    style.strip.on = 1;
+    style.message = mono.message = 0;
+    tail = 0;
+    if (!rs_kept) {
+        rs_kept = 1;
+        no_dest = 1;
+        view.open = 1;
+        view.slot = 0;
+        view.count = nlooks;
+        view.applied = -1;
+        view.cursor = colour_first();
+        style.page = ST_LIBRARY;
+        style.sheet = SH_NONE;
+        style.editing = -1;
+        style.renaming = 0;
+        style.stock_ed = 0;
+        SK.sub = SB_NONE;
+        SK.rail = SK.more = SK.fold = SK.stk = SK.adding = SK.opts = 0;
+        SK.opt = -1;
+        ws_keep = 0;
+        wsd.dirty = 0;
+        for (int i = 0; i < LIB_TABS_ALL; i++)
+            tab_item[i] = -100;
+        mono_open(&mono, &mono_lib, 0, -1);
+        mono_visit = 0;
+        lib_scroll = mono_scroll = 0;
+        library_focus(it);
+        if (!rs_have)
+            rs_says("profile in use", 0);
+    }
+    if (mono_visit ? mono_draw() : shelf_draw()) {      /* the camera's Yes / No stays as it is, with today's dials */
+        rs_end();
+        api->log(self, OMK_LOG_WARN, "raw edit: Studio not shown over it: the dials alone");
+        return 0;
+    }
+    OMK_LOG_D(api, self, "raw edit: Studio over the preview (visit %u)", visit);
+    return 1;
+}
+
+static void rs_key(const omk_ev_raw_edit *d)
+{
+    omk_ev_pm_key k;
+
+    for (u32 i = 0; i < sizeof(k); i++)
+        ((u8 *)&k)[i] = 0;
+    k.key = d->key;
+    k.steps = d->steps;
+    strip_keys(&k);
+}
+
 static void raw_over(void)
 {
     if (!raw_on)
         return;
+    if (rs_on)
+        rs_end();
+    rs_kept = rs_have = 0;
     raw_gen = 0;
     raw_mono_on = 0;
     if (!visit)
@@ -183,6 +475,7 @@ static void on_raw(omk_ev *ev, void *data, void *ctx)
     const omk_ev_raw_edit *d = data;
 
     (void)ctx;
+    rs_busy = d->busy != 0;
     if (d->what == OMK_RAW_OPEN) {
         u32 p = api->prof_get();
         raw_over();
@@ -196,7 +489,13 @@ static void on_raw(omk_ev *ev, void *data, void *ctx)
         raw_on = 1;
     } else if (d->what == OMK_RAW_CLOSE) {
         raw_over();
-    } else if (d->what != OMK_RAW_DIAL || !raw_dial(d)) {
+    } else if (d->what == OMK_RAW_KEY && rs_on) {
+        rs_key(d);
+    } else if (d->what == OMK_RAW_KEY || (d->what == OMK_RAW_DIAL && d->steps)) {
+        if (rs_open() || (d->what == OMK_RAW_DIAL && (d->busy || raw_dial(d))))
+            return;                         /* busy: a turn without Studio is not counted */
+        api->next(ev);
+    } else {
         api->next(ev);
     }
 }

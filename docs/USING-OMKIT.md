@@ -75,8 +75,16 @@ size of the picture while focusing, so look at edges closely.
 
 A new JPEG or ORF taken with a colour recipe carries it, and LookLab can open it: [From a photo](RECIPES.md#from-a-photo).
 
-To use a recipe on a photo you have already taken: play it (it needs the RAW), **OK**, **RAW Data Edit**, **Current**. The front dial
-changes the recipe, the rear dial the list (Colour, Film, Mono). **Yes** saves a new JPEG.
+To use a recipe on a photo you have already taken: play it (it needs the RAW), **OK**, **RAW Data Edit**, **Current**. When
+the camera asks Yes or No, turn a dial: Studio opens over the preview.
+
+- The front dial goes through the recipes, the rear dial through the lists (Colour, Film, Mono). Nothing changes yet.
+- The **red record button** updates the preview: the camera develops the RAW with that recipe. The recipes shrink to one line so that you see
+  the photo. Press it again, or Up or Down, to have them back.
+- **Down** opens the tools. What you change is for this photo only: the recipe stays as it is. Press the red button to see it.
+- **OK** uses the look and goes back to Yes and No. **Yes** saves a new JPEG. **MENU** goes back a step.
+
+The RAW is never changed. The ISO is the one the photo was taken with, and touch does nothing on these screens.
 
 ## A saved photo instead of Live View
 

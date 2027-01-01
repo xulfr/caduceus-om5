@@ -33,7 +33,7 @@ static void aside_drop(int i)
 static void ws_aside(void)
 {
     struct aside *a;
-    if(!style.strip.on||!wsd.dirty)return;
+    if(!style.strip.on||!wsd.dirty||rs_on)return;
     for(int i=aside.n-1;i>=0;i--)if(wsd.src>=0&&aside.at[i].d.src==wsd.src)aside_drop(i);
     if(aside.n==DRAFTS){api->log(self,OMK_LOG_WARN,"studio: %u recipes not saved: the oldest is dropped",DRAFTS);aside_drop(0);}
     a=&aside.at[aside.n++];
@@ -46,7 +46,7 @@ static int ws_again(int src)
 {
     int i=aside.n-1;
     while(i>=0&&aside.at[i].d.src!=src)i--;
-    if(i<0)return 0;
+    if(i<0||rs_on)return 0;
     wsd=aside.at[i].d;ws_id=aside.at[i].id;ws_gen++;
     for(int j=0;j<=LOOK_NAME;j++)ws_named[j]=aside.at[i].name[j];
     aside_drop(i);
@@ -95,6 +95,7 @@ static void mono_leave_for(const struct mono_ui *ui,int keep)
 static int mono_again(int i)
 {
     int slot=mono.slot,k=mono_aside.n-1;
+    if(rs_on)return 0;
     if(mono_keep&&mono_resume.dirty&&mono_resume.source==i){mono=mono_resume;mono_keep=0;}
     else{
         while(k>=0&&mono_aside.at[k].source!=i)k--;
