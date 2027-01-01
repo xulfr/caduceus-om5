@@ -2,7 +2,12 @@
  "steps": [
   ["wait:100", {"kind": 2, "item": -18}],
   ["sub-1", {"item": -26}],
-  ["turn:main+6", {"item": -32}],
+  ["right", {}],
+  ["right", {}],
+  ["right", {}],
+  ["right", {}],
+  ["right", {}],
+  ["right", {"item": -32}],
   ["down", {"place": 1, "rail": 0, "row": 0}],
   ["wait:100", {"row": 0, "keep": "m1"}],
   ["sub-1", {"value": "^m1"}],

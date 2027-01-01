@@ -8,7 +8,7 @@
   ["sub+1", {"sub": 9, "choice": 0}],
   ["ok", {"sub": 0}],
   ["turn:sub+2", {"kind": 0}],
-  ["up", {"sub": 6, "grid": 0}],
+  ["main+1", {"sub": 6, "grid": 0}],
   ["on:act,0", {"sub": 0, "rail": 1, "message": "Your copy: Portra 400 2"}],
   ["wait:3000", {}],
   ["menu", {"place": 0, "copies": 1, "job": 0}],

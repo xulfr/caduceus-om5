@@ -3,7 +3,7 @@
   ["set:1701=2048"],
   ["turn:sub+1", {"kind": 1}],
   ["wait:600", {"iso": 2048, "isoYours": -1}],
-  ["main+1", {}],
+  ["right", {}],
   ["on:rail,7", {"tool": 6}],
   ["turn:sub-7", {"value": 7}],
   ["ok", {"visit": 0}],

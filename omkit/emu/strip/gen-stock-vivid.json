@@ -1,7 +1,7 @@
 {"name": "gen-stock-vivid", "about": "Stock, vivid: its own settings, each changed to both ends and put back",
  "steps": [
   ["wait:100", {"kind": 2, "item": -18}],
-  ["main-1", {"item": -17}],
+  ["left", {"item": -17}],
   ["down", {"place": 1, "rail": 0, "row": 0}],
   ["wait:100", {"row": 0, "keep": "m1"}],
   ["main+1", {"value": "^m1"}],

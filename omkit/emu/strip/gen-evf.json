@@ -9,7 +9,7 @@
   ["info", {"view": 1}],
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
-  ["main+1", {"item": 1}],
+  ["right", {"item": 1}],
   ["menu", {"visit": 0}],
   ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

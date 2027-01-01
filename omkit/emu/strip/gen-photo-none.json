@@ -1,8 +1,8 @@
 {"name": "gen-photo-none", "about": "No photo on the card: said so, and Live View again",
  "steps": [
   ["turn:sub+2", {"kind": 0, "item": 0}],
-  ["main+1", {"item": 1}],
-  ["up", {"sub": 6}],
+  ["right", {"item": 1}],
+  ["main+1", {"sub": 6}],
   ["on:act,4", {"grid": 4}],
   ["on:act,4", {"sub": 8}],
   ["wait:1000", {"sub": 8, "photo": 257}],

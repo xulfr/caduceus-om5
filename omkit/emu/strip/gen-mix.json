@@ -84,7 +84,7 @@
   ["slide:1,1,0", {"value": -7, "row": 1, "pick": 1}],
   ["slide:1,2,100", {"value": 7, "row": 1, "pick": 2}],
   ["slide:1,2,0", {"value": -7, "row": 1, "pick": 2}],
-  ["tap:240,344", {"pick": 0, "value": -7}],
+  ["tap:240,316", {"pick": 0, "value": -7}],
   ["on:ctl,0", {"row": 0, "pick": 0, "value": -7}],
   ["delete", {"value": 0}],
   ["right", {"pick": 1, "value": -7}],

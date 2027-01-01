@@ -136,7 +136,7 @@
   ["delete", {}],
   ["on:sector,6", {"pick": 6, "param": 6}],
   ["on:sector,3", {"pick": 3, "param": 3}],
-  ["drag:300,254,360,394", {"pick": 3, "row": 0, "dirty": 1}],
+  ["drag:300,226,360,366", {"pick": 3, "row": 0, "dirty": 1}],
   ["down", {"row": 1}],
   ["menu", {"rail": 1}],
   ["delete", {"message": "Reset"}],

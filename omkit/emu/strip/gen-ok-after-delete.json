@@ -1,7 +1,7 @@
 {"name": "gen-ok-after-delete", "about": "After Delete the first OK only clears the message, the second shoots (D86)",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
-  ["up", {"sub": 6}],
+  ["main+1", {"sub": 6}],
   ["ok", {"sub": 0, "place": 4, "rail": 1}],
   ["wait:3000", {}],
   ["menu", {"place": 0}],

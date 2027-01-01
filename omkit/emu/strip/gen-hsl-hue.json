@@ -131,7 +131,7 @@
   ["slide:0,-1,100", {"value": 7, "row": 0}],
   ["slide:0,-1,0", {"value": -7, "row": 0}],
   ["delete", {"keep": "m13"}],
-  ["drag:60,200,600,200", {"value": "$m13", "pick": 11}],
+  ["drag:60,172,600,172", {"value": "$m13", "pick": 11}],
   ["on:ctl,0", {"row": 0, "pick": 11}],
   ["on:ctl,1", {"row": 1, "pick": 11}],
   ["on:ctl,2", {"row": 2, "pick": 11}],
