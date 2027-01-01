@@ -12,6 +12,8 @@
 #include "omk_engine.h"
 #include "view.h"
 #include "find.h"
+#define FRAMES (FIND_BOXES + 2u)            /* the subject, a frame round it, its eye, the others (the subject is none) */
+#include "frames.h"
 #include "label.h"
 #include "model.h"
 #include "probe.h"
@@ -45,11 +47,12 @@
 #define FRAMES_LIST 0xa264354au             /* the frames to be drawn, as find_frames gave them, and their number */
 #define FRAMES_N 0xa2643912u
 #define FRAMES_DRAW 0x60cc24b0u             /* where the display's task draws them */
+#define POINTS_CALL 0x606ddbdau              /* where the camera gives it its own AF points */
+#define POINTS_AWAY 0x606dd655u              /* and takes them away */
 #define FRAME_BYTES 12u                     /* one, ready to draw; +9 its colour, of the camera's own eight: */
 #define FRAME_COLOUR 9u
 #define GREY 3u
 #define WHITE 4u
-#define FRAMES (FIND_BOXES + 2u)            /* the subject, a frame round it, its eye, the others (the subject is none) */
 #define AROUND 7                            /* from the subject's frame to the one round it */
 #define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
 #define APP_SHOOT 0x5100u
@@ -74,6 +77,8 @@ u32 find_setting_read(u32 id);
 void find_draw_frame(u32 surface, u8 *record);
 u32 find_surface(u32 surface);
 void find_tramp_draw(void);
+void find_tramp_points(void);
+void find_tramp_away(void);
 
 static const omk_api *api;
 static omk_mod *self;
@@ -139,11 +144,9 @@ static u32 beak_on;                         /* its head, the same way: aimed at 
 static s32 point_x = 256 * 16, point_y = 192 * 16;      /* where the photographer points, in the detector's picture */
 static int held;                            /* the camera focuses now, or the shutter button is half down */
 static int close_up;                        /* the last pass was a closer look */
-static find_frame posted[FRAMES];           /* what we last gave the display's task, and in which colours */
-static u8 colour[FRAMES];
+static volatile frames_shared *shown;       /* what we last gave the display's task, and in which colours (arena: past the cache) */
 static find_frame next[FRAMES];             /* the same, being made */
 static u8 next_colour[FRAMES];
-static volatile u32 posted_n;
 static volatile u32 lock_shown;             /* the frames on the screen are a locked subject's */
 #define ASKS 16u                            /* what the selection button did (select_*): the GUI task puts, the task takes */
 static volatile u8 asks[ASKS];
@@ -156,11 +159,12 @@ static void frame_clear(void)
 {
     u32 m = *(const volatile u8 *)FRAMES_MASK;
 
+    shown->on = 0;
     if (drawn && (m & FRAMES_AF))
         find_frames(0, (const find_frame *)&geom);          /* no frames: the address is not read */
     if (mask_ours && (m & FRAMES_AF))
         find_frames_mask(m & ~FRAMES_AF);
-    drawn = mask_ours = posted_n = lock_shown = 0;
+    drawn = mask_ours = lock_shown = 0;
 }
 
 /* 1 - the camera shows its own AF points in this list now */
@@ -172,7 +176,7 @@ static int frame_taken(void)
 }
 
 /* "Lock" over the subject's outer frame, or over the highest of the camera's own points, in their colour */
-static void draw_lock(u32 surface, u32 n, const u8 *records, int ours)
+static void draw_lock(u32 surface, u32 n, const u8 *records, const volatile frames_set *ours)
 {
     const u16 *f = (const u16 *)records, *r;
     u32 plane = find_surface(surface), i, w = *(const volatile u16 *)PLANE_W, h = *(const volatile u16 *)PLANE_H;
@@ -181,7 +185,7 @@ static void draw_lock(u32 surface, u32 n, const u8 *records, int ours)
         return;
     for (i = 1; i < n; i++) {
         r = (const u16 *)(records + i * FRAME_BYTES);
-        if (ours ? i == 1 && colour[1] == WHITE : r[1] < f[1])
+        if (ours ? i == 1 && ours->colour[1] == WHITE : r[1] < f[1])
             f = r;
     }
     label_draw((u8 *)plane, PLANE_ROW, (int)(w && w < PLANE_ROW ? w : PLANE_ROW), (int)(h && h < PLANE_ROWS ? h : PLANE_ROWS),
@@ -189,43 +193,55 @@ static void draw_lock(u32 surface, u32 n, const u8 *records, int ours)
 }
 
 /* In place of the display's own call that draws the AF frames, all green: ours in their colours. The display's task, on our
- * CPU. A list that is not the one we gave is the camera's and stays as it is */
+ * CPU. A list that is not one of ours is the camera's and stays as it is */
 void find_draw_list(u32 surface, u32 n, u8 *records)
 {
-    u32 i, ours;
+    const volatile frames_set *ours;
+    u32 i;
 
     n &= 0xffffu;
-    ours = n && n == posted_n && *(const volatile u16 *)FRAMES_N == n;
-    for (i = 0; i < n * 4u && ours; i++)
-        ours = ((const volatile s16 *)FRAMES_LIST)[i] == ((const s16 *)posted)[i];
+    ours = *(const volatile u16 *)FRAMES_N == n ? frames_of(shown, (const volatile find_frame *)FRAMES_LIST, n) : 0;
     for (i = 0; i < n; i++, records += FRAME_BYTES) {
-        if (ours)
-            records[FRAME_COLOUR] = colour[i];
+        if (ours && i < ours->n)
+            records[FRAME_COLOUR] = (u8)ours->colour[i];
         find_draw_frame(surface, records);
     }
     if (lock_shown && n && (ours || (focus && focus->running())))      /* over the camera's own points: only while it focuses on ours */
         draw_lock(surface, n, records - n * FRAME_BYTES, ours);
 }
 
-static void frame_draw(u32 n)
+/* In place of the camera's two calls that give the display its own AF points, n 0 to take them away: while the autofocus has our
+ * subject, its frames stay and one point is green. The focus task, or a timer's; any CPU */
+void find_points(u32 n, const find_frame *f)
 {
-    u32 m = *(const volatile u8 *)FRAMES_MASK, i;
+    find_frame all[FRAMES + 1];
 
-    if (!show || *(const volatile u8 *)GUI_GROUP != 1 || frame_taken()) {
-        drawn = posted_n = 0;               /* the list is the camera's now */
+    n &= 0xffffu;
+    if (!frames_points(shown, n, f)) {
+        find_frames(n, f);
+        return;
+    }
+    n = frames_list(shown, all);
+    find_frames(n, all);
+}
+
+/* next, n of them. holds: the autofocus was given the place x, y for the subject */
+static void frame_draw(u32 n, int holds, s32 x, s32 y)
+{
+    u32 m = *(const volatile u8 *)FRAMES_MASK;
+    find_frame all[FRAMES + 1];
+
+    if (!show || *(const volatile u8 *)GUI_GROUP != 1 || (!holds && frame_taken())) {
+        drawn = shown->on = 0;              /* the list is the camera's now */
         return;
     }
     if (!(m & FRAMES_AF)) {
         find_frames_mask(m | FRAMES_AF);
         mask_ours = 1;
     }
-    posted_n = 0;
-    for (i = 0; i < n; i++) {
-        posted[i] = next[i];
-        colour[i] = next_colour[i];
-    }
-    posted_n = n;                           /* before the list: the display's task may draw at once */
-    find_frames(n, posted);
+    frames_put(shown, n, next, next_colour, holds, x, y);   /* before the list: the display's task may draw at once */
+    n = frames_list(shown, all);
+    find_frames(n, all);
     drawn = 1;
 }
 
@@ -296,13 +312,15 @@ static void frame_put(u32 *n, find_frame f, u32 c)
 }
 
 /* The camera's own scheme, and the OM-3's: white the subject it focuses on and its eye, with a further frame round it; grey
- * the others, and one out of the autofocus's reach */
+ * the others, and one out of the autofocus's reach. They stay while the camera focuses on a white one, and one small green
+ * frame more is where it is in focus (frames.h) */
 static void subject_out(int seen)
 {
     find_frame f, e;
     find_box a, r;
     cadbird_box b;
     u32 n = 0, i, c = WHITE;
+    int holds = 0;
 
     if (!subject.on) {
         if (drawn) {
@@ -324,6 +342,7 @@ static void subject_out(int seen)
         if (find_reach(&a, CADBIRD_X0, CADBIRD_X1, CADBIRD_Y0, CADBIRD_Y1, &r.x, &r.y)) {
             b.x = (s16)r.x, b.y = (s16)r.y, b.w = (u16)e.w, b.h = (u16)e.h, b.keep_ms = held ? HELD_MS : KEEP_MS;
             focus->offer(&b);
+            holds = 1;
         } else {
             focus->clear();
             c = GREY;
@@ -338,7 +357,7 @@ static void subject_out(int seen)
     for (i = 0; i < subject.others && n < FRAMES; i++)
         frame_put(&n, find_to_frame(&subject.other[i]), GREY);
     did.others += subject.others;
-    frame_draw(n);
+    frame_draw(n, holds, holds ? r.x : 0, holds ? r.y : 0);
 }
 
 /* What a program that did not end as it should left where its result goes (tools/nn/routines.py, MARKS): core reads it at the deadline too */
@@ -1165,11 +1184,14 @@ static const cadfind_subject table = {CADFIND_SVC_VERSION, sizeof(cadfind_subjec
 static int colours_start(void)
 {
     static const u8 stock[] = {0xdd, 0xc2, 0x81, 0x00, 0x00, 0xf0, 0x18};
+    static const u8 give[] = {0xdd, 0x45, 0x8e, 0x96, 0xff, 0xf0, 0x14}, away[] = {0xdd, 0xca, 0x93, 0x96, 0xff, 0xf0, 0x14};
     int c = x->hook_begin(self);
 
     if (c < 0)
         return -1;
-    if (!x->hook_jump(c, FRAMES_DRAW, stock, sizeof(stock), (void *)find_tramp_draw) && !x->hook_commit(c))
+    if (!x->hook_jump(c, FRAMES_DRAW, stock, sizeof(stock), (void *)find_tramp_draw) &&
+        !x->hook_jump(c, POINTS_CALL, give, sizeof(give), (void *)find_tramp_points) &&
+        !x->hook_jump(c, POINTS_AWAY, away, sizeof(away), (void *)find_tramp_away) && !x->hook_commit(c))
         return 0;
     x->hook_release(c);
     return -1;
@@ -1261,11 +1283,15 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         focus = (const cadbird_subject *)p;
     if (!api->svc_find(self, OM5M2_CROP_SVC, OM5M2_CROP_VERSION, &p, 0))
         crop = (const om5m2_crop *)p;
+    shown = (volatile frames_shared *)api->alloc(self, sizeof(*shown));
+    if (!shown)
+        return 2;
+    shown->on = shown->last = shown->green = 0;
     if (api->on_power(self, on_power, 0) || api->every(self, TICK_MS, tick, 0) ||
         api->svc_offer(self, CADFIND_SVC, CADFIND_SVC_VERSION, &table, sizeof(table)))
         return 3;
     if (show && colours_start())
-        LOG(OMK_LOG_WARN, "the frames stay green");
+        LOG(OMK_LOG_WARN, "the frames stay green, and the camera's own take their place at half-press");
     rc = find_task_start("CADFIND", task, TASK_PRIORITY, TASK_STACK);
     if (rc < 1) {
         LOG(OMK_LOG_WARN, "no task (%d): nothing runs", rc);

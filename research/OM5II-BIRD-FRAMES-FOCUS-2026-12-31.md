@@ -22,6 +22,11 @@ Nothing here is camera-tested but what the owner's log of card `20008dbd` shows.
 - Emulator (`omkit/emu/find_frames.mjs`): our list goes to the drawing as 4, 4, 3; another list stays 6. OM-Emu does not run DISP_FRAME on this
   body, so the call's place was run by itself.
 
+- The camera's own AF points (1 January, read; the emulator ran both functions): object at `*0xa27515e4`: +4 used in this AF run, +5 on the screen, +6 their
+  number, +8 eight bytes each. `0x606ddbc2` gives them to the display (call at `0x606ddbda`), `0x606dd638` takes them away (`0x606dd655`). The focus task
+  calls them, and in S-AF a timer of 100 ms too. With none in focus the number is 0. Both calls are ours now (D335). A single S-AF target's green frame is the GUI's, on
+  another layer: whether it comes with the points is not known.
+
 ## The C-AF and a subject (read)
 
 - `0x60720aae` (start) and `0x60720c82` (restart) ask the gate `0x6071ff46` before the tracker's own question, in C-AF+TR as well. A subject found

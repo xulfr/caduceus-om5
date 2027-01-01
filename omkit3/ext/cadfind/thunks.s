@@ -2,7 +2,7 @@
 # are its own, read at its stock callers.
 	.text
 	.global	_find_task_start, _find_sleep, _find_frames, _find_frames_mask, _find_setting_read, _find_draw_frame, _find_tramp_draw
-	.global	_find_surface, _find_tramp_check, _find_tramp_face
+	.global	_find_surface, _find_tramp_check, _find_tramp_face, _find_tramp_points, _find_tramp_away
 
 # d0 name, d1 entry, then (12,sp) priority, (16,sp) stack bytes -> d0: the task, or under 1. Started at once, its stack from
 # the kernel's own pool
@@ -131,3 +131,20 @@ _find_tramp_draw:
 	call	_find_draw_list,[],0
 	add	32,sp
 	jmp	find_draw_ret
+
+# In place of `call 0x60046a1f,[d2,d3,a2,a3],20` at 0x606ddbda and 0x606dd655 (d0 4, d1 the number, a0 the camera's AF points)
+_find_tramp_points:
+	add	-32,sp
+	mov	d1,d0
+	mov	a0,d1
+	call	_find_points,[],0
+	add	32,sp
+	jmp	find_points_ret
+
+_find_tramp_away:
+	add	-32,sp
+	mov	d1,d0
+	mov	a0,d1
+	call	_find_points,[],0
+	add	32,sp
+	jmp	find_away_ret
