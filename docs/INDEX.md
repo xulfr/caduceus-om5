@@ -4,7 +4,8 @@
 
 - [Current handover](../HANDOVER.md)
 - [Shared agent rules](../AGENTS.md)
-- [Project roadmap: the one roadmap (Caduceus Studio on OMKit)](../ROADMAP.md)
+- [Project roadmap: what is still ahead](../ROADMAP.md)
+- [Roadmap until January 2027 (history)](archive/ROADMAP-2026-12.md)
 - [OMKit conversion roadmap (superseded by the project roadmap; its omkit/ rules still apply)](OMKIT-CONVERSION-ROADMAP.md)
 - [Note for Codex: the colour-profile shelf and the move to OMKit](CODEX-SHELF-ON-OMKIT.md)
 - [Caduceus on OMKit: the pinned OMKit build, patch queue, modules and checks (phase 1)](../omkit/README.md)
