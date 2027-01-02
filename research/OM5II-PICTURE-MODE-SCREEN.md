@@ -62,3 +62,16 @@ Profile; not investigated.
 
 Everything above is OM-Emu behaviour. Whether the camera's GUI task, heap and event queue behave the same
 under real timing is not known. No camera has run this code.
+
+## The Play button (2 January 2027)
+
+Firmware E148 1.1, static and OM-Emu; not checked on a camera.
+
+- Play is GUI event `0x9010` pressed and `0x9011` released (the record button `0x9012`, `0x9013`; INFO `0x9014`, `0x9015`). Its key code is `0x87` for the firmware's
+  key state `0x60130fb8`, which returns 0 while the key is down.
+- State 0x0418 acts on the press (action `0x60ed5c18`): the camera leaves for Play. `0x9011` is not in the list of events of the shooting states (group 4).
+- It is not enough to put it in that list: while shooting, the camera never sends Play's release to the GUI. INFO's does come. So a held Play
+  can only be told by its key state.
+- The states' tables (dispatcher `0x60d53793`): a group's descriptor holds four u16 (states, classes, actions, events), then pointers to the map, the actions and the events
+  (8 bytes each: event, class). The action's index is `map[states * class + state - 1]`. Group 4: `0x612351e4`, 26 states, 124 classes, 167 actions.
+- `0xf802` is the repeat of a held arrow key, about every 200 ms. None was seen for Play.

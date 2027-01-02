@@ -12,11 +12,12 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 14               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 15               /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: omk_prof_fx border;
                                                9: iso_get, iso_set; 10: no crop_set, crop_state (the
                                                camera's own Image Aspect has the crops); 11: OMK_KEY_REC;
-                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY); 13: touch there; 14: OMK_RAW_SHOWN, OMK_NAME_RAW_CURRENT */
+                                               12: visits over the RAW edit in Play (OMK_UI_RAWEDIT, OMK_RAW_KEY); 13: touch there; 14: OMK_RAW_SHOWN, OMK_NAME_RAW_CURRENT;
+                                               15: OMK_KEY_PLAY, OMK_KEY_PLAY_UP */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -78,6 +79,10 @@ typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
 #define OMK_KEY_WAKE 16
 /* Service version 11: the press of the record (movie) button. Nobody's, it is the camera's as before */
 #define OMK_KEY_REC 17
+/* Service version 15: the Play button's press and its release. Nobody's, they are the camera's as before: it leaves the picture
+ * mode screen with the press, the RAW edit's Yes / No with the release. Held, the button gives nothing of its own */
+#define OMK_KEY_PLAY 18
+#define OMK_KEY_PLAY_UP 19
 typedef struct {
     u32 key;                                /* OMK_KEY_* */
     u32 code;                               /* the firmware's event number */

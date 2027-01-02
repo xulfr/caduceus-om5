@@ -17,6 +17,9 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 | INFO | recipe card |
 | OK | use it and shoot |
 | MENU, half-press | back to shooting |
+| Play | hide Studio to see the whole picture; press again to bring it back. Held, it hides only until you let go |
+
+While Studio is hidden the front dial still changes the recipe; any other control brings Studio back first.
 
 The white line shows where the keys are. Above the recipes are the lists and the signs, below them the tools, and **Up** and **Down**
 go from one to the next. With a tool open the tools stay along the bottom: tap another and it opens. With the keys, **MENU** or **Down** past
@@ -100,6 +103,7 @@ entry the camera calls Current). The camera makes its preview, then Studio opens
 - **Down** opens the tools. What you change is for this photo only: the recipe stays as it is. Press the red button to see it.
 - **OK** uses the look and goes back to Yes and No. **Yes** saves a new JPEG. **MENU** goes back a step.
 - On Yes and No, turn a dial or tap the photo to go back into Studio.
+- **Play** hides Studio and brings it back, as over Live View.
 
 The RAW is never changed. The ISO is the one the photo was taken with. Touch works as in Studio over Live View: recipes, lists, tools and
 sliders, **Update preview** and **Use this look**; a tap on the photo hides the recipes or tools, or brings them back.

@@ -111,7 +111,7 @@ static void strip_open(void)
 {
     ph_choose(0,0);                         /* a visit starts on Live View */
     SK.adding=0;
-    SK.sub=SB_NONE;SK.fold=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
+    SK.sub=SB_NONE;SK.hide=SK.fold=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     else if(SK.more)SK.rail=1;
     bring_full=0;
@@ -979,6 +979,31 @@ static void sk_over(void)                   /* the visit over by a key: what wai
     if(visit)return;
     homes_persist();
 }
+/* ---- the Play button hides all of Studio (D460): a press hides it or brings it back, held it is hidden until let go ---- */
+enum sk_hide {SH_SHOWN,SH_HELD,SH_HIDDEN};  /* SH_HELD: since a press that is not let go yet */
+#define SK_HOLD_MS 400                      /* let go later than this it was a hold */
+static u32 sk_play_at;
+static void sk_play(int up)
+{
+    if(!up){
+        SK.hide=SK.hide?SH_SHOWN:SH_HELD;
+        sk_play_at=api->ms();
+    }else if(SK.hide==SH_HELD){
+        SK.hide=api->ms()-sk_play_at<SK_HOLD_MS?SH_HIDDEN:SH_SHOWN;
+        if(SK.hide)return;                  /* hidden already */
+    }else return;
+    sk_draw();
+}
+/* A key while hidden: 1 - it has brought Studio back and did nothing else. In the lists the front dial and Left, Right go on
+ * through the recipes, each seen on the clear picture; not over a RAW in Play, whose picture a recipe changes at the red button only */
+static int sk_hidden(omk_ev_pm_key *d)
+{
+    if(!SK.hide)return 0;
+    if(sk_listing()&&!rs_on&&(d->key==OMK_KEY_LEFT||d->key==OMK_KEY_RIGHT||d->key==OMK_KEY_DIAL_FRONT))return 0;
+    SK.hide=SH_SHOWN;
+    sk_draw();
+    return 1;
+}
 static int strip_keys_in(omk_ev_pm_key *d)
 {
     int key=d->key,over=0;
@@ -989,6 +1014,8 @@ static int strip_keys_in(omk_ev_pm_key *d)
     if(key_trace)
         api->log(self,OMK_LOG_WARN,"trace: strip key %x steps %d: kind %d place %d rail %d sub %d fold %d",(u32)key,(int)d->steps,
                  sk_kind(),sk_place(),SK.rail,SK.sub,SK.fold);
+    if(key==OMK_KEY_PLAY||key==OMK_KEY_PLAY_UP){sk_play(key==OMK_KEY_PLAY_UP);return 1;}
+    if(sk_hidden(d))return 1;
     if(sk_busy(d)){sk_over();return 1;}
     if(sk_ack){                             /* what the screen saved is said: where OK would shoot it only clears that; any other key goes on */
         sk_ack=0;
@@ -1001,7 +1028,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     case OMK_KEY_LEFT:sk_side(-1);break;
     case OMK_KEY_RIGHT:sk_side(1);break;
     case OMK_KEY_DIAL_REAR:if(sk_listing()||SK.sub==SB_OPTIONS){if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;if(SK.adding)sk_add(0);else sk_stops((int)d->steps);}else sk_rear((int)d->steps);break;
-    case OMK_KEY_DIAL_FRONT:sk_turn((int)d->steps);break;
+    case OMK_KEY_DIAL_FRONT:if(SK.hide)sk_recipes((int)d->steps);else sk_turn((int)d->steps);break;
     case OMK_KEY_UP:if(SK.sub!=SB_BRING)sk_updown(-1);break;
     case OMK_KEY_DOWN:if(SK.sub!=SB_BRING)sk_updown(1);break;
     case OMK_KEY_INFO:if(SK.sub!=SB_BRING)sk_info();break;
@@ -1021,7 +1048,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
 enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
        PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
        PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_FILM, PB_PHOTO, PB_PHOTO_NUM,
-       PB_PHOTO_SEEN, PB_ISO, PB_ISO_YOURS, PB_ADDS, PB_COUNT };
+       PB_PHOTO_SEEN, PB_ISO, PB_ISO_YOURS, PB_ADDS, PB_HIDE, PB_COUNT };
 static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
 static int sk_now(void);
 /* The camera's ISO setting as the core task saw it last (-1 not a photo mode), and the photographer's own while a recipe's
@@ -1047,6 +1074,7 @@ static void sk_probe(void)
     /* a photo: 1 chosen, 2 on the screen, 4 work under way, 8 a change waits for the red button, its failure from bit 8; its number; the look it is coloured with */
     b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)(ph.on&&ph.stale)<<3|(u32)ph_why()<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
     b[PB_ADDS]=(u32)imported;               /* the colour items that are Add's, before the recipes */
+    b[PB_HIDE]=(u32)SK.hide;
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 
@@ -1207,11 +1235,20 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
     default:return;
     }
 }
+static int sk_woke;                         /* the finger that is down brought a hidden Studio back */
 static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is never the camera's */
 {
     int x=(int)d->x,y=(int)d->y;
     d->leave=0;
     if(!visit||cad->visit_now(self)!=visit)return 1;
+    if(SK.hide){                            /* a finger brings Studio back: what it does until it is lifted is no more than that */
+        SK.hide=SH_SHOWN;sk_woke=d->steps==OMK_TOUCH_PRESS;sk_holding=SH_DONE;sk_draw();return 1;
+    }
+    if(sk_woke&&d->steps!=OMK_TOUCH_PRESS){
+        if(d->steps!=OMK_TOUCH_SLIDE)sk_woke=0;
+        return 1;
+    }
+    sk_woke=0;
     switch((u32)d->steps){
     case OMK_TOUCH_PRESS:
         sk_x0=x;sk_y0=y;sk_far=0;sk_holding=SH_UNDECIDED;return 1;

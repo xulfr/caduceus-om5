@@ -14,6 +14,9 @@
 #define PMK_ITEM_NOW 2148                   /* the screen's item under the cursor (111 the strip; pictprof.c ID_ITEM_NOW) */
 #define PMK_FRONT 0x9032
 #define PMK_REAR 0x9031
+#define PMK_PLAY 0x9010                     /* the Play button; OM-Emu, traced at the action */
+#define PMK_PLAY_UP 0x9011                  /* ... sent in Play alone: pmkey.c play_deliver */
+#define PMK_PLAY_CODE 0x87                  /* the button for the firmware's key state (cad_key_up) */
 #define PMK_TIMEOUT 0x972b                  /* the screen's inactivity timer (event 500) fired: d1 1. OM-Emu, traced at the action */
 
 static const struct {
@@ -23,6 +26,7 @@ static const struct {
     {0x900f, OMK_KEY_MENU_UP}, {0x9014, OMK_KEY_INFO}, {0x9008, OMK_KEY_LEFT}, {0x900a, OMK_KEY_RIGHT},
     {0x9004, OMK_KEY_UP}, {0x9006, OMK_KEY_DOWN}, {PMK_FRONT, OMK_KEY_DIAL_FRONT}, {PMK_REAR, OMK_KEY_DIAL_REAR},
     {0x9016, OMK_KEY_DELETE}, {0x9017, OMK_KEY_DELETE_UP},   /* API 44; research OM5II-PICTURE-MODE-SCREEN.md */
+    {PMK_PLAY, OMK_KEY_PLAY}, {PMK_PLAY_UP, OMK_KEY_PLAY_UP},
     {0x9012, OMK_KEY_REC},                  /* state 0x418 gives it to the action as it does every key but Delete */
 };
 

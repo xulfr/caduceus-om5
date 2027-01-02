@@ -31,6 +31,7 @@ u32 cad_ui_call_write(u32 id, u32 value);
 u32 cad_ui_call_read(u32 id);
 u32 cad_ui_call_selectable(u32 id, u32 value);
 void cad_call_a0(u32 fn, u32 obj);
+u32 cad_key_up(u32 code);                   /* the firmware's key state: 0 held */
 void cad_ui_timer(u32 ms, u32 container);
 void cad_tramp_pmkey(void);
 u32 cad_orig_pmkey(cad_regs *r);
@@ -130,6 +131,8 @@ void cad_tramp_raw_key(void);
 void cad_tramp_raw_press(void);
 void cad_tramp_raw_rec(void);
 void cad_tramp_raw_touch(void);
+void cad_tramp_raw_play(void);
+void cad_tramp_raw_play_up(void);
 int cad_raw_tap(u32 tx);                    /* draw.c's touch task: 1 - a tap there is offered to the modules */
 void cad_gui_post(u32 event, u32 data);     /* thunks.s: any task */
 void cad_tramp_raw_end(void);

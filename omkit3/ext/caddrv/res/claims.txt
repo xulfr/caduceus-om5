@@ -24,6 +24,8 @@ word   0x612a162c  0x60f17b99                # the RAW edit's Yes / No over its 
 word   0x612a1628  0x60f3d463                # ... its keys' method
 word   0x61237d40  0x60edbb45                # the record button's action in the GUI state of that screen
 word   0x61237e04  0x60ede8c9                # ... and its release's: nothing, here how a touch comes to a visit
+word   0x61237d0c  0x60edb5a7                # the Play button's press there: nothing
+word   0x61237f2c  0x60ee0df6                # ... and its release: out of Play
 word   0x60bb5d78  0x608e3130                # the RAW edit's end (its object's table 0x60bb5d70, +8)
 word   0x60bb5d90  0x608e35bb                # the RAW edit's start (+32)
 word   0x606d5524  0x018a04c9                # focus stacking's lens rule: bne +4 (not on the list), mov 1,d2

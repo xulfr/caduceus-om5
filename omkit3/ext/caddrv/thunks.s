@@ -4,7 +4,7 @@
 	.text
 	.global	_cad_mbx_make, _cad_mbx_send, _cad_mbx_get, _cad_play_take, _cad_play_give, _cad_play_stop, _cad_play_yc
 	.global	_cad_play_size, _cad_play_full, _cad_buf_address, _cad_dcf_index, _cad_dcf_node, _cad_dcf_check
-	.global	_cad_gui_post, _cad_tramp_raw_touch
+	.global	_cad_key_up, _cad_gui_post, _cad_tramp_raw_touch, _cad_tramp_raw_play, _cad_tramp_raw_play_up
 	.global	_cad_tramp_raw_key, _cad_tramp_raw_press, _cad_tramp_raw_rec, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_told, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
 	.global	_cad_stack_rule, _cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_read, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
@@ -204,6 +204,12 @@ _cad_tramp_raw_rec:
 _cad_tramp_raw_touch:
 	mov	_cad_hook_raw_touch,a1
 	bra	raw_method
+_cad_tramp_raw_play:
+	mov	_cad_hook_raw_play,a1
+	bra	raw_method
+_cad_tramp_raw_play_up:
+	mov	_cad_hook_raw_play_up,a1
+	bra	raw_method
 _cad_tramp_raw_end:
 	mov	_cad_hook_raw_end,a1
 	bra	raw_method
@@ -231,6 +237,13 @@ raw_regs:
 	add	32,sp
 	mov	(20,sp),d0			# result
 	add	24,sp
+	rets
+
+# d0 a key's code -> d0 0 held (core's drv_key_up)
+_cad_key_up:
+	add	-4,sp
+	call	f_key_up,[d2,d3,a2,a3],24
+	add	4,sp
 	rets
 
 # d0 a function, d1 cad_regs: called with their d0, d1, a0, a1; its d0

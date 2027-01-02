@@ -37,6 +37,7 @@ of a session.log list what can be touched on each screen.
 | `visit` | Studio's visit number, 0 once it has closed |
 | `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Stock and Art; `item` tells which) |
 | `place` | 0 in the lists, else the place on the tools' row, from 1; `rail` 1 while the keys are on the row, 0 in the tool's page; `fold` 1 folded to one line |
+| `hide` | 0 Studio is drawn, 1 hidden while Play is held (or just pressed), 2 hidden until something brings it back (D460) |
 | `sub` | 0 none, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 a recipe's actions, 7 the recipe card, 8 Photo, 9 the question about newer recipes, 10 the groups, 11 Delete the group? (D430) |
 | `tool`, `view`, `row`, `pick` | the tool (its number, `enum ws_tool` or `mono_tool`, not its place since D434), INFO's view, the row, the place picked along the row |
 | `param`, `value` | the number the front dial changes (tables below) and its value; -1 there is none, 1000 a blend's share in % |
@@ -84,6 +85,10 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 | OK on R | goes into the page, as Up; on Copy a tool in it opens its page, on Undo changes it does that |
 | OK in a list or a tool | shoots with that recipe: `visit` 0, after `wait:3000` `state` 0x108, a changed look saved |
 | half-press anywhere | `visit` 0, `state` 0x108 |
+| Play, short, anywhere | `hide` 2 and nothing of Studio on the screen; again: `hide` 0, all else as before (D460) |
+| Play held | `hide` 1 from the press, 0 on letting go, whatever it was before |
+| hidden, in the lists | front dial, Left, Right: the next recipe, still hidden. Any other key, or a finger: `hide` 0 and nothing else |
+| hidden, in a tool, or over a RAW in Play | any control but Play: `hide` 0 and nothing else. Half-press as always |
 | front dial on L, or a finger on a slider | the whole screen stays (`nhits` the same; D98) |
 | trash on L | the picked number or choice as the look has it; the others stay |
 | trash on R (a tool) | the whole tool as the look has it, "Reset" |

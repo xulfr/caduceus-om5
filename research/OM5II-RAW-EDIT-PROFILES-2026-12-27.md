@@ -87,3 +87,9 @@ Firmware E148 1.1; *static* and *emulator* as above. The freeze itself was seen 
 - On 3, unless the common object's +112 is set, it shows "Busy" (text 1447). On 164 with result 0 it goes by the page's number (object +560; table at `0x60fcfac4`): 218, the processing page, posts event `0x9aa2`, which ends "Busy" and moves on; **223 and 224, the Yes / No, post nothing**.
 - The camera asks for a preview from page 218 alone (`0x60f4f9f3`), and in place, with +112 set, from `0x60d5e35f` when the display changes; that one sends the application message 31 at the end.
 - OM-Emu finished request 403 without the 3, so the fault did not show. `om-emu-raw-play.patch` now sends it for 403, 404, 407, 408 and 456 (*read for 403, taken to be the same for the others*).
+
+## The Play button on the Yes / No (2 January 2027)
+
+*Static* and *emulator*. Here both events arrive: `0x9010` (action word `0x61237d0c`, index 21, a stock action that does nothing and is shared with other events) and `0x9011` (action word `0x61237f2c`,
+index 157), and it is the **release** that leaves Play for shooting. Whoever takes the press must take its release too, even if the drawing closed in between.
+The group's descriptor is `0x61238404`: 12 states, 88 classes, 179 actions. Event numbers and key state: [the Picture Mode screen](OM5II-PICTURE-MODE-SCREEN.md).

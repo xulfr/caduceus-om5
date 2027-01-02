@@ -30,6 +30,10 @@
 #define REC_STOCK 0x60edbb45
 #define TOUCH_WORD 0x61237e04               /* ... and that of its release, 0x9013 (RAW_TOUCH_EVENT): nothing, and no other state's (0x60ede8c9 clears d0) */
 #define TOUCH_STOCK 0x60ede8c9
+#define PLAY_WORD 0x61237d0c                /* ... that of the Play button's press, 0x9010: nothing (0x60edb5a7 clears d0), and for other events of that state too */
+#define PLAY_STOCK 0x60edb5a7
+#define PLAY_UP_WORD 0x61237f2c             /* ... and of its release, 0x9011, which leaves Play for shooting */
+#define PLAY_UP_STOCK 0x60ee0df6
 #define SCREEN_NOW 0x61e595e8               /* the object of the Yes / No that is up */
 #define END_WORD 0x60bb5d78                 /* the edit object's methods: +8 the end ... */
 #define END_STOCK 0x608e3130
@@ -481,6 +485,42 @@ void cad_hook_raw_rec(cad_regs *r)
     r->result = cad_call_regs(REC_STOCK, r);
 }
 
+/* The Play button: a visit's, press and release. The camera leaves with the release, so that of a press a visit had is not the camera's
+ * either when the visit has ended in between */
+static int play_held;
+
+void cad_hook_raw_play(cad_regs *r)
+{
+    if (x->cpu() == 0 && (r->d0 & 0xffff) == PMK_PLAY) {
+        play_held = on_screen() && cad_visit_raw();
+        if (play_held) {
+            r->result = 0;
+            give(OMK_RAW_KEY, OMK_KEY_PLAY, 0);
+            return;
+        }
+    }
+    r->result = cad_call_regs(PLAY_STOCK, r);
+}
+
+void cad_hook_raw_play_up(cad_regs *r)
+{
+    int held = play_held;
+
+    if (x->cpu() == 0 && (r->d0 & 0xffff) == PMK_PLAY_UP) {
+        play_held = 0;
+        if (on_screen() && cad_visit_raw()) {
+            r->result = 0;
+            give(OMK_RAW_KEY, OMK_KEY_PLAY_UP, 0);
+            return;
+        }
+        if (held) {
+            r->result = 0;
+            return;
+        }
+    }
+    r->result = cad_call_regs(PLAY_UP_STOCK, r);
+}
+
 /* The touch task (CPU 0): a tap on the photo, left of the Yes / No. The camera gets it as well, which has nothing there */
 int cad_raw_tap(u32 tx)
 {
@@ -676,6 +716,8 @@ int cad_raw_reserve(void)
     return x->hook_word(cad_claim, KEY_WORD, KEY_STOCK, (u32)cad_tramp_raw_key) ||
            x->hook_word(cad_claim, PRESS_WORD, PRESS_STOCK, (u32)cad_tramp_raw_press) ||
            x->hook_word(cad_claim, REC_WORD, REC_STOCK, (u32)cad_tramp_raw_rec) ||
+           x->hook_word(cad_claim, PLAY_WORD, PLAY_STOCK, (u32)cad_tramp_raw_play) ||
+           x->hook_word(cad_claim, PLAY_UP_WORD, PLAY_UP_STOCK, (u32)cad_tramp_raw_play_up) ||
            x->hook_word(cad_claim, TOUCH_WORD, TOUCH_STOCK, (u32)cad_tramp_raw_touch) ||
            x->hook_word(cad_claim, END_WORD, END_STOCK, (u32)cad_tramp_raw_end) ||
            x->hook_word(cad_claim, START_WORD, START_STOCK, (u32)cad_tramp_raw_start) ||

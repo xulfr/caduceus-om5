@@ -95,6 +95,8 @@ int main(void)
     CHECK((c = find("word", 0x612a1628)) && c->word == 0x60f3d463);         /* ... PRESS_WORD, REC_WORD */
     CHECK((c = find("word", 0x61237d40)) && c->word == 0x60edbb45);
     CHECK((c = find("word", 0x61237e04)) && c->word == 0x60ede8c9);         /* TOUCH_WORD */
+    CHECK((c = find("word", 0x61237d0c)) && c->word == 0x60edb5a7);         /* PLAY_WORD, PLAY_UP_WORD */
+    CHECK((c = find("word", 0x61237f2c)) && c->word == 0x60ee0df6);
     CHECK((c = find("word", 0x60bb5d78)) && c->word == 0x608e3130);
     CHECK((c = find("word", 0x60bb5d90)) && c->word == 0x608e35bb);
     CHECK((c = find("word", STACK_WORD)) && c->word == STACK_STOCK);        /* stack.c: the branch's two bytes alone, to NOPs */

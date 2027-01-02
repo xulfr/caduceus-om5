@@ -101,6 +101,13 @@ static void studio_over(void){
     steps(4);EQ(ready_gen,gen_now);CHECK(last_block_on);
     RED;EQ(gives,n+1);CHECK(!SK.fold);
     sk(OMK_KEY_DELETE,0);CHECK(!SK.sub);                       /* no recipe is deleted here */
+    /* the Play button hides it (D460); a recipe is not seen here before the red button, so every key but Play brings it back first */
+    {int h,at=sk_item();
+     sk(OMK_KEY_PLAY,0);sk(OMK_KEY_PLAY_UP,0);studio_hits(&h);CHECK(rs_on&&SK.hide&&!h);
+     sk(OMK_KEY_DIAL_FRONT,1);CHECK(!SK.hide);EQ(sk_item(),at);
+     sk(OMK_KEY_PLAY,0);CHECK(SK.hide);RED;CHECK(!SK.hide);EQ(gives,n+1);sk(OMK_KEY_PLAY_UP,0);CHECK(!SK.hide);
+     sk(OMK_KEY_PLAY,0);clock_ms+=900;sk(OMK_KEY_PLAY_UP,0);studio_hits(&h);CHECK(!SK.hide&&h);
+     sk(OMK_KEY_PLAY,0);sk(OMK_KEY_PLAY_UP,0);sk(OMK_KEY_MENU,0);CHECK(rs_on&&!SK.hide);}
     /* one is still being made: said, not given */
     sk(OMK_KEY_DIAL_FRONT,1);CHECK(style.photo_sign==2);busy_now=1;RED;EQ(gives,n+1);CHECK(style.message&&strstr(style.message,"Still"));
     sk(OMK_KEY_OK,0);CHECK(rs_on);EQ(gives,n+1);busy_now=0;

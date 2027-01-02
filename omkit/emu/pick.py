@@ -58,6 +58,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_(explain|of)|sk_(new_from|new|do|along)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-row-ends'),
     (r'su_card|su_and_border', 'looks-tabs gen-recipe-ok gen-row-ends'),
     (r'sk_more', 'gen-row-ends stock-settings'),
+    (r'su_cover|sk_(play|hidden|woke)|SH_\w+|play_\w+', 'play-hides'),    # D460: Play hides Studio
     (r'su_name|sk_(save_name|name_from|same)|take_name|name_open', 'gen-more-name gen-more-name-touch'),
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),
     (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),

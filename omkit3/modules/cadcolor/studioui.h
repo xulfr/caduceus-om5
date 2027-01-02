@@ -69,6 +69,7 @@ struct strip_ui {
     int raw;                                /* over a RAW in Play (rawedit.h): a look for that photo alone, nothing saved */
     int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
     int rail;                               /* 1 - on the tools' row, at the foot; the picked one's page is over it */
+    int hide;                               /* enum sk_hide: nothing drawn but the picture */
     int fold;                               /* 1 - one line, the picture clear above it */
     int more, sub;                          /* past the tools on their row: 1 Copy a tool in, 2 Undo changes; the screen up */
     int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 Undo changes */

@@ -1882,6 +1882,8 @@ static void su_over(struct display_list *d,const struct studio_style *s,int top)
     su_views(d,s,y);
     hit_add(0,y-36,240,36,HIT_HOME,0,-1,-1,0,0,0);
 }
+/* A saved photo is narrower than the screen: Live View does not show beside it */
+static void su_cover(struct display_list *d){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
 static void strip_screen(struct display_list *d,const struct studio_style *s)
 {
     static struct recipe v;
@@ -1897,7 +1899,7 @@ static void strip_screen(struct display_list *d,const struct studio_style *s)
     su.pick=strip_at(u->pick[mono][t],strip_picks(mono,t,su.view,su.row));
     if(s->wb_pending&&s->ws&&s->ws->dirty&&!mono&&t==WT_WB)su.note="INFO or OK sets it";
     if(!lib&&!mono&&s->ws)ws_shown(s->ws,&v);
-    if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
+    if(s->photo_cover)su_cover(d);
     if(s->photo_note){su_box(d,48,12,display_advance(14,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,29,14,300,T_CREAM,s->photo_note);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_foot(d,&su_back_key,1);return;}
     if(u->sub==SB_BRING&&u->bring<0){
@@ -1992,6 +1994,11 @@ static void strip_screen(struct display_list *d,const struct studio_style *s)
 }
 static void strip_frame(struct display_list *d,const struct studio_style *s)
 {
+    if(s->strip.hide){                      /* the Play button (D460): the picture alone, nothing to touch */
+        if(s->photo_cover)su_cover(d);
+        else su_box(d,0,0,1,1,0,0,0);       /* one clear record: a list with none is refused */
+        return;
+    }
     strip_screen(d,s);
     if(s->photo_sign&&!s->sheet)su_update(d,s->photo_sign>1);      /* last: over the picture's touch area */
 }

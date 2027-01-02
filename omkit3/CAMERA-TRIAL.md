@@ -22,6 +22,14 @@ number of the test. If that happens with Birds on, do not choose Birds again.
 
 **Short of time? Do R, T and G first, then A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
 
+## Waiting for the next card (not on `cd6766b6`)
+
+P. **The Play button hides Studio** (D460). Press **Play** in Studio over Live View: is the whole picture free? Turn the front dial: does the look change with Studio still hidden? Press Play again: is Studio back, where you left it?
+   - **Hold** Play for a second or two and let go: is Studio hidden only while you hold?
+   - Hidden, press INFO or tap the picture: Studio comes back, and nothing else happens.
+   - **MENU** from the recipes, and a half-press: each leaves Studio. After that, does Play open your photos as always?
+   - The same in Play: a RAW, RAW Data Edit, Studio. Play, short and held. After letting go, are you still on that photo?
+
 ## New on this card
 
 G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, your groups, Colour, Mono, Art, Stock.

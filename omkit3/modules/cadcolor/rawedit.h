@@ -405,6 +405,7 @@ static int rs_open(void)
     } else
         rs_swap();
     rs_on = 1;
+    SK.hide = SH_SHOWN;
     style.home[0] = home[0];
     style.home[1] = home[1];
     style.strip.on = 1;

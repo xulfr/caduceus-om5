@@ -75,6 +75,11 @@ CASES = {
     'touch': ([OK, TAP % '560,320', TAP % '580,24', 'wait:2000', LOOK, TAP % '300,150', TAP % '360,455', 'touch:385,334-520,334 wait:900',
                TAP % '580,24', 'wait:2000', LOOK, MENU, MENU, MENU, TAP % '630,240', 'wait:2000', 'touch:200,200-206,203:700 wait:800', MENU, MENU, LOOK],
               [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 403, 403, 405], ['kind 7', r'made with the look \(look 1', r'made with the look \(look 2', 'kind tables back']),
+    # the Play button (D460): a press hides Studio and the next brings it back, held the same until let go, and Play is not left; the first key
+    # after it only brings Studio back. Then over the camera's own Yes / No it leaves for shooting, as ever
+    'play-key': ([OK, 'play wait:800', LOOK, 'play wait:800', LOOK, 'play:down wait:1500', LOOK, 'play:up wait:800', LOOK, 'play wait:800', RED, FRONT % 1, RED, LOOK,
+                  'play:down wait:600', MENU, MENU, MENU, 'play:up wait:1500', LOOK, 'play wait:2500', LOOK],
+                 [(2, 0, 2)] * 4 + [(11, 1, 2), (11, 1, 2), (2, 0, 2)], [402, 403, 403, 405], ['starts with no profile', r'made with the look \(look 1']),
     # left by a half-press with Studio up; Studio again from the control panel, in shooting
     'half-press': ([OK, 'down wait:600', FRONT % 1, 's1 wait:3000', LOOK, SHOOT, 's1 wait:2000'],
                    [(2, 0, 2)], [402, 403, 405], ['kind 7', 'kind tables back', 'control panel entry: colour library', 'kind 7', 'kind tables back']),
@@ -97,7 +102,7 @@ CASES = {
 
 # the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
 # wait for the camera's gamma, which OM-Emu's edit never tells
-NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'tools': {0, 1}, 'touch': {0, 1}, 'in-use': {1}, 'after-photo': {0}}
+NOTED = {'dials': {1, 2, 4, 5}, 'save': {0}, 'tools': {0, 1}, 'touch': {0, 1}, 'play-key': {4, 5}, 'in-use': {1}, 'after-photo': {0}}
 
 
 # D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters

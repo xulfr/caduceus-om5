@@ -180,9 +180,14 @@ static int wake_waits(void)
     return wake_gen != 0;
 }
 
+/* The Play button's release during a visit (D460). The camera sends none while it shoots (OM-Emu: the press alone, 0x9010; in Play
+ * both come). So while a press a visit had is not let go, the screen's timer takes its short turns and the button's state is asked
+ * for in each: the firmware's own key state, the one core's safe mode asks for INFO */
+static int play_down;
+
 static u32 visit_timer_ms(void)
 {
-    return cad_full_up() && cad_visit_any() && (cad_touch_route() || wake_waits()) ? TOUCH_POLL_MS : cad_pm_timeout_ms();
+    return cad_full_up() && cad_visit_any() && (cad_touch_route() || wake_waits() || play_down) ? TOUCH_POLL_MS : cad_pm_timeout_ms();
 }
 
 static void pm_activity(void)
@@ -461,6 +466,29 @@ static void wake_deliver(void)
     cad_rawph_gui();
 }
 
+static void play_deliver(void)
+{
+    omk_ev_pm_key d;
+
+    if (!play_down || !cad_key_up(PMK_PLAY_CODE))
+        return;
+    play_down = 0;
+    d.key = OMK_KEY_PLAY_UP;
+    d.code = PMK_PLAY_UP;
+    d.steps = 0;
+    d.leave = 0;
+    d.item = cad_setting_read(PMK_ITEM_NOW) & 0xffff;
+    d.x = d.y = 0;
+    pmk_key_now = OMK_KEY_PLAY_UP;
+    pmk_active = 1;
+    x->ev_raise(self, ev_pm_key, &d, touch_orig, 0);
+    pmk_active = 0;
+    pmk_key_now = 0;
+    if (pmk_repaint && cad_visit_any())
+        cad_pm_repaint();
+    pmk_repaint = 0;
+}
+
 /* From the trampoline: the screen's action with the modules' handlers around it. A key taken by a REPLACE handler
  * never reaches the firmware; the screen then does what the handler left in `leave` */
 void cad_hook_pmkey(cad_regs *r)
@@ -539,6 +567,8 @@ void cad_hook_pmkey(cad_regs *r)
         if (cad_visit_any() && cad_full_up())
             wake_deliver();
         if (cad_visit_any() && cad_full_up())
+            play_deliver();
+        if (cad_visit_any() && cad_full_up())
             cad_iso_gui();
         if (cad_visit_any() && cad_full_up() ? pm_timer_set(visit_timer_ms()) : 0) {
             if (!pmk_kept++)
@@ -549,7 +579,7 @@ void cad_hook_pmkey(cad_regs *r)
         }
     }
     if (!cad_visit_any())
-        pmk_kept = 0;
+        pmk_kept = play_down = 0;
     if (d.code == PMK_TIMEOUT && cad_visit_any()) {
         /* The screen's timeout with a module's drawing up: the drawing goes down first and the screen draws itself
            again, then its timer, due in PM_LEAVE_MS, closes it */
@@ -569,6 +599,8 @@ void cad_hook_pmkey(cad_regs *r)
     pmk_key_now = d.key;
     pmk_active = 1;
     taken = !x->ev_raise(self, ev_pm_key, &d, pmkey_orig, r);
+    if (d.key == OMK_KEY_PLAY)
+        play_down = taken && cad_visit_any();
     soon = taken && d.leave == OMK_PM_LEAVE_SHOOTING;
     if (taken)
         r->result = soon ? 0 : d.leave;

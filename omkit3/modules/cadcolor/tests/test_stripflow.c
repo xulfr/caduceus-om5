@@ -532,6 +532,40 @@ static void half_press_flow(void){
     to_lists();
     CHECK(sk_lib() && !SK.rail);
 }
+/* D460: the Play button. A press hides Studio or brings it back, held it is hidden until let go; nothing of it is the camera's */
+static int bare(void){int n;studio_hits(&n);return !n;}
+static void play(int ms){CHECK(K(OMK_KEY_PLAY));clock_ms+=(u32)ms;CHECK(K(OMK_KEY_PLAY_UP));}
+static void play_flow(void){
+    int hue,n;
+    open_visit();to_lists();look(C(0));CHECK(!bare());
+    CHECK(K(OMK_KEY_PLAY));CHECK(SK.hide&&bare());clock_ms+=100;CHECK(K(OMK_KEY_PLAY_UP));CHECK(SK.hide&&bare()&&visit);snapshot("play_hidden");
+    front(1);CHECK(SK.hide&&bare());EQ(view.cursor,C(1));EQ(cp_item,C(1));       /* the recipes go on, each in force */
+    K(OMK_KEY_LEFT);CHECK(SK.hide);EQ(view.cursor,C(0));
+    play(100);CHECK(!SK.hide&&!bare());EQ(view.cursor,C(0));
+    play(900);CHECK(!SK.hide&&!bare()&&visit);                                   /* held */
+    K(OMK_KEY_PLAY);front(1);CHECK(SK.hide);EQ(view.cursor,C(1));clock_ms+=900;K(OMK_KEY_PLAY_UP);CHECK(!SK.hide);K(OMK_KEY_LEFT);
+    /* any other control brings it back and does no more; the next one does */
+    static const u32 by[]={OMK_KEY_OK,OMK_KEY_MENU,OMK_KEY_INFO,OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DIAL_REAR,OMK_KEY_DELETE};
+    for(unsigned i=0;i<sizeof(by)/sizeof(*by);i++){
+        play(100);CHECK(SK.hide);press_raw(by[i],1);
+        if(by[i]==OMK_KEY_OK)K(OMK_KEY_OK_UP);
+        CHECK(visit&&!SK.hide&&!bare()&&sk_lib()&&!SK.sub&&!sk_place());EQ(view.cursor,C(0));EQ(lib.tab,LT_COLOUR);
+    }
+    /* a finger too, until it is lifted */
+    play(100);touch(360,455,OMK_TOUCH_PRESS);CHECK(!SK.hide);touch(360,455,OMK_TOUCH_SLIDE);touch(360,455,OMK_TOUCH_TAP);CHECK(sk_lib()&&!SK.fold);
+    fold();touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.fold);
+    /* another key while it is held: back, and the release nothing */
+    K(OMK_KEY_PLAY);K(OMK_KEY_INFO);CHECK(!SK.hide&&!SK.sub);K(OMK_KEY_PLAY_UP);CHECK(!SK.hide);
+    /* in a tool the dial would change a number unseen: back first */
+    tool(WT_COLOUR);hue=sk_colour_get(sk_param());play(100);n=wsd.dirty;front(1);CHECK(!SK.hide);EQ(sk_colour_get(sk_param()),hue);EQ(wsd.dirty,n);
+    /* a half-press is the camera's, and the next visit shows itself */
+    play(100);CHECK(!K(OMK_KEY_OTHER));shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);rest();
+    CHECK(!K(OMK_KEY_PLAY_UP));CHECK(!K(OMK_KEY_PLAY));
+    open_visit();CHECK(!SK.hide&&!bare());to_lists();
+    /* Mono */
+    rear(1);CHECK(mono_visit);mono_look_to(M(1));play(100);CHECK(SK.hide&&bare());front(1);CHECK(SK.hide);EQ(mono_item,M(2));play(100);CHECK(!bare());
+    rear(-1);to_lists();
+}
 /* D90: over Natural a profile is lent to the preview; the home chosen in Settings takes the preview with it, so that the
  * half-press leaves the look there and the home as chosen */
 static void home_flow(void){
@@ -793,7 +827,7 @@ static void first_tool_flow(void){
 /* Keys at random: every frame drawn, every number in its range, the visit always left by MENU */
 static void random_flow(void){
     static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,
-                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_REC,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE};
+                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_REC,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE,OMK_KEY_PLAY,OMK_KEY_PLAY_UP};
     unsigned q=12345;
     int refused=0;
     unsigned long seed=getenv("STRIP_SEED")?strtoul(getenv("STRIP_SEED"),0,0):0;
@@ -807,7 +841,7 @@ static void random_flow(void){
         }
         busy=(q>>17)%23==0;                 /* the card taken away for a moment */
         if(!visit && !(((q>>10)&8)||current_profile==OMK_PROF_NONE?entry():press_raw(OMK_KEY_INFO,0))){refused++;continue;}
-        unsigned r=q>>8;u32 key=keys[r%18];int n=(int)(r>>4)%7-3;
+        unsigned r=q>>8;u32 key=keys[r%20];int n=(int)(r>>4)%7-3;
         if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>8)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}
         else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
         else K(key);
@@ -1025,7 +1059,7 @@ int STRIP_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     card_recipes();CHECK(studio_on && SK.on && nlooks==8 && imported==4);
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();damaged_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
+    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();add_flow();bring_flow();bring_full_flow();tabs_kept_flow();damaged_flow();half_press_flow();play_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
     touch_strip_flow();stirring_finger_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();restore_flow();random_flow();mono_fx_flow(&fake);
     free(frame);free(looks);
     if(failed)return 1;
