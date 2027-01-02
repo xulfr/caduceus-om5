@@ -155,6 +155,7 @@ def run(a, name, write_at):
     if name == 'effects':
         folder = Path(shutil.copytree(folder, out / 'card'))
         (folder / 'OMKIT/RECIPES').mkdir(exist_ok=True)
+        (folder / 'OMKIT/RECIPES/IMPORT.TXT').unlink(missing_ok=True)      # its recipes would come first
         subprocess.run(['node', HERE / 'look_file.cjs', 'effects', folder / 'OMKIT'], check=True)
         ini = folder / 'OMKIT/OMKIT.INI'
         ini.write_text(ini.read_text().replace('effects = off', 'effects = on'))

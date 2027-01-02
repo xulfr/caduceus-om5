@@ -41,6 +41,7 @@ const iniFile = path.join(card, 'OMKIT/OMKIT.INI'), ini = fs.readFileSync(iniFil
 if (!/^\[CADCOLOR\]\r?\n/m.test(ini)) throw new Error('OMKIT.INI has no [CADCOLOR]');
 if (!off) fs.writeFileSync(iniFile, ini.replace(/^\[CADCOLOR\]\r?\n/m, (l) => `${l}photo_raw = on\r\n`), 'latin1');
 fs.mkdirSync(path.join(card, 'OMKIT/RECIPES'), { recursive: true });
+if (short) fs.rmSync(path.join(card, 'OMKIT/RECIPES/IMPORT.TXT'), { force: true });      // its recipes would come first
 if (short) execFileSync('node', [path.join(here, 'look_file.cjs'), 'effects', path.join(card, 'OMKIT')]);
 const blank = path.join(out, 'blank.omsd'), log = path.join(out, 'CORE.LOG');
 execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148'], { cwd: emu });

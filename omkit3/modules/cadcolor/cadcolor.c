@@ -2807,7 +2807,7 @@ static void collect_job_as(int state)
                 else if(gone_bw){view.cursor=colour_first();if(!mono_visit)library_focus(mono_lib.count?nlooks+MONO_PRESETS:LR_NEW_MONO);}
                 else view.cursor=colour_first();
             }
-            if(view.cursor>=nlooks)view.cursor=nlooks-1;
+            if(view.cursor>=nlooks)view.cursor=nlooks?nlooks-1:0;
         }
         if(archive_op==OP_COPY && copy_applied>=0 && !stepped[copy_applied] && !held[copy_applied].index){
             /* Save new and apply: the profile holds the new copy, unless another recipe was put on it since (D164) */
@@ -2823,7 +2823,7 @@ static void collect_job_as(int state)
         if(ws_op && !drafts && (archive_op==OP_COPY || archive_op==OP_REPLACE))
             aside_saved(commit_id,commit_gen,archive_op==OP_COPY?nlooks-1:-1);
         if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_GROUPS && !ws_autosave){
-            if(archive_op==OP_COPY)view.cursor=nlooks-1;
+            if(archive_op==OP_COPY){view.cursor=nlooks-1;if(nlooks==1)style.lib_item=0;}     /* the first of all: New recipe stood in for it */
             if(!(style.strip.on && archive_op==OP_RENAME && style.page==ST_WORKSPACE))   /* renamed from its More: still there */
                 style.page=ST_LIBRARY;
             style.renaming=0;style.editing=-1;

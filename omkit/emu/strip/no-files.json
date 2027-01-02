@@ -1,0 +1,10 @@
+{"name": "no-files", "about": "D463: neither recipe file on the card, and no film: Studio opens all the same, on New recipe; one made there is the first", "recipes": false, "loaded": false,
+ "steps": [
+  ["turn:sub+3", {"kind": 0, "item": -5, "copies": 0}],
+  ["ok", {"sub": 0}],
+  ["wait:500", {"visit": 1}],
+  ["menu", {"rail": 1}],
+  ["menu", {"place": 0}],
+  ["wait:3000", {"job": 0}],
+  ["menu", {"visit": 0}]
+ ]}

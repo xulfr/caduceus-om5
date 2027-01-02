@@ -2005,7 +2005,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
     (void)e;                            /* the compact editor's state: the workspace draws from s->ws */
-    if (!v->open || v->count<1 || v->cursor<0 || v->cursor>=v->count) return 0;
+    if (!v->open || v->cursor<0 || (v->count && v->cursor>=v->count)) return 0;    /* no recipe and no film: the lists, on New recipe */
     struct display_list d;
     display_begin_full(&d,buf,cap);
     st_nhits=0;                         /* touch areas: only what this frame draws over Live View */

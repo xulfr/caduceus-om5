@@ -1,7 +1,8 @@
 # One card, one list (2 January 2027)
 
-Card `0089-681a0b7a-recipe-files`, the last one planned before the release. It takes the place of every earlier card, and this list of every earlier list.
+Card `0089-67f88e13-recipe-files`, the last one planned before the release. It takes the place of every earlier card, and this list of every earlier list.
 **New since `0088-653cc12c-studio`**: your recipes are in two files (test F). Nothing else changed.
+**In place of `0089-681a0b7a`**, the same with two faults fixed: in Mono, Base's list could freeze the camera; and Studio did not open on a card with no recipe and no film at all.
 **New since `0088-cd6766b6-busy-fix`**: Photo in Studio no longer says "Not enough memory" (test M), the new Base (test B), the Play button hides Studio (test P).
 **New since `0088-9036477e-studio-in-play`**: **Update preview** on a RAW in Play no longer freezes the camera at "Busy" (test R). Nothing else changed.
 **New since `0088-da806c0f-groups` and `-b5d601f3`**: on a RAW in Play, **RAW Data Edit** now has an entry **Studio** that opens it by itself (test R), and one tap is enough when your finger moves a little (test T).

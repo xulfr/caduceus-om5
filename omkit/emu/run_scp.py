@@ -159,6 +159,8 @@ def main():
         # new strip goes to shooting: run_strip.py's menu-shooting)
         own = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / card, own)
+        (own / 'OMKIT/RECIPES').mkdir(exist_ok=True)       # the release's recipes (D463)
+        shutil.copy(ROOT / 'omkit3/modules/cadcolor/IMPORT.TXT', own / 'OMKIT/RECIPES')
         with (own / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\nui = classic\n')
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),

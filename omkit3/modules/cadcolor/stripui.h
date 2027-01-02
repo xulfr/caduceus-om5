@@ -688,8 +688,8 @@ static void su_tabs(struct display_list *d,const struct studio_style *s,int y)
             if(w<=end)break;
         }
         for(i=from;i<all;i++){
+            if(!SU_ANY(i))continue;             /* before its word is asked for: Base's list of Mono has the one kind */
             int w=SU_STOP_W(i),on=i==now;
-            if(!SU_ANY(i))continue;
             if(x+w>end+4)break;
             if(on){a=x-9;b=x+w+9;if(o<0)su_tab(d,y,a,b,y-25,0);}
             if(i)su_txt(d,x,y-7,14,w+4,on?T_CREAM:T_MUTED,SU_STOP(i));else su_sized(d,SP_FAV,x+9,y-13,62,on?T_CREAM:T_MUTED);

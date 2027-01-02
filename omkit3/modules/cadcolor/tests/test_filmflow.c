@@ -352,6 +352,32 @@ static void loaded_flow(void){
     EQ(copy_at("Soft Warm"),C(2));
     for(int i=0;i<F_COUNT;i++)files[i].len=0;
 }
+/* Neither file, no film and no other camera's look: Studio opens on New recipe, goes round, and one can be made */
+static void nothing_flow(void){
+    if(visit)leave_menu();
+    for(int i=0;i<F_COUNT;i++)files[i].len=0;
+    no_service=1;reboot();EQ(nlooks,0);EQ(mono_lib.count,0);CHECK(archive_writable);
+    for(int k=0;k<2;k++){
+        open_visit();CHECK(visit);to_lists();tab(LT_COLOUR);EQ(sk_item(),LR_NEW);snapshot("nothing");
+        front(1);K(OMK_KEY_MENU);K(OMK_KEY_INFO);K(OMK_KEY_MENU);front(-1);side(1);side(-1);EQ(sk_item(),LR_NEW);
+        for(int i=0;i<5;i++){rear(1);K(OMK_KEY_INFO);K(OMK_KEY_MENU);}
+        if(!visit)open_visit();
+        to_lists();
+        if(!k){leave_menu();continue;}
+        tab(LT_COLOUR);K(OMK_KEY_OK);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,1);EQ(sk_item(),C(0));disk_matches();
+        K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,0);CHECK(visit);EQ(sk_item(),LR_NEW);snapshot("nothing_again");leave_menu();
+    }
+    unsigned seed=5;open_visit();
+    for(int i=0;i<1500;i++){
+        static const u32 keys[]={OMK_KEY_OK,OMK_KEY_MENU,OMK_KEY_INFO,OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_DELETE};
+        seed=seed*1103515245u+12345u;int r=(int)(seed>>16&15);
+        if(!visit)open_visit();
+        if(r<8)K(keys[r]);else if(r<12)rear(r&1?1:-1);else front(r&1?1:-1);
+        if(!(i&15))rest();
+    }
+    if(visit)rest();
+    no_service=0;
+}
 int FILM_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -373,6 +399,7 @@ int FILM_MAIN(void){
     tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();mono_gone_flow();card_flow();absent_flow();loaded_flow();
     for(int i=0;i<2;i++){open_visit();to_lists();film(i);group_make(i?"Two":"One");}
     random_flow();                          /* keys at random over films and groups */
+    nothing_flow();
     free(film_tables);
     if(failed)return 1;
     puts("ok");return 0;
