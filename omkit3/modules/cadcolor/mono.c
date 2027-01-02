@@ -23,12 +23,12 @@ static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level
                                              "Glow", "Pin Hole", "White Edge", "Clarity", "Effect", "Border", "ISO"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
-    {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}, 0},
-    {"Red Filter", {3, 2, 0, 0, 1, 0, 0, 0, 0, 0}, 0},
-    {"Yellow Sky", {1, 1, 0, 0, 0, 0, 0, 0, 0, 0}, 0},
-    {"Sepia Print", {0, 2, 1, 0, -1, 0, -1, 0, 0, 1}, 0},
-    {"Grain Std", {0, 2, 0, 2, 1, 0, 0, 0, 0, 0}, 0},
-    {"Hard Mono", {2, 3, 0, 1, 2, 1, -2, 2, 0, -2}, 0},
+    {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0},
+    {"Red Filter", {3, 2, 0, 0, 1, 0, 0, 0, 0, 0}, 0, 0, 0},
+    {"Yellow Sky", {1, 1, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0},
+    {"Sepia Print", {0, 2, 1, 0, -1, 0, -1, 0, 0, 1}, 0, 0, 0},
+    {"Grain Std", {0, 2, 0, 2, 1, 0, 0, 0, 0, 0}, 0, 0, 0},
+    {"Hard Mono", {2, 3, 0, 1, 2, 1, -2, 2, 0, -2}, 0, 0, 0},
 };
 
 int mono_valid(const struct mono_look *l)
@@ -586,6 +586,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
         }
         struct mono_look *l = &next->copies[next->count];
         *l = ui->draft;
+        l->loaded = l->changed = 0;
         if (!mono_take_name(ui, a, l->name, -1) || !mono_valid(l))
             return 0;
         l->saved = recipes_next();
@@ -598,6 +599,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
         if (ui->op == MO_REPLACE) {
             for(int i=0;i<MC_COUNT;i++)next->copies[c].v[i]=ui->draft.v[i];
             next->copies[c].saved=recipes_next();
+            next->copies[c].changed=next->copies[c].loaded!=0;
             if(!mono_valid(&next->copies[c])){
                 ui->message="Settings out of range";
                 return 0;
@@ -612,6 +614,11 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
                 return 0;
             }
             next->copies[c].saved = recipes_next();
+        } else if (ui->op == MO_RESTORE) {  /* the loaded one is read where the card is (cadcolor.c mono_persist) */
+            if (!a->copies[c].loaded) {
+                ui->message = "Not a saved copy";
+                return 0;
+            }
         } else {
             for (u32 j = (u32)c; j + 1 < a->count; j++)
                 next->copies[j] = a->copies[j + 1];
@@ -630,7 +637,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
 void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struct mono_archive *next, u8 applied[3],
                  char gone[3][LOOK_NAME + 1])
 {
-    static const char *const done[] = {"Favourite updated", "Copy saved", "Renamed", "Deleted", "Changes saved"};
+    static const char *const done[] = {"Favourite updated", "Copy saved", "Renamed", "Deleted", "Changes saved", "Restored"};
     int at = ui->op_index;
 
     if (ui->op == MO_DELETE)

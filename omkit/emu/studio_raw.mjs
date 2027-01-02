@@ -40,8 +40,8 @@ for (const [f, d] of [['100OMSYS/PC260001.JPG', jpg], ['101OMSYS/PC260002.JPG', 
 const iniFile = path.join(card, 'OMKIT/OMKIT.INI'), ini = fs.readFileSync(iniFile, 'latin1').replace(/^photo_raw = .*\r?\n/m, '');
 if (!/^\[CADCOLOR\]\r?\n/m.test(ini)) throw new Error('OMKIT.INI has no [CADCOLOR]');
 if (!off) fs.writeFileSync(iniFile, ini.replace(/^\[CADCOLOR\]\r?\n/m, (l) => `${l}photo_raw = on\r\n`), 'latin1');
-fs.mkdirSync(path.join(card, 'OMKIT/CADCOLOR'), { recursive: true });
-if (short) execFileSync('node', [path.join(here, 'look_file.cjs'), 'effects', path.join(card, 'OMKIT/CADCOLOR')]);
+fs.mkdirSync(path.join(card, 'OMKIT/RECIPES'), { recursive: true });
+if (short) execFileSync('node', [path.join(here, 'look_file.cjs'), 'effects', path.join(card, 'OMKIT')]);
 const blank = path.join(out, 'blank.omsd'), log = path.join(out, 'CORE.LOG');
 execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148'], { cwd: emu });
 process.chdir(emu);

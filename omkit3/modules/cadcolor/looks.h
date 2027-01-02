@@ -5,8 +5,7 @@
 
 #include "omk_types.h"
 
-#define LOOK_MAX 64                         /* under Add: the starters, an OM-3's 20 and an E-P7's 32 (lookbank.h) */
-#define BANK_STARTERS 10                    /* the first of them (lookbank.h bank_starter) */
+#define LOOK_MAX 64                         /* under Add: an OM-3's 20 and an E-P7's 32 (lookbank.h) */
 #define LOOK_NAME 12
 #define LOOK_CELLS 17                       /* 12 saturations, Contrast, Sharpness, Highlights, Midtones, Shadows */
 

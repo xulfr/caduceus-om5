@@ -1,0 +1,22 @@
+{"name": "two-files", "about": "D463: a release's card, IMPORT.TXT alone: ten colour recipes; one of them changed, saved as the camera's own in its place, there again after shooting; Restore brings it back as it came", "recipes": false,
+ "steps": [
+  ["turn:sub+3", {"kind": 0, "item": 0}],
+  ["right", {"item": 1}],
+  ["down", {"rail": 0}],
+  ["on:rail,4", {"rail": 0, "dirty": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["menu", {"place": 0}],
+  ["wait:3000", {"copies": 0, "item": 1, "job": 0}],
+  ["menu", {"visit": 0}],
+  ["wait:3000", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2, "sub": 0}],
+  ["turn:sub+3", {"kind": 0, "item": 0}],
+  ["right", {"item": 1}],
+  ["delete", {"sub": 5, "choice": 0}],
+  ["turn:sub-1", {"choice": 1}],
+  ["ok", {"sub": 0}],
+  ["wait:3000", {"copies": 0, "item": 1, "job": 0, "message": "Restored"}],
+  ["menu", {"visit": 0}]
+ ]}

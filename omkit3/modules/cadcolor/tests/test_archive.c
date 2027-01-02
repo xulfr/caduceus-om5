@@ -16,7 +16,6 @@
 #include "../colmap.c"
 #include "../film.c"
 #include "../photonote.c"
-#include "../lookbank.c"
 #include "../studioarchive.c"
 /* mono.c's Effects tab (D70) steps workspace.c's effect list: its three lookups here */
 int ws_art_we(int rx) { return rx; }
@@ -28,8 +27,11 @@ static int failed;
 #define CHECK(x) do{if(!(x)){failed=1;printf("%s:%d: %s\n",__FILE__,__LINE__,#x);}}while(0)
 
 struct omk_file { u8 data[131072]; u32 len, pos; int there; };
-static const char *const names[]={RF_FILE,RF_BAK,"DAMAGED1.TXT","DAMAGED2.TXT","DAMAGED3.TXT","DAMAGED4.TXT","DAMAGED5.TXT","DAMAGED6.TXT","DAMAGED7.TXT","DAMAGED8.TXT","DAMAGED9.TXT"};
-enum { TXT, BAK, KEPT, F_COUNT=KEPT+9 };
+#define K(n) RF_FOLDER "/DAMAGED" #n ".TXT"
+static const char *const names[]={RF_FILE,RF_BAK,K(1),K(2),K(3),K(4),K(5),K(6),K(7),K(8),K(9),RF_NEW,RF_LOADED,RF_OLD,RF_OLD_BAK};
+#undef K
+enum { TXT, BAK, KEPT, NEW=KEPT+9, LOADED, OLD, OLDBAK, F_COUNT };
+#include "starters_file.h"
 static struct omk_file files[F_COUNT];
 static int busy, warnings, room=-1, dead, flip=-1;  /* room: the bytes written before the power goes, -1 no end */
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
@@ -48,6 +50,16 @@ static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
     }
     return NULL;
 }
+static omk_file *in_open(omk_mod *m,const char *dir,const char *name){char p[64];snprintf(p,sizeof(p),"%s/%s",dir,name);return open_file(m,p,"r");}
+static omk_file *in_create(omk_mod *m,const char *dir,const char *name){char p[64];snprintf(p,sizeof(p),"%s/%s",dir,name);return open_file(m,p,"w");}
+static int in_remove(omk_mod *m,const char *dir,const char *name)
+{
+    (void)m;(void)dir;CHECK(!strcmp(name,"CAMERA.NEW"));
+    if(dead||!room){dead=1;return -1;}
+    if(room>0)room--;
+    files[NEW].there=0;return 0;
+}
+static const omk_folder folder={OMK_FOLDER_VERSION,sizeof(omk_folder),0,in_open,in_create,in_remove};
 static u32 read_file(omk_file *f,void *out,u32 n){
     if(n>f->len-f->pos)n=f->len-f->pos;
     memcpy(out,f->data+f->pos,n);
@@ -123,22 +135,118 @@ static void again(int want)                 /* the camera started again */
 static void text(int f,const char *t){files[f].there=1;files[f].len=(u32)strlen(t);memcpy(files[f].data,t,files[f].len);}
 static void none(void){memset(files,0,sizeof(files));}
 
+static int is_same(int f,int g){return files[f].there && files[g].there && files[f].len==files[g].len && !memcmp(files[f].data,files[g].data,files[f].len);}
+static int has(int f,const char *t){files[f].data[files[f].len]=0;return files[f].there && strstr((char *)files[f].data,t)!=0;}
+static int at_of(const char *name){for(u32 i=0;i<back.count;i++)if(!strcmp(back.copies[i].look.name,name))return (int)i;return -1;}
 static void first(void)
 {
-    none();again(1);
-    CHECK(back.count==BANK_STARTERS && mback.count==MONO_PRESETS && !files[TXT].there && !files[BAK].there);
-    CHECK(!strncmp(back.copies[0].look.name,"Soft Warm",9));
-    for(u32 i=0;i<back.count;i++)CHECK(copy_valid(&back.copies[i]) && !back.fav[i]);
-    CHECK(recipes_next()==1 && !recipes_newer(&api,NULL,&back,&mback,0));
+    /* nothing on the card: no recipes, and they can be made */
+    none();again(1);CHECK(!back.count && !mback.count && recipes_next()==1);
+    /* a release's file: its recipes, in its order; nothing is written for that */
+    text(LOADED,LOADED_TXT);again(1);
+    CHECK(back.count==10 && mback.count==6 && !files[TXT].there && !files[BAK].there);
+    CHECK(!strcmp(back.copies[0].look.name,"Soft Warm") && !strcmp(mback.copies[5].name,"Hard Mono"));
+    for(u32 i=0;i<back.count;i++)CHECK(copy_valid(&back.copies[i]) && !back.fav[i] && back.copies[i].loaded==i+1 && !back.copies[i].changed);
     lib=back;mlib=mback;
-    lib.fav[2]=1;mlib.fav[MONO_PRESETS+1]=1;lib.copies[3].saved=recipes_next();
+    lib.fav[2]=1;gr_put(&lib.gr,0,GK_RECIPE,"Golden Hour");mlib.fav[MONO_PRESETS+1]=1;gr_put(&lib.gr,0,GK_MONO,"Red Filter");
+    lib.copies[3].saved=recipes_next();lib.copies[3].changed=1;lib.copies[3].look.contrast=-2;
     CHECK(recipes_write(&api,NULL,&lib,&mlib) && recipes_next()==2);
-    CHECK(files[TXT].len==files[BAK].len && !memcmp(files[TXT].data,files[BAK].data,files[TXT].len));
+    CHECK(is_same(TXT,BAK) && !files[NEW].there && !strcmp((char *)files[LOADED].data,LOADED_TXT));
     CHECK(!memcmp(files[TXT].data,"# Caduceus recipes 1, save 1\r\n",30));
-    again(1);CHECK(same(&lib,&mlib,&back,&mback) && recipes_next()==2);
+    CHECK(has(TXT,"1 Caduceus Bold Colour: ") && !has(TXT,"Soft Warm: ") && has(TXT,"# End: 1 recipes"));
+    again(1);CHECK(same(&lib,&mlib,&back,&mback) && recipes_next()==2 && back.copies[3].changed && back.copies[3].loaded==4);
     /* every recipe deleted is an empty list, not a new card */
-    lib.count=mlib.count=0;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    none();again(1);lib.count=mlib.count=0;CHECK(recipes_write(&api,NULL,&lib,&mlib));
     again(1);CHECK(!back.count && !mback.count);
+}
+/* D463: what each file does without the other, and a loaded file put there anew */
+static void two_files(void)
+{
+    static char t[9000];
+    static struct omk_file mine;
+    int i;
+    none();text(LOADED,LOADED_TXT);again(1);lib=back;mlib=mback;
+    any_copy(&lib.copies[2],"Golden Hour");lib.copies[2].loaded=3;lib.copies[2].changed=1;lib.copies[2].saved=1;
+    any_mono(&mlib.copies[1],"Red Filter");mlib.copies[1].loaded=12;mlib.copies[1].changed=1;
+    any_copy(&lib.copies[10],"My own");lib.copies[10].saved=1;lib.count=11;
+    i=gr_new(&lib.gr,"Street");gr_put(&lib.gr,i,GK_RECIPE,"Golden Hour");gr_put(&lib.gr,i,GK_RECIPE,"Velvia 50");gr_put(&lib.gr,i,GK_MONO,"Hard Mono");
+    gr_put(&lib.gr,GR_GONE,GK_RECIPE,"Soft Warm");gr_put(&lib.gr,GR_GONE,GK_MONO,"Neutral");
+    CHECK(recipes_write(&api,NULL,&lib,&mlib));mine=files[TXT];
+    again(1);CHECK(same(&lib,&mlib,&back,&mback) && back.gr.n==5 && !back.copies[10].loaded);
+    /* the loaded file deleted: what was made and changed here stays, whole; the names of the others wait for it */
+    files[LOADED].there=0;again(1);
+    CHECK(back.count==2 && mback.count==1 && copy_same(&back.copies[0],&lib.copies[2]) && !back.copies[0].loaded && !back.copies[0].changed);
+    CHECK(back.gr.n==5 && recipes_write(&api,NULL,&back,&mback));text(LOADED,LOADED_TXT);
+    again(1);CHECK(same(&lib,&mlib,&back,&mback) && back.copies[2].changed && back.gr.n==5);
+    /* another list in its place: what it has not, is gone from the groups; a recipe of a name the camera has stands under the camera's */
+    snprintf(t,sizeof(t),"# Caduceus recipes 1, save 0\r\nCaduceus My own: %s\r\n","x");
+    {static struct omk_file was;static struct studio_archive w;static struct mono_archive bw={0};
+     w=(struct studio_archive){0};gr_clear(&w.gr);any_copy(&w.copies[0],"Lab one");any_copy(&w.copies[1],"My own");w.count=2;
+     was=files[TXT];none();CHECK(recipes_read(&api,NULL,&back,&mback) && recipes_write(&api,NULL,&w,&bw));files[LOADED]=files[TXT];files[TXT]=was;files[BAK].there=0;
+     again(1);CHECK(back.count==3 && !strcmp(back.copies[0].look.name,"Lab one") && at_of("My own")==1 && at_of("Golden Hour")==2);
+     CHECK(back.copies[1].changed && copy_same(&back.copies[1],&lib.copies[10]) && !back.copies[2].loaded && back.gr.n==1);
+     /* Restore: the loaded one; not when the file is another one than was read */
+     files[LOADED].data[60]^=1;CHECK(!recipes_restore(&api,NULL,&back,&mback,0,1) && back.copies[1].changed);files[LOADED].data[60]^=1;
+     CHECK(recipes_restore(&api,NULL,&back,&mback,0,1) && copy_same(&back.copies[1],&w.copies[1]) && !back.copies[1].changed && back.copies[1].loaded==2);
+     CHECK(recipes_write(&api,NULL,&back,&mback) && !has(TXT,"My own: ") && has(TXT,"Golden Hour: "));}
+    /* one name twice in the loaded file: each keeps its own, with an edit of the second */
+    snprintf(t,sizeof(t),"Caduceus Soft Warm: ?o.HzCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I\r\nCaduceus Soft Warm: ?o.HzCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I\r\n");
+    none();text(LOADED,t);again(1);CHECK(back.count==2 && !strcmp(back.copies[1].look.name,"Soft Warm 2"));
+    lib=back;mlib=mback;lib.copies[1].changed=1;lib.copies[1].look.contrast=2;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    again(1);CHECK(back.count==2 && back.copies[1].changed && back.copies[1].look.contrast==2 && !back.copies[0].changed);
+    CHECK(recipes_restore(&api,NULL,&back,&mback,0,1) && !strcmp(back.copies[1].look.name,"Soft Warm 2"));
+    /* the camera's file deleted: as loaded, and the safety copy has no say; a save that was cut short is none of that */
+    none();text(LOADED,LOADED_TXT);files[TXT]=mine;again(1);CHECK(recipes_write(&api,NULL,&back,&mback));
+    files[TXT].there=0;again(1);CHECK(back.count==10 && back.gr.n==0 && !back.copies[2].changed);
+    text(NEW,"x");again(1);CHECK(back.count==11 && back.copies[2].changed);
+    CHECK(recipes_write(&api,NULL,&back,&mback) && !files[NEW].there && is_same(TXT,BAK));
+    /* a loaded file with a line spoilt: what can be read, and the camera's can be saved */
+    files[LOADED].data[60]^=1;warnings=0;again(1);CHECK(back.count==10 && warnings && back.gr.n==5);
+    /* more loaded than there is room for beside the camera's: the camera's come first, and nothing of the file is touched */
+    none();again(1);lib=back;mlib=mback;any_copy(&lib.copies[0],"My own");lib.count=1;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    {static char big[(STUDIO_COPIES+2)*100];int n=0;
+     for(int k=0;k<STUDIO_COPIES+1;k++)n+=snprintf(big+n,sizeof(big)-(size_t)n,"Caduceus Soft Warm: ?o.HzCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I\n");
+     text(LOADED,big);again(1);CHECK(back.count==STUDIO_COPIES && at_of("My own")==STUDIO_COPIES-1 && recipes_write(&api,NULL,&back,&mback));}
+    /* favourites and groups that come with a loaded file: taken while the camera has none of its own */
+    snprintf(t,sizeof(t),"# Caduceus recipes 1, save 0\r\n# Favourites\tRecipe: Soft Warm\r\n* Caduceus Soft Warm: ?o.HzCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I\r\n# End: 1 recipes\r\n");
+    none();text(LOADED,t);again(1);CHECK(back.count==1 && back.fav[0] && back.gr.n==1);
+    back.fav[0]=0;gr_clear(&back.gr);CHECK(recipes_write(&api,NULL,&back,&mback));again(1);CHECK(!back.fav[0] && !back.gr.n);
+}
+/* A card from before D463: one RECIPES.TXT in the module's folder, its safety copy beside it */
+static void moving(void)
+{
+    static struct omk_file start[F_COUNT],old;
+    none();again(1);lib=(struct studio_archive){0};gr_clear(&lib.gr);mlib=(struct mono_archive){0};
+    any_copy(&lib.copies[0],"My own");any_copy(&lib.copies[1],"Golden Hour");lib.count=2;lib.copies[0].saved=3;any_mono(&mlib.copies[0],"Bw");mlib.count=1;
+    lib.fav[0]=1;gr_put(&lib.gr,0,GK_RECIPE,"My own");gr_put(&lib.gr,GR_GONE,GK_FILM,"Solarised");
+    CHECK(recipes_write(&api,NULL,&lib,&mlib));old=files[TXT];
+    none();files[OLD]=files[OLDBAK]=old;text(LOADED,LOADED_TXT);
+    /* before a save: as they were, one the release has too is the camera's version of it. Nothing is touched */
+    for(int k=0;k<2;k++){again(1);CHECK(back.count==11 && mback.count==7 && at_of("Golden Hour")==2 && back.copies[2].changed && at_of("My own")==10 && back.fav[10] && back.gr.n==2);}
+    CHECK(is_same(OLD,OLDBAK) && !files[TXT].there);
+    lib=back;mlib=mback;memcpy(start,files,sizeof(files));
+    CHECK(recipes_write(&api,NULL,&back,&mback) && is_same(TXT,BAK) && has(OLD,RF_MOVED) && has(TXT,"My own: ") && has(TXT,"Golden Hour: ") && !has(TXT,"Soft Warm: "));
+    again(1);CHECK(same(&lib,&mlib,&back,&mback));
+    /* after it CAMERA.TXT deleted does not bring them back */
+    files[TXT].there=0;again(1);CHECK(back.count==10 && at_of("My own")<0);
+    /* the power goes anywhere in that save: all of them are still there, or there again */
+    for(int at=0;at<3*(int)old.len+400;at+=at%50<3?1:5){
+        memcpy(files,start,sizeof(files));again(1);room=at;recipes_write(&api,NULL,&back,&mback);
+        again(1);CHECK(same(&lib,&mlib,&back,&mback));
+        CHECK(recipes_write(&api,NULL,&back,&mback));again(1);CHECK(same(&lib,&mlib,&back,&mback));
+    }
+    /* one that is as the release has it is the release's: not in the camera's file */
+    none();text(LOADED,LOADED_TXT);text(OLD,LOADED_TXT);again(1);CHECK(back.count==10 && mback.count==6);for(u32 i=0;i<back.count;i++)CHECK(!back.copies[i].changed);
+    CHECK(recipes_write(&api,NULL,&back,&mback) && has(TXT,"# End: 0 recipes"));
+    /* only the old safety copy; a damaged file beside it, which is kept */
+    none();files[OLDBAK]=old;again(1);CHECK(back.count==2 && mback.count==1);
+    files[OLD]=old;files[OLD].data[old.len/2]^=1;files[OLD].len+=3;memcpy(files[OLD].data+old.len,"# x",3);again(1);CHECK(back.count==2 && recipes_damaged()==1);
+    CHECK(recipes_write(&api,NULL,&back,&mback) && files[KEPT].there && has(OLD,RF_MOVED));again(1);CHECK(back.count==2 && !recipes_damaged());
+    /* the file came from a computer, and the safety copy has a later recipe of the camera's: it comes along (D272) */
+    none();again(1);CHECK(recipes_read(&api,NULL,&lib,&mlib));any_copy(&lib.copies[0],"Old");lib.count=1;CHECK(recipes_write(&api,NULL,&lib,&mlib));old=files[TXT];
+    any_copy(&lib.copies[1],"Later");lib.copies[1].saved=recipes_next();lib.count=2;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    {struct omk_file b=files[BAK];none();files[OLD]=old;files[OLDBAK]=b;}
+    again(1);CHECK(back.count==2 && at_of("Later")==1 && recipes_next()==3 && recipes_write(&api,NULL,&back,&mback));again(1);CHECK(back.count==2);
 }
 
 static void full(void)
@@ -181,12 +289,12 @@ static void cut(void)
     struct omk_file start[F_COUNT],mid[F_COUNT];
     int olds=0,news=0;
     none();again(1);
-    lib=back;mlib=mback;lib.count=3;mlib.count=2;
+    lib=back;mlib=mback;for(int i=0;i<3;i++){any_copy(&lib.copies[i],i?i>1?"C":"B":"A");}any_mono(&mlib.copies[0],"D");any_mono(&mlib.copies[1],"E");lib.count=3;mlib.count=2;
     CHECK(recipes_write(&api,NULL,&lib,&mlib));
     memcpy(start,files,sizeof(files));
     kept=lib;mkept=mlib;
     kept.count=2;kept.fav[1]=1;any_copy(&kept.copies[0],"Changed");
-    for(int at=0;at<2*(int)files[TXT].len+100;at+=at%50<3?1:7){
+    for(int at=0;at<2*(int)files[TXT].len+300;at+=at%50<3?1:7){
         memcpy(files,start,sizeof(files));again(1);
         CHECK(same(&lib,&mlib,&back,&mback));
         room=at;
@@ -196,7 +304,6 @@ static void cut(void)
         int o=same(&lib,&mlib,&back,&mback),n=same(&kept,&mkept,&back,&mback);
         CHECK(o||n);CHECK(!ok||n);
         olds+=o;news+=n;
-        CHECK(!recipes_newer(&api,NULL,&back,&mback,0)||o);
         for(int two=0;two<(int)files[TXT].len+200;two+=211){    /* the save after it, cut as well */
             memcpy(files,mid,sizeof(files));again(1);
             room=two;recipes_write(&api,NULL,&kept,&mkept);
@@ -224,7 +331,9 @@ static const char *colour_line(int i)       /* starter i as the file has it */
     static char t[4][160];
     static int at;
     char *o=t[at++&3];
-    snprintf(o,160,"%s",starters[i]);
+    const char *p=LOADED_TXT;
+    for(i++;i--;)p=strchr(p,'\n')+1;
+    snprintf(o,160,"%.*s",(int)strcspn(p,"\r"),p);
     return o;
 }
 static void foreign(void)
@@ -250,68 +359,20 @@ static void foreign(void)
     /* a later version's: read, never written */
     snprintf(t,sizeof(t),"# Caduceus recipes 2, save 7\r\n%s\r\nSomething new\r\n# End: 2 recipes\r\n",colour_line(4));none();text(TXT,t);
     again(0);CHECK(back.count==1);
-    /* empty, or no text of ours: the starters, not over it */
-    none();text(TXT,"hello\n");again(0);CHECK(back.count==BANK_STARTERS);
+    /* no text of ours: nothing, and not over it */
+    none();text(TXT,"hello\n");again(0);CHECK(!back.count && !mback.count);
     /* more than there is room for: read only */
     int n=0;none();
     static char big[STUDIO_COPIES*160];
     for(int i=0;i<=STUDIO_COPIES;i++)n+=snprintf(big+n,sizeof(big)-(size_t)n,"%s\n",colour_line(4));
     text(TXT,big);again(0);CHECK(back.count==STUDIO_COPIES);
     /* the file changed under the camera: not written over */
-    none();again(1);lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
+    none();text(TXT,LOADED_TXT);again(1);lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
     snprintf(t,sizeof(t),"%s\n",colour_line(4));text(TXT,t);
     CHECK(!recipes_write(&api,NULL,&lib,&mlib));
 }
 
-/* A file made from save 2 comes back after the camera has saved more */
-static void computer(void)
-{
-    static struct omk_file pc;
-    for(int answer=0;answer<4;answer++){
-        none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
-        CHECK(recipes_write(&api,NULL,&lib,&mlib) && recipes_write(&api,NULL,&lib,&mlib));
-        pc=files[TXT];
-        any_copy(&lib.copies[2],"New one");lib.copies[2].saved=recipes_next();lib.count=3;
-        CHECK(recipes_write(&api,NULL,&lib,&mlib));
-        any_copy(&lib.copies[0],"Portra 400");lib.copies[0].saved=recipes_next();   /* changed in the camera */
-        any_mono(&mlib.copies[1],"New mono");mlib.copies[1].saved=recipes_next();mlib.count=2;
-        CHECK(recipes_write(&api,NULL,&lib,&mlib));
-        files[TXT]=pc;
-        again(1);
-        CHECK(back.count==2 && mback.count==1 && recipes_newer(&api,NULL,&back,&mback,0)==3 && back.count==2);
-        kept=back;mkept=mback;
-        if(answer==3){                      /* no answer: asked again */
-            again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==3);
-            continue;
-        }
-        if(answer)CHECK(recipes_newer(&api,NULL,&back,&mback,1)==3 && back.count==4 && mback.count==2);
-        else CHECK(!recipes_newer(&api,NULL,&back,&mback,-1) && back.count==2 && mback.count==1);
-        if(answer==2){                      /* the power goes in the save: the recipes are still there, one way or the other */
-            struct omk_file s[F_COUNT];
-            struct studio_archive a=back;struct mono_archive b=mback;
-            memcpy(s,files,sizeof(s));
-            for(int at=0;at<2*(int)files[BAK].len+60;at+=13){
-                memcpy(files,s,sizeof(s));again(1);recipes_newer(&api,NULL,&back,&mback,0);
-                a=back;b=mback;recipes_newer(&api,NULL,&a,&b,1);
-                room=at;recipes_write(&api,NULL,&a,&b);
-                again(1);
-                int left=recipes_newer(&api,NULL,&back,&mback,0);
-                CHECK((back.count==4 && mback.count==2) || (left==3 && back.count==2) || same(&lib,&mlib,&back,&mback));
-            }
-            continue;
-        }
-        CHECK(recipes_write(&api,NULL,&back,&mback));
-        again(1);
-        CHECK(!recipes_newer(&api,NULL,&back,&mback,0));
-        CHECK(back.count==(answer?4u:2u) && mback.count==(answer?2u:1u) && recipes_next()==(answer?6u:4u));
-        if(answer)CHECK(!strcmp(back.copies[3].look.name,"New one")||!strcmp(back.copies[2].look.name,"Portra 400 2"));
-    }
-    /* the same file put back untouched: no question */
-    none();again(1);lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
-    again(1);CHECK(!recipes_newer(&api,NULL,&back,&mback,0));
-}
-
-/* D333: a RECIPES.TXT that cannot be read in full (a line spoilt by hand, one deleted) is kept under another name before
+/* D333: a CAMERA.TXT that cannot be read in full (a line spoilt by hand, one deleted) is kept under another name before
  * anything is written over it */
 static int is_file(int f,const struct omk_file *w){return files[f].there && files[f].len==w->len && !memcmp(files[f].data,w->data,w->len);}
 static void damaged(void)
@@ -319,7 +380,7 @@ static void damaged(void)
     static struct omk_file good,hurt,start[F_COUNT];
     static char t[600];
     for(int how=0;how<3;how++){
-        none();again(1);lib=back;mlib=mback;lib.count=4;mlib.count=2;
+        none();text(TXT,LOADED_TXT);again(1);lib=back;mlib=mback;lib.count=4;mlib.count=2;
         any_copy(&lib.blends[1].base,"Base");any_copy(&lib.blends[1].b,"B");lib.blends[1].on=1;lib.blends[1].share=50;
         CHECK(recipes_write(&api,NULL,&lib,&mlib) && recipes_damaged()==0);good=files[TXT];
         lib.blends[1].on=0;
@@ -358,7 +419,7 @@ static void damaged(void)
         files[TXT]=hurt;again(0);CHECK(back.count==4 && !recipes_write(&api,NULL,&back,&mback) && is_file(TXT,&hurt));
     }
     /* a save of ours cut short, the safety copy whole: nothing is lost, nothing to say */
-    none();again(1);CHECK(recipes_write(&api,NULL,&back,&mback));files[TXT].len-=100;
+    none();text(TXT,LOADED_TXT);again(1);CHECK(recipes_write(&api,NULL,&back,&mback));files[TXT].len-=100;
     again(1);CHECK(!recipes_damaged() && recipes_write(&api,NULL,&back,&mback) && !files[KEPT].there);
 }
 
@@ -373,55 +434,6 @@ static void far_mix(void)
         CHECK(blend_get(t,blend_put(&b,t),&c) && !memcmp(b.adj,c.adj,STUDIO_ADJ));
         b.adj[p]=0;
     }
-}
-
-/* D331: "Add N newer recipes?" stands while something else is saved, and after a restart: they are lost by an answer only */
-static void unanswered(void)
-{
-    static struct omk_file pc,mid[F_COUNT];
-    for(int answer=-1;answer<2;answer+=2){
-        none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
-        CHECK(recipes_write(&api,NULL,&lib,&mlib));
-        pc=files[TXT];
-        any_copy(&lib.copies[2],"New one");lib.copies[2].saved=recipes_next();lib.count=3;
-        CHECK(recipes_write(&api,NULL,&lib,&mlib));
-        files[TXT]=pc;again(1);
-        CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
-        lib=back;mlib=mback;
-        for(int k=0;k<3;k++){               /* saves before the answer, the camera off and on after the second */
-            any_mono(&mlib.copies[1+k],k?k>1?"Third":"Second":"First");mlib.copies[1+k].saved=recipes_next();mlib.count=(u32)(2+k);
-            if(k==1){flip=100;CHECK(!recipes_write(&api,NULL,&lib,&mlib));flip=-1;}
-            CHECK(recipes_write(&api,NULL,&lib,&mlib));
-            if(k!=1)continue;
-            memcpy(mid,files,sizeof(mid));
-            again(1);CHECK(same(&lib,&mlib,&back,&mback));CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
-        }
-        kept=lib;mkept=mlib;
-        CHECK(recipes_newer(&api,NULL,&kept,&mkept,answer)==(answer>0) && kept.count==(answer>0?3u:2u) && mkept.count==4);
-        CHECK(recipes_write(&api,NULL,&kept,&mkept));
-        CHECK(files[TXT].len==files[BAK].len && !memcmp(files[TXT].data,files[BAK].data,files[TXT].len));
-        again(1);CHECK(same(&kept,&mkept,&back,&mback) && !recipes_newer(&api,NULL,&back,&mback,0));
-        /* an answer whose save failed is none: the next save keeps them */
-        memcpy(files,mid,sizeof(mid));again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
-        kept=back;mkept=mback;recipes_newer(&api,NULL,&kept,&mkept,answer);
-        busy=1;CHECK(!recipes_write(&api,NULL,&kept,&mkept));busy=0;
-        CHECK(recipes_write(&api,NULL,&back,&mback));
-        again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1);
-    }
-    /* not room for all of them: nothing is added, and they stay */
-    none();again(1);lib=back;mlib=mback;lib.count=1;
-    CHECK(recipes_write(&api,NULL,&lib,&mlib));
-    for(int i=1;i<STUDIO_COPIES;i++){char n[LOOK_NAME+1];snprintf(n,sizeof(n),"Lab %d",i%1000);lib.copies[i]=lib.copies[0];snprintf(lib.copies[i].look.name,LOOK_NAME+1,"%s",n);}
-    lib.count=STUDIO_COPIES-1;CHECK(recipes_write(&api,NULL,&lib,&mlib));pc=files[TXT];
-    lib.count=1;
-    for(int i=1;i<3;i++){any_copy(&lib.copies[i],i>1?"New two":"New one");lib.copies[i].saved=recipes_next();lib.count++;}
-    CHECK(recipes_write(&api,NULL,&lib,&mlib));
-    files[TXT]=pc;again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==2);
-    kept=back;mkept=mback;CHECK(recipes_newer(&api,NULL,&kept,&mkept,1)==-1);
-    back.count--;CHECK(recipes_write(&api,NULL,&back,&mback));        /* one deleted: room for both */
-    again(1);CHECK(recipes_newer(&api,NULL,&back,&mback,0)==2);
-    CHECK(recipes_newer(&api,NULL,&back,&mback,1)==2 && back.count==STUDIO_COPIES && recipes_write(&api,NULL,&back,&mback));
-    again(1);CHECK(back.count==STUDIO_COPIES && !recipes_newer(&api,NULL,&back,&mback,0));
 }
 
 /* A file of the camera's and what LookLab makes of it (recipe_file.h, tests/bank_test.cjs reads and writes the same two):
@@ -445,7 +457,6 @@ static void sample(void)                    /* "test_archive sample": the lines 
     gr_put(&lib.gr,0,GK_MODE,"Dramatic Tone II");gr_put(&lib.gr,0,GK_RECIPE,"Gold");gr_put(&lib.gr,0,GK_MONO,"Bw 2");
     int g=gr_new(&lib.gr,"Street");gr_put(&lib.gr,g,GK_RECIPE,"Portra 400");gr_put(&lib.gr,g,GK_FILM,"Tri-X 400");gr_new(&lib.gr,"Empty");
     gr_put(&lib.gr,GR_GONE,GK_FILM,"Solarised");gr_put(&lib.gr,GR_EDITED,GK_FILM,"Ektar 100");
-    lib.came[lib.came_n++]=lib.copies[0];lib.came[0].look.contrast=-2;lib.came[0].saved=0;
     CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
 }
 #define N(a) (sizeof(a)/sizeof(a[0]))
@@ -469,11 +480,6 @@ static void lab(void)
     CHECK(!strcmp(mlib.copies[0].name,"Bw 2") && mlib.copies[0].saved==4 && mlib.fav[MONO_PRESETS]);
 }
 
-static void new_card(void)                  /* "test_archive starters": the file that Studio's own recipes make */
-{
-    none();again(1);lib=back;mlib=mback;
-    CHECK(recipes_write(&api,0,&lib,&mlib));fwrite(files[TXT].data,1,files[TXT].len,stdout);
-}
 /* Films in the file (D410): kept with every save, whole or not at all; a file without them stays one that older cards take */
 #include "film_lines.h"
 static u32 carried_count(void){const u8 *b;u32 n,k=0;while(film_carried(k,&b,&n))k++;return k;}
@@ -481,23 +487,16 @@ static void films_in_it(void)
 {
     static char t[140000];
     char more[4000];
-    none();again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
+    none();text(TXT,LOADED_TXT);again(1);lib=back;mlib=mback;lib.count=2;mlib.count=1;
     CHECK(recipes_write(&api,NULL,&lib,&mlib) && !carried_count() && !memcmp(files[TXT].data,"# Caduceus recipes 1,",21));
     snprintf(t,sizeof(t),"# Caduceus recipes 2, save 1\r\n%s\r\n%s\r\n%s\r\n# End: 1 recipes\r\n",film_line,stock_line,film_recipes[0].line);
     text(TXT,t);again(1);CHECK(back.count==1 && carried_count()==2);
     u32 id=film_id_get(back.copies[0].x+RX_FILM);CHECK(id && film_carried_find(id) && !strcmp(film_carried_find(id)->name,"Made up"));
     lib=back;mlib=mback;CHECK(recipes_write(&api,NULL,&lib,&mlib));
-    CHECK(!memcmp(files[TXT].data,"# Caduceus recipes 2, save 2\r\n",30) && strstr((char *)files[TXT].data,film_line) && strstr((char *)files[TXT].data,stock_line));
+    CHECK(!memcmp(files[TXT].data,"# Caduceus recipes 2, save 2\r\n",30) && has(TXT,film_line) && !has(TXT,stock_line));     /* what a recipe is made on */
     CHECK(files[TXT].len==files[BAK].len && !memcmp(files[TXT].data,files[BAK].data,files[TXT].len));
-    film_carry_none();again(1);CHECK(same(&lib,&mlib,&back,&mback) && carried_count()==2);
-    /* a later save without films from a computer: the camera's newer recipe brings its film back with it */
-    any_copy(&lib.copies[1],"On it");film_id_put(lib.copies[1].x+RX_FILM,id);lib.copies[1].saved=recipes_next();lib.count=2;
-    CHECK(recipes_write(&api,NULL,&lib,&mlib));
-    snprintf(t,sizeof(t),"# Caduceus recipes 1, save 2\r\n%s\r\n# End: 1 recipes\r\n",film_recipes[1].line);text(TXT,t);
-    again(1);CHECK(!carried_count());
-    CHECK(recipes_newer(&api,NULL,&back,&mback,0)==1 && !carried_count());
-    CHECK(recipes_newer(&api,NULL,&back,&mback,1)==1 && film_carried_find(id));
-    CHECK(recipes_write(&api,NULL,&back,&mback));lib=back;mlib=mback;again(1);CHECK(same(&lib,&mlib,&back,&mback) && film_carried_find(id));
+    film_carry_none();again(1);CHECK(same(&lib,&mlib,&back,&mback) && carried_count()==1);
+    lib=back;mlib=mback;
     /* a damaged film is a damaged file: the safety copy, films and all */
     char *at=strstr((char *)files[TXT].data,"# Film ");CHECK(at!=NULL);if(at)at[300]=at[300]=='a'?'b':'a';
     again(1);CHECK(recipes_damaged()==1 && same(&lib,&mlib,&back,&mback) && film_carried_find(id));
@@ -520,13 +519,13 @@ int main(int argc,char **argv)
     const char *t[]={"Gold","Gold 2","Kodachrome64","Kodachrome 2",0};
     api.file_open=open_file;api.file_read=read_file;api.file_write=write_file;api.file_close=close_file;
     api.card_busy=card;api.log=logger;
-    srand(7);
+    srand(7);rec_folder=&folder;
     if(argc>1 && !strcmp(argv[1],"sample")){sample();return failed;}
-    if(argc>1 && !strcmp(argv[1],"starters")){new_card();return failed;}
     recipe_name(n,"New",taken,t);CHECK(!strcmp(n,"New"));
     recipe_name(n,"Gold  ",taken,t);CHECK(!strcmp(n,"Gold 3"));
     recipe_name(n,"Kodachrome64",taken,t);CHECK(!strcmp(n,"Kodachrome 3"));
-    first();full();cut();foreign();computer();far_mix();damaged();unanswered();lab();films_in_it();
+    static void (*const all[])(void)={first,two_files,moving,full,cut,foreign,far_mix,damaged,lab,films_in_it};
+    for(int i=0;i<(int)(sizeof(all)/sizeof(*all));i++)if(argc<2 || atoi(argv[1])==i)all[i]();     /* or one of them, by its number */
     if(!failed)puts("ok");
     return failed;
 }

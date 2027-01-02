@@ -56,8 +56,8 @@ static u32 mono_stars_of(const struct mono_archive *a)
 #include "looks_fixture.h"
 
 struct omk_file { u8 data[65536]; u32 len, pos; };
-enum { F_TXT, F_BAK, F_STYLE, F_KEPT, F_COUNT };
-static const char *const file_names[F_COUNT]={"RECIPES.TXT","RECIPES.BAK","STYLE.DAT","DAMAGED1.TXT"};
+enum { F_TXT, F_BAK, F_STYLE, F_KEPT, F_NEW, F_LOADED, F_OLD, F_OLD_BAK, F_COUNT };
+static const char *const file_names[F_COUNT]={RF_FILE,RF_BAK,"STYLE.DAT",RF_FOLDER "/DAMAGED1.TXT",RF_NEW,RF_LOADED,RF_OLD,RF_OLD_BAK};
 static struct omk_file files[F_COUNT];
 static void file_text(int f,const char *t){files[f].len=(u32)strlen(t);memcpy(files[f].data,t,files[f].len);}
 #define NO_RECIPES "# Caduceus recipes 1, save 0\r\n# End: 0 recipes\r\n"
@@ -74,7 +74,7 @@ static int override(omk_mod *m,const void *data,u32 size){
 static u32 list_fake(omk_mod *m,const char *pattern,char (*names)[13],u32 max){
     (void)m;(void)pattern;
     u32 n=0;
-    for(int i=0;i<F_COUNT && n<max;i++)if(files[i].len)strcpy(names[n++],file_names[i]);
+    for(int i=0;i<F_COUNT && n<max;i++)if(files[i].len && !strchr(file_names[i],'/'))strcpy(names[n++],file_names[i]);
     return n;
 }
 static int sharps;
@@ -98,6 +98,21 @@ static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
         f->pos=0;return f;
     }
     return NULL;
+}
+/* OMKIT\\RECIPES, as core.folder_read gives it */
+static omk_file *rf_fake_open(omk_mod *m,const char *dir,const char *name){char p[64];snprintf(p,sizeof(p),"%s/%s",dir,name);return open_file(m,p,"r");}
+static omk_file *rf_fake_create(omk_mod *m,const char *dir,const char *name){char p[64];snprintf(p,sizeof(p),"%s/%s",dir,name);return open_file(m,p,"w");}
+static int rf_fake_remove(omk_mod *m,const char *dir,const char *name){omk_file *f=rf_fake_create(m,dir,name);return f?0:-1;}
+static u32 rf_fake_list(omk_mod *m,const char *dir,const char *mask,char (*names)[OMK_NAME_MAX],u32 max){
+    u32 n=0;(void)m;(void)mask;
+    for(int i=0;i<F_COUNT && n<max;i++)if(files[i].len && !strncmp(file_names[i],dir,strlen(dir)) && file_names[i][strlen(dir)]=='/')strcpy(names[n++],file_names[i]+strlen(dir)+1);
+    return n;
+}
+static const omk_folder rf_fake={OMK_FOLDER_VERSION,sizeof(omk_folder),rf_fake_list,rf_fake_open,rf_fake_create,rf_fake_remove};
+static int rf_find(omk_mod *m,const char *name,u32 v,const void **t,u32 *size){
+    (void)m;
+    if(strcmp(name,OMK_FOLDER_SVC) || v>OMK_FOLDER_VERSION)return -1;
+    *t=&rf_fake;*size=sizeof(rf_fake);return 0;
 }
 static u32 read_file(omk_file *f,void *out,u32 n){
     if(n>f->len-f->pos)n=f->len-f->pos;
@@ -468,7 +483,7 @@ static void bank_of_four(void){
     imported=bank_n;film_looks=0;sync_copies();
 }
 /* The camera started again: from the files */
-static void boot(void){load_looks();bank_of_four();late_state=2;}
+static void boot(void){rec_folder=&rf_fake;load_looks();bank_of_four();late_state=2;}
 /* The libraries as the file on the card has them; what the module knows of the file stays */
 static struct studio_archive disk;static struct mono_archive mdisk;
 static int disk_read(void){
@@ -579,9 +594,9 @@ static void card_management(void){
     /* After a restart the card holds exactly what the library showed */
     disk_matches();CHECK(library.count==6);
     /* Boot: with the folder listed, a file not there is not opened at all */
-    boot_list();CHECK(rec_absent && !boot_absent("RECIPES.TXT") && boot_absent("CUSTOM.DAT"));
-    CHECK(!boot_there("CURRENT.DAT") && boot_there("RECIPES.BAK"));
-    opens=0;CHECK(disk_read() && opens==2);     /* the file, and the safety copy it is compared with */
+    boot_list();CHECK(rec_absent && !boot_absent(RF_FILE) && boot_absent("CUSTOM.DAT") && boot_absent(RF_LOADED));
+    CHECK(!boot_there("CURRENT.DAT") && boot_there(RF_BAK));
+    opens=0;CHECK(disk_read() && opens==1);     /* the file alone */
     boot_list_done();CHECK(!rec_absent && boot_there("CUSTOM.DAT"));
 }
 static void mono_forget(void){              /* the mono recipes gone, on the card too */
@@ -754,7 +769,7 @@ static void mono_flow(void){
     CHECK(lib.tab==LT_MONO && lib.row[0]==LR_NEW_MONO && lib_find(&lib,nlooks+MONO_PRESETS)>0);   /* your mono recipes */
     CHECK(lib_find(&lib,nlooks)<0 && lib_tab_of(nlooks,imported,nlooks)==LT_ADD);   /* the starters are on Add */
     snapshot("mono-favourite");
-    capture("RECIPES.TXT",files[F_TXT].data,files[F_TXT].len);
+    capture("CAMERA.TXT",files[F_TXT].data,files[F_TXT].len);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
@@ -1224,7 +1239,7 @@ static void list_flow(void){
     }
     BUILD(LT_STOCK,0);CHECK(t.n==1 && t.row[0]==LR_STOCK);               /* a core without the list: the screen only */
     BUILD(LT_ADD,stocks);                   /* what a recipe can be made from, of both kinds; no New, no Settings */
-    CHECK(t.n==imported+MONO_PRESETS && t.row[0]==0 && t.row[imported-1]==imported-1 && lib_find(&t,nlooks)>0);
+    CHECK(t.n==imported+MONO_PRESETS && lib_find(&t,0)==MONO_PRESETS && t.row[t.n-1]==imported-1 && !lib_find(&t,nlooks));
 #undef BUILD
     CHECK(lib_tab_of(LR_NEW,imported,nlooks)==LT_COLOUR && lib_tab_of(LR_NEW_MONO,imported,nlooks)==LT_MONO && lib_tab_of(LR_MODE(3),imported,nlooks)==LT_STOCK);
     to_tab(LT_COLOUR);
@@ -2356,7 +2371,7 @@ static int wake_fake(omk_mod *m,u32 gen,u32 ms){(void)m;CHECK(gen && gen==visit)
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
-        .cfg_bool=config,.prof_get=profile,
+        .cfg_bool=config,.svc_find=rf_find,.prof_get=profile,
         .isp_override=override,.defer=defer_job,.next=next_call,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};

@@ -19,7 +19,7 @@ static struct ws_draft sk_first;            /* the look as it was opened: Undo c
 static struct mono_ui sk_mfirst;
 static s16 sk_own[SE_MAX];                  /* the same for a stock mode's settings, kept while its strip is up */
 static u32 sk_own_mode=~0u,sk_own_visit;
-static int notice;                          /* D333: SB_BRING says first that RECIPES.TXT could not be read in full (recipes_damaged) */
+static int notice;                          /* D333: SB_BRING says first that CAMERA.TXT could not be read in full (recipes_damaged) */
 static int sk_ack;                          /* a save was asked for by its own screen (a name, Delete): the OK after it only
                                                acknowledges it. Left with MENU, the next OK shoots (D81) */
 static int sk_clamp(int v,int lo,int hi){return v<lo?lo:v>hi?hi:v;}
@@ -62,8 +62,8 @@ static void strip_prepare(void)
     if(!SK.on)return;
     int kind=sk_kind(),lib=sk_lib();
     SK.raw=rs_on;
-    SK.bring=notice?-notice:bring_n;SK.kept=recipes_kept_name();
-    if(SK.sub==SB_BRING&&!notice&&(!bring_n||bring_full))SK.sub=SB_NONE;     /* answered, and on the card; or no room: to delete some, asked again the next time */
+    SK.bring=-notice;SK.kept=recipes_kept_name();
+    if(SK.sub==SB_BRING&&!notice)SK.sub=SB_NONE;
     if(lib&&SK.sub!=SB_BRING&&kind!=SK_STOCK){
         SK.more=0;SK.stk=0;
         if(SK.sub==SB_PART||(sk_item()<0&&SK.sub!=SB_OPTIONS&&SK.sub!=SB_SETTINGS))SK.sub=SB_NONE;
@@ -74,21 +74,22 @@ static void strip_prepare(void)
     if(rs_on)rs_style();else ph_style();
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO|(unsigned)archive_writable<<SI_FAV;
     else if(mono_visit){
-        int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0),is=lib?mono_item>=0:mono.source>=0;
+        int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0)&&!(lib&&nav_gone(sk_item())),is=lib?mono_item>=0:mono.source>=0;
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&own)<<SI_FAV|(unsigned)(archive_writable&&is)<<SI_NEW;
-        can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
+        int st=own?nav_state(sk_item()):0;
+        can|=(unsigned)(own&&archive_writable&&!st)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)sk_changed()<<SI_UNDO;
     }else{
-        int at=lib?style.lib_item:wsd.src,own=(at>=imported&&at<nlooks)||(film_at(at)>=0&&colour_film[at]==LF_FILM);
+        int at=lib?style.lib_item:wsd.src,own=(at>=imported&&at<nlooks&&!nav_gone(at))||(film_at(at)>=0&&colour_film[at]==LF_FILM);
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&own)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
-        int st=own?nav_state(at):0;         /* a film keeps its name; in Delete's place it has Remove, edited Restore */
-        can|=(unsigned)(own&&archive_writable&&(!st||st&4))<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
+        int st=own?nav_state(at):0;         /* a film or a loaded recipe keeps its name; in Delete's place it has Remove, edited Restore */
+        can|=(unsigned)(own&&archive_writable&&!st)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)sk_changed()<<SI_UNDO;
     }
     sk_add_over();
     if(lib&&kind!=SK_STOCK){
         if(sk_item()<0)can=1u<<SI_SETTINGS;      /* New recipe */
-        if(archive_writable&&!SK.adding)can|=1u<<SI_ADD;
+        if(archive_writable&&!SK.adding&&nav_adds())can|=1u<<SI_ADD;
     }
     if(rs_on)can&=1u<<SI_RECIPE|1u<<SI_UNDO;
     SK.can=can;
@@ -98,15 +99,6 @@ static void strip_prepare(void)
 }
 /* A visit opens: on what it opened on (the looks, or the look left half done), not on a screen of theirs */
 static void sk_probe(void);
-/* D272: a file from a computer lacks recipes the camera has saved since: the answer, written to the card */
-static void bring_answer(int add)
-{
-    if(!save_free()||studio_apply_job){sk_say("Saving to card - OK again");return;}
-    pending_library=library;mono_pending=mono_lib;
-    bring_add=add;archive_op=OP_BRING;op_index=view.cursor;job_visit=visit;archive_job=1;
-    if(api->defer(self,persist_library,0)){archive_job=0;sk_say("Busy - try again");}
-    else sk_say("Saving to card");
-}
 static void strip_open(void)
 {
     ph_choose(0,0);                         /* a visit starts on Live View */
@@ -114,11 +106,9 @@ static void strip_open(void)
     SK.sub=SB_NONE;SK.hide=SK.fold=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     else if(SK.more)SK.rail=1;
-    bring_full=0;
     notice=archive_writable?recipes_damaged():0;
-    if(!SK.on&&notice){sk_say("RECIPES.TXT is damaged");notice=0;}
-    if((bring_n||notice)&&SK.on){SK.sub=SB_BRING;SK.rail=SK.more=0;}      /* first of all */
-    else if(bring_n)bring_answer(1);        /* the old panels have no question */
+    if(!SK.on&&notice){sk_say("CAMERA.TXT is damaged");notice=0;}
+    if(notice&&SK.on){SK.sub=SB_BRING;SK.rail=SK.more=0;}      /* first of all */
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
     sk_probe();
@@ -389,17 +379,18 @@ static void nav_drop(int set)               /* the group goes, what is in it sta
     if(sk_lib())lib_sync_any();
     sk_say("Saving to card");
 }
-static void nav_hide(int off)               /* a film off the lists, or back */
+static void nav_hide(int off)               /* a film or a loaded recipe off the lists, or back */
 {
-    int it=sk_item(),to=off?nav_near(it):it,k=film_at(it);
-    if(k<0)return;
+    int it=sk_item(),to=off?nav_near(it):it,kind=it>=nlooks?GK_MONO:film_at(it)>=0?GK_FILM:GK_RECIPE;
+    const char *name;
+    if(nav_kind(it,&name)<0)return;
     grp_new=library.gr;
-    if(!off)gr_out(&grp_new,GR_GONE,GK_FILM,films[k].name);
-    else if(!gr_put(&grp_new,GR_GONE,GK_FILM,films[k].name)){sk_say("Not removed: no room for its name");return;}
+    if(!off)gr_out(&grp_new,GR_GONE,kind,name);
+    else if(!gr_put(&grp_new,GR_GONE,kind,name)){sk_say("Not removed: no room for its name");return;}
     if(!grp_save(&grp_new,off?"Removed. Add recipes brings it back.":"Back in the list"))return;
     SK.sub=SB_NONE;
     if(!off){SK.adding=0;grp_open=0;}
-    if(to==-100){grp_open=0;to=colour_first();}
+    if(to==-100){grp_open=0;to=it>=nlooks?LR_NEW_MONO:colour_first();}
     library_focus(to);lib_sync_any();
     sk_say("Saving to card");
 }
@@ -467,7 +458,7 @@ static void sk_pick(int steps)              /* along the line */
     if(style.sheet==SH_HOME){style.sheet_row=sk_clamp(style.sheet_row+steps,0,style.sheet_n-1);return;}
     if(SK.rail){int n=sk_places()-1;sk_go(1+((sk_place()-1+steps)%n+n)%n);return;}
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
-    if(SK.sub==SB_DELETE||SK.sub==SB_DROP||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,!notice);return;}
+    if(SK.sub==SB_DELETE||SK.sub==SB_DROP||SK.sub==SB_BRING){SK.choice=sk_clamp(SK.choice+steps,0,SK.sub!=SB_BRING);return;}
     if(SK.sub==SB_OPTIONS)SK.sub=SB_NONE;   /* Left, Right: the recipes */
     if(SK.sub==SB_PART){np_turn(steps);return;}
     if(SK.sub==SB_SETTINGS){
@@ -654,7 +645,7 @@ static void sk_trash(void)
     }
     if(sk_lib()){
         if(sk_item()<0||SK.rail||rs_on)return;
-        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported&&(film_at(view.cursor)<0||lib.tab==LT_ADD))sk_say("Not one of your recipes yet");
+        if(nav_gone(sk_item())||(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported&&(film_at(view.cursor)<0||lib.tab==LT_ADD)))sk_say("Not one of your recipes yet");
         else if(!archive_writable)sk_say("Recipes read only");
         else{SK.opts=SK.sub==SB_OPTIONS;SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
         return;
@@ -816,23 +807,25 @@ static void sk_delete(void)
     SK.sub=SB_NONE;SK.more=0;SK.rail=0;
     if(mono_visit){
         mono.page=MP_LIBRARY;mono_item=mono.cursor;mono.dirty=0;
-        mono.op=MO_DELETE;mono.op_index=mono.cursor;
-        del_to=nav_near(sk_item());
+        int st=nav_state(sk_item());
+        if((st&3)==IT_CAME){nav_hide(1);return;}
+        mono.op=st?MO_RESTORE:MO_DELETE;mono.op_index=mono.cursor;
+        if(!st)del_to=nav_near(sk_item());
         mono_queue_save();
         return;
     }
     if(!save_free()||studio_apply_job){style.message="Saving to card";return;}
     int st=nav_state(view.cursor);
-    if(st==IT_CAME){nav_hide(1);return;}
+    if((st&3)==IT_CAME){nav_hide(1);return;}
     del_to=nav_near(view.cursor);
-    if((st&3)==IT_CHANGED){                 /* Restore: of a film, its recipe goes and the film is there again; of an import, as it came */
+    if((st&3)==IT_CHANGED){                 /* Restore: of a film, its recipe goes and the film is there again; of a loaded recipe, as it came */
         del_said="Restored";
-        del_to=st&IT_IMPORT?NAV_NONE:bank_n+copy_film[view.cursor-imported];
+        del_to=st&IT_LOADED?NAV_NONE:bank_n+copy_film[view.cursor-imported];
     }
     if(wsd.src!=view.cursor)ws_aside();     /* another recipe's changes, not saved yet */
     ws_commit_due=0;wsd.dirty=0;ws_keep=0;  /* the draft goes with it */
     style.page=ST_LIBRARY;style.lib_item=view.cursor;
-    queue_library(st==(IT_CHANGED|IT_IMPORT)?OP_RESTORE:OP_DELETE);
+    queue_library(st==(IT_CHANGED|IT_LOADED)?OP_RESTORE:OP_DELETE);
     if(archive_job!=1){del_to=NAV_NONE;del_said=0;}
 }
 /* ---- OK and MENU ---- */
@@ -841,8 +834,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
 {
     tail=OMK_KEY_OK;
     if(style.sheet==SH_HOME)return sheet_key(d)&&!visit;
-    if(SK.sub==SB_BRING&&notice){notice=0;SK.choice=0;return 0;}
-    if(SK.sub==SB_BRING){bring_answer(!SK.choice);return 0;}
+    if(SK.sub==SB_BRING){notice=0;SK.choice=0;return 0;}
     if(SK.rail){sk_enter(1);return 0;}
     if(SK.sub==SB_NAME||(SK.sub==SB_DELETE&&SK.choice)){
         if(SK.sub==SB_NAME)sk_save_name();else sk_delete();
@@ -854,7 +846,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
     if(SK.sub==SB_PART){np_done(1);return 0;}
     if(SK.sub==SB_SETS){if(SK.choice<library.gr.sets)nav_toggle(SK.choice);else nav_name_it(library.gr.sets);return 0;}
     if(SK.sub==SB_DROP){if(SK.choice)nav_drop(SK.drop);else{SK.sub=SB_SETS;SK.choice=SK.drop;}return 0;}
-    if(SK.adding&&!mono_visit&&sk_item()>=0&&sk_item()<nlooks&&colour_film[sk_item()]==LF_GONE){nav_hide(0);return 0;}
+    if(SK.adding&&nav_gone(sk_item())){nav_hide(0);return 0;}
     if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
     if(!SK.sub&&np_base()){np_open();return 0;}
     if(rs_on)return rs_use();
@@ -914,7 +906,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
 /* The keys that wait for the card: 1 - this one does (or left) */
 static int sk_busy(omk_ev_pm_key *d)
 {
-    int mine=mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==3||(archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE));   /* 3: D200, the lists move */
+    int mine=mono_visit?mono_job==1:archive_job==3||(archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE));   /* 3: D200, the lists move */
     if(!mine)return 0;
     if(d->key==OMK_KEY_MENU){tail=OMK_KEY_MENU;sk_leave(d);return 1;}
     sk_say("Saving to card");
@@ -1212,7 +1204,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
         sk_holding=SH_DONE;x=sk_x0;y=sk_y0;break;
     default:return 1;
     }
-    if(mono_visit?mono_job==1||(archive_job==1&&archive_op==OP_BRING):archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
+    if(mono_visit?mono_job==1:archive_job==1&&archive_op!=OP_GROUPS&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
     style.message=0;mono.message=0;sk_ack=0;
     strip_prepare();
     if((u32)d->steps==OMK_TOUCH_SLIDE){

@@ -4,7 +4,7 @@
 const unsigned char *lib_stock_mode, *lib_stock_hidden;
 int lib_no_art;
 int lib_split, lib_raw;
-const unsigned char *lib_film_row;
+const unsigned char *lib_film_row, *lib_mono_gone;
 const char *(*lib_name_of)(int item);
 const short *lib_group;
 int lib_group_n = -1;
@@ -85,7 +85,7 @@ int lib_tab_of(int item, int adds, int colours)
         return lib_film_row[item] != LF_FILM ? LT_ADD : lib_bw && lib_bw[item] ? LT_MONO : LT_COLOUR;
     if (item < adds)
         return lib_film_at >= 0 && item >= lib_film_at ? LT_FILM : LT_ADD;
-    if (item >= colours && item < colours + MONO_PRESETS)
+    if (item >= colours && (item < colours + MONO_PRESETS || (lib_mono_gone && lib_mono_gone[item - colours - MONO_PRESETS])))
         return LT_ADD;
     return item < colours && !(lib_bw && lib_bw[item]) ? LT_COLOUR : LT_MONO;
 }
@@ -105,7 +105,7 @@ static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int firs
 {
     for (int i = k->looks; i < k->n; i++)
         if ((lib_film_row ? fav : (k->fav[i] != 0) == fav) && (film < 0 || !lib_film_row || !lib_film_row[i]) &&
-            (film < 0 || (lib_bw && lib_bw[i]) == film))
+            (film >= 0 ? (lib_bw && lib_bw[i]) == film : !(lib_mono_gone && lib_mono_gone[i - k->looks])))
             lib_put(l, first + i);
 }
 
@@ -159,15 +159,16 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
             lib_put(l, lib_group[i]);
         return;
     }
-    if (l->tab == LT_ADD) {                 /* the films taken off the lists, the starters of both kinds, then the rest */
+    if (l->tab == LT_ADD) {                 /* what was taken off the lists, then another camera's looks */
         for (int i = 0; lib_film_row && i < colour->n; i++)
             if (lib_film_row[i] == LF_GONE)
                 lib_put(l, i);
-        for (int i = 0; i < BANK_STARTERS && i < colour->looks; i++)
-            lib_put(l, i);
-        for (int i = 0; i < mono->looks; i++)
+        for (int i = mono->looks; lib_mono_gone && i < mono->n; i++)
+            if (lib_mono_gone[i - mono->looks])
+                lib_put(l, colour->n + i);
+        for (int i = 0; !lib_split && i < mono->looks; i++)     /* the panels before the strip alone */
             lib_put(l, colour->n + i);
-        for (int i = BANK_STARTERS; i < (lib_film_at >= 0 ? lib_film_at : colour->looks); i++)
+        for (int i = 0; i < (lib_film_at >= 0 ? lib_film_at : colour->looks); i++)
             lib_put(l, i);
         return;
     }

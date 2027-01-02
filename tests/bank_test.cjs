@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { readBank, filmsBin, ep7Bin, lost, shortName, ISO_LIST } = require('../looklab/bank.js');
-const { openFile, nameProblem, fromLib, starters } = require('../looklab/app.js');
+const { openFile, nameProblem, fromLib, starters, starterOwn } = require('../looklab/app.js');
 const library = JSON.parse(fs.readFileSync(path.join(__dirname, '../looklab/films.json'), 'utf8')).films;
 const saved = (films) => JSON.parse(JSON.stringify(films));      // as the browser's store keeps them
 const pick = (f, keys) => Object.fromEntries(keys.map((k) => [k, f[k]]));
@@ -111,7 +111,7 @@ assert.equal(readBank(Buffer.from('OM5F')), null);
   assert.equal(C.FILMS[ff.from.om5.film], 'Portra 400'); assert.deepEqual(lost(ff, 'om3'), ['the film preset it is built on', 'tone curve', 'clarity']);
   assert.equal(readBank(filmsBin([ff])).films[0].glow, 0);   // a clarity below 0 is no glow there
 }
-{ // RECIPES.TXT of the camera's (recipe_file.h, which test_archive.c reads and writes too): opened and saved it is the same file, and an
+{ // CAMERA.TXT of the camera's (recipe_file.h, which test_archive.c reads and writes too): opened and saved it is the same file, and an
   // edit changes that recipe only. "node tests/bank_test.cjs lines FILE" writes the header anew from "test_archive sample"
   const C = require('../looklab/photocode.js'), header = path.join(__dirname, '../omkit3/modules/cadcolor/tests/recipe_file.h');
   const text = (lines) => lines.join('\r\n') + '\r\n', save = (o) => Buffer.from(C.recipesTxt(o.films, o.own)).toString('latin1');
@@ -124,23 +124,25 @@ assert.equal(readBank(Buffer.from('OM5F')), null);
   };
   if (process.argv[2] === 'lines') {
     const cam = fs.readFileSync(process.argv[3], 'latin1'), c = (name, t) => `static const char *const ${name}[]={\n${t.trimEnd().split('\r\n').map((l) => `    "${l.replace(/["\\?]/g, '\\$&')}",\n`).join('')}};\n`;
-    fs.writeFileSync(header, `/* A RECIPES.TXT of the camera's and what LookLab makes of it: made by "node tests/bank_test.cjs lines FILE" from what\n * "test_archive sample" prints. Read by test_archive.c and tests/bank_test.cjs */\n${c('camera_file', cam)}${c('lab_file', edited(cam))}`, 'latin1');
+    fs.writeFileSync(header, `/* A CAMERA.TXT of the camera's and what LookLab makes of it: made by "node tests/bank_test.cjs lines FILE" from what\n * "test_archive sample" prints. Read by test_archive.c and tests/bank_test.cjs */\n${c('camera_file', cam)}${c('lab_file', edited(cam))}`, 'latin1');
   }
   const [cam, lab] = fs.readFileSync(header, 'latin1').split('lab_file').map((p) => text([...p.matchAll(/^ {4}"(.*)",$/gm)].map((m) => m[1].replace(/\\(.)/g, '$1'))));
   assert.equal(save(open(cam)), cam); assert.equal(edited(cam), lab); assert.equal(save(open(lab)), lab);
-  // Studio's groups go through it, with a recipe's new name in them and in what Restore goes back to
-  const g = open(cam); assert.equal(g.own.kept.length, 6); g.films[0].name = 'Holiday'; const gl = save(g);
-  assert.ok(gl.includes('# Group Street\tRecipe: Holiday\tFilm: Tri-X 400\r\n') && gl.includes('# Group Empty\r\n') && gl.includes('# Off the lists\tFilm: Solarised\r\n') && /# As it came Caduceus Holiday: /.test(gl) && !/Portra 400/.test(gl));
-  assert.deepEqual([open(gl).own.kept.length, open(gl).note], [6, '']);
+  // Studio's groups go through it, with a recipe's new name in them
+  const g = open(cam); assert.equal(g.own.kept.length, 5); g.films[0].name = 'Holiday'; const gl = save(g);
+  assert.ok(gl.includes('# Group Street\tRecipe: Holiday\tFilm: Tri-X 400\r\n') && gl.includes('# Group Empty\r\n') && gl.includes('# Off the lists\tFilm: Solarised\r\n') && !/Portra 400/.test(gl));
+  assert.deepEqual([open(gl).own.kept.length, open(gl).note], [5, '']);
+  assert.equal(save(open(cam.replace('# Edited', '# As it came Caduceus A: x\r\n# Edited'))), cam);    // a line of an older card's file, of no use now
   // a favourite that is edited stays one, but is new to the camera and has no mix any more
-  const o = open(cam); o.films[1].file.fav = true; o.films[1].contrast = o.films[1].contrast ? 0 : 1; const l = save(o).split('\r\n'); assert.ok(/^\* Caduceus Night 9: /.test(l[8]) && l[9].startsWith('5* '));
+  const o = open(cam); o.films[1].file.fav = true; o.films[1].contrast = o.films[1].contrast ? 0 : 1; const l = save(o).split('\r\n'); assert.ok(/^\* Caduceus Night 9: /.test(l[7]) && l[8].startsWith('5* '));
   // damaged, cut short, later, empty, and typed by hand
   assert.match(open(cam.replace('3 Caduceus Portra 400: ', '3 Caduceus Portra 400: x')).note, /1 damaged line is left out/); assert.match(open(cam.slice(0, cam.indexOf('# End'))).note, /missing/);
-  assert.match(open(cam.split('\r\n').filter((_, i) => i !== 10).join('\r\n')).note, /missing/);
+  assert.match(open(cam.split('\r\n').filter((_, i) => i !== 9).join('\r\n')).note, /missing/);
   assert.throws(() => open(cam.replace('recipes 1', 'recipes 3')), /newer/); assert.throws(() => open('# notes\n'), /no recipes/);
-  const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[7].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
-  // LookLab's ten starters are Studio's
-  const studio = [...fs.readFileSync(path.join(header, '../../starters.h'), 'latin1').matchAll(/"(Caduceus (?!-BW).*?: .*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));
-  assert.equal(studio.length, 10); assert.deepEqual(starters(library).map(C.line).sort(), studio.sort());
+  const hand = open('\xef\xbb\xbf' + cam.split('\r\n')[6].replace(/^\d+ /, '') + '\n'); assert.deepEqual([hand.films.length, hand.camera, hand.note, hand.own.save], [1, 'recipes', '', 0]);
+  // LookLab's starters are the release's IMPORT.TXT
+  const loaded = fs.readFileSync(path.join(header, '../../IMPORT.TXT'), 'latin1'), lines = (t) => t.trimEnd().split('\r\n').sort();
+  assert.deepEqual(lines(save({ films: starters(library), own: starterOwn() })), lines(loaded)); assert.equal(save(open(loaded)), loaded);
+  assert.equal(require('node:child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/mkstarters.cjs')], { encoding: 'latin1' }), fs.readFileSync(path.join(header, '../starters_file.h'), 'latin1'));
 }
 console.log('ok');

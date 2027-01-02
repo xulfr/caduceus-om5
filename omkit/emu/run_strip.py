@@ -9,8 +9,9 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
-Every card has the RECIPES.TXT of look_file.cjs `card`: four colour recipes and six in black and white; "recipes": false leaves it out (Studio's starters), "newer": true adds a RECIPES.BAK with
-one more, saved since (D272), "carried": true a fifth colour recipe on a film that is in the file (D410), "damaged": true a RECIPES.BAK like it and spoils a line of the RECIPES.TXT (D333).
+Every card has a CAMERA.TXT of look_file.cjs `card`: four colour recipes and six in black and white; "recipes": false leaves it out, and the
+release's IMPORT.TXT is there; "loaded": true both (D463). "carried": true a fifth colour recipe on a film that is in the file (D410), "damaged": true a
+CAMERA.BAK like it and spoils a line of the CAMERA.TXT (D333), "old": true the file is the RECIPES.TXT of a card from before D463.
 "looks": "om3" or "ep7" adds LookLab's library as that camera's file in its own folder, OM3MOD or EP7MOD (D140); its looks are under Add.
 `item` is told by list: a recipe's place in Colour or Mono (0..), 1000 and up in Add, 1100 and up its black and white ones, below 0 as in liblist.h. `copies`: how many
 recipes there are more than at the opening.
@@ -87,9 +88,13 @@ def one(a, case):
     card = (a.build / case.get('card', 'card-studio')).resolve()
     shutil.copytree(card, a.out / 'cards' / name)
     card = (a.out / 'cards' / name).resolve()
-    for what in ['card'] * case.get('recipes', True) + ['carried'] * case.get('carried', False) + ['newer'] * case.get('newer', False) + ['damaged'] * case.get('damaged', False):
-        (card / 'OMKIT/CADCOLOR').mkdir(parents=True, exist_ok=True)
-        subprocess.run(['node', str(HERE / 'look_file.cjs'), what, str(card / 'OMKIT/CADCOLOR')], check=True)
+    shutil.rmtree(card / 'OMKIT/RECIPES', ignore_errors=True)
+    (card / 'OMKIT/RECIPES').mkdir(parents=True)
+    (card / 'OMKIT/CADCOLOR').mkdir(parents=True, exist_ok=True)
+    if case.get('loaded', not case.get('recipes', True)):
+        shutil.copy(ROOT / 'omkit3/modules/cadcolor/IMPORT.TXT', card / 'OMKIT/RECIPES')
+    for what in ['card'] * case.get('recipes', True) + [w for w in ('carried', 'old', 'damaged') if case.get(w)]:
+        subprocess.run(['node', str(HERE / 'look_file.cjs'), what, str(card / 'OMKIT')], check=True)
     if case.get('films'):
         shutil.copytree(a.build / 'card-camera/OMKIT/FILMLOOK', card / 'OMKIT/FILMLOOK')  # sess.mjs leaves the long names out
     if case.get('cadcolor'):

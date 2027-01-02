@@ -6,7 +6,7 @@
 #include "caddrv.h"
 #include "looks.h"
 
-#define MONO_PRESETS 6
+#define MONO_PRESETS 6                      /* Studio's own six: only the panels before the strip list them, under Add */
 #ifndef MONO_COPIES
 #define MONO_COPIES 100                     /* the module's RAM ceiling, as STUDIO_COPIES */
 #endif
@@ -28,17 +28,19 @@ struct mono_look {
     char name[LOOK_NAME + 1];
     signed char v[MC_COUNT];
     u32 saved;                              /* the number of the save it was last changed in (recfile.h), 0 never */
+    u16 loaded;                             /* as studio_copy's */
+    u8 changed;
 };
 
-/* The black and white recipes as the module holds them, from RECIPES.TXT (recfile.h). fav: one byte per list index; the
- * first MONO_PRESETS are the starters, which are only there to be added and have none */
+/* The black and white recipes as the module holds them, from both recipe files (recfile.h). fav: one byte per list index; the
+ * first MONO_PRESETS are mono_presets, which have none */
 struct mono_archive {
     u32 count;
     u8 fav[MONO_MAX];
     struct mono_look copies[MONO_COPIES];
 };
 
-/* The starters: in the library of a card without recipes, and under Add */
+/* The first is Neutral */
 extern const struct mono_look mono_presets[MONO_PRESETS];
 
 int mono_valid(const struct mono_look *l);
@@ -59,7 +61,7 @@ int mono_step(int control, int value, int delta);
 
 /* The visit's state and its keys. Every result that needs the card or the camera is an action for the caller. */
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
-enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE };
+enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE, MO_RESTORE };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_LEAVE_DRAFT, MA_SLOTS, MA_LEAVE };
 /* The Manage rows (More on a library entry): Edit, Duplicate, and for a recipe Rename, the favourite, Delete */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_EDIT, MM_COUNT };

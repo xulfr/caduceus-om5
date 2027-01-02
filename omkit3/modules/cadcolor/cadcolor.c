@@ -24,7 +24,7 @@
  *   cpN_blacks, cpN_whites  -7..7 steps
  *   scope                both (default), live, stills
  *
- * Studio is the only interface (its recipes: RECIPES.TXT, recfile.h): the
+ * Studio is the only interface (its recipes: RECIPES/IMPORT.TXT and CAMERA.TXT, recfile.h): the
  * control panel's Picture Mode cell opens it full screen, and INFO on a Colour Profile or Color Creator on the strip too
  * (core API 27 visits, 28/30 drawing, 33 entry). Codex's first, compact shelf over the strip and its editor (shelf = on /
  * off, fullscreen, INFO stepping looks, the module store for the looks held) were removed on 2026-12-10 (owner: unused):
@@ -192,7 +192,7 @@ static u32 job_visit;
 static int save_free(void);
 /* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
-enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_BRING, OP_GROUPS, OP_RESTORE };     /* the last two the strip's (recgroups.h) */
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_GROUPS, OP_RESTORE };     /* the last two the strip's (recgroups.h) */
 static int archive_op, op_index;
 static volatile int renamed;                  /* a rename is on the card: the look's index + 1, for the core task (renamed_step) */
 static char renamed_was[LOOK_NAME];
@@ -1428,10 +1428,10 @@ static void art_scan(void)
     for(u32 m=0;m<=63;m++)if(lib_mode_art(m) && cad->pm_listed(OMK_PROF_STOCK(m)))return;
     lib_no_art=1;
 }
-/* The first of the Colour list; none: the first film, starter */
+/* The first of the Colour list; none: the first film */
 static int colour_first(void)
 {
-    for(int i=imported;i<nlooks;i++)if(!lib_bw[i])return i;
+    for(int i=imported;i<nlooks;i++)if(!lib_bw[i] && !(lib_film_row && lib_film_row[i]==LF_GONE))return i;
     for(int i=bank_n;lib_film_row && i<imported;i++)if(lib_film_row[i]==LF_FILM && !lib_bw[i])return i;
     return film_looks?bank_n:nlooks>imported?imported:0;
 }
@@ -2116,6 +2116,10 @@ static void mono_persist(void *arg)
     if (mono_due)
         return;
     /* the file holds both kinds: the colour recipes as they are on the card, which the UI task may not have taken over yet */
+    if (mono_job_ui.op == MO_RESTORE && !recipes_restore(api, self, &pending_library, &mono_pending, 1, (u32)(mono_job_ui.op_index - MONO_PRESETS))) {
+        mono_job = -1;
+        return;
+    }
     mono_job = recipes_write(api, self, &pending_library, &mono_pending) ? 2 : -1;    /* made in mono_queue_save */
 }
 static void mono_collect(void)
@@ -2751,19 +2755,13 @@ static void nav_landed(int gone)
     if(to==-100){grp_open=0;return;}
     library_focus(to>gone?to-1:to);
 }
-static int bring_n,bring_add,bring_full;            /* recipes of the safety copy that a file from a computer lacks (recfile.h) */
 static void persist_library(void *arg)
 {
     (void)arg;
     persist_due=api->card_busy()!=0;
     if(persist_due)return;
-    int bring=archive_op==OP_BRING;
-    if(bring){
-        int got=recipes_newer(api,self,&pending_library,&mono_pending,bring_add?1:-1);
-        bring_full=got==-1;
-        if(got<0){archive_job=-1;return;}
-    }
-    archive_job=recipes_write(api,self,&pending_library,bring || mono_job==2 || mono_job==3?&mono_pending:&mono_lib)?2:-1;
+    if(archive_op==OP_RESTORE && !recipes_restore(api,self,&pending_library,&mono_pending,0,(u32)(op_index-imported))){archive_job=-1;return;}
+    archive_job=recipes_write(api,self,&pending_library,mono_job==2 || mono_job==3?&mono_pending:&mono_lib)?2:-1;
 }
 static void library_focus(int item);
 static void collect_job_as(int state)
@@ -2797,7 +2795,6 @@ static void collect_job_as(int state)
                 if((int)held[k].index-1==op_index)
                     for(int j=0;j<LOOK_NAME;j++)held[k].name[j]=library.copies[op_index-imported].look.name[j];
         }
-        if(archive_op==OP_BRING){mono_lib=mono_pending;mono_sync();mono.count=MONO_PRESETS+(int)mono_lib.count;bring_n=0;}
         sync_copies();
         if(view.open){
             view.count=nlooks;
@@ -2825,7 +2822,7 @@ static void collect_job_as(int state)
         if(archive_op==OP_DELETE){aside_deleted(op_index);if(visit==job_visit)nav_landed(op_index);}
         if(ws_op && !drafts && (archive_op==OP_COPY || archive_op==OP_REPLACE))
             aside_saved(commit_id,commit_gen,archive_op==OP_COPY?nlooks-1:-1);
-        if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_BRING && archive_op!=OP_GROUPS && !ws_autosave){
+        if(visit && visit==job_visit && archive_op!=OP_STAR && archive_op!=OP_GROUPS && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             if(!(style.strip.on && archive_op==OP_RENAME && style.page==ST_WORKSPACE))   /* renamed from its More: still there */
                 style.page=ST_LIBRARY;
@@ -2838,7 +2835,7 @@ static void collect_job_as(int state)
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
         static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Recipes added","","Restored"};
-        *(mono_visit?&mono.message:&style.message)=state!=2?archive_op==OP_BRING && bring_full?"No room - delete some first":"Card write failed":archive_op==OP_BRING && !bring_add?"Left out":archive_op==OP_GROUPS?grp_said:archive_op==OP_DELETE && del_said?del_said:done[archive_op];
+        *(mono_visit?&mono.message:&style.message)=state!=2?"Card write failed":archive_op==OP_GROUPS?grp_said:archive_op==OP_DELETE && del_said?del_said:done[archive_op];
     }
     ws_autosave=ws_op=0;
     del_to=NAV_NONE;del_said=0;
@@ -2912,7 +2909,7 @@ static void queue_library(int op)
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         struct studio_copy *c=&pending_library.copies[c0];
         char name[LOOK_NAME+1];
-        nav_came(&pending_library,c0);
+        c->changed=c->loaded!=0;
         for(int j=0;j<=LOOK_NAME;j++)name[j]=c->look.name[j];
         c->look=style.draft;
         for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
@@ -2929,8 +2926,7 @@ static void queue_library(int op)
         if(same_name(pending_library.copies[c0].look.name,shelf_names[at])){
             style.page=ST_LIBRARY;style.renaming=0;style.message="Name unchanged";return;
         }
-        nav_came(&pending_library,c0);
-        nav_renamed(&pending_library,library.copies[c0].look.name,pending_library.copies[c0].look.name);
+        gr_rename(&pending_library.gr,GK_RECIPE,library.copies[c0].look.name,pending_library.copies[c0].look.name);
         pending_library.copies[c0].saved=recipes_next();
     }else if(op==OP_DELETE){
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
@@ -2951,10 +2947,7 @@ static void queue_library(int op)
         for(int j=c0;j+1<STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
         pending_library.fav[STUDIO_COPIES-1]=0;
     }else if(op==OP_RESTORE){
-        int was=c0>=0 && c0<(int)library.count?came_find(&library,library.copies[c0].look.name):-1;
-        if(was<0){style.message="Not a saved copy";return;}
-        pending_library.copies[c0]=library.came[was];pending_library.copies[c0].saved=recipes_next();
-        pending_library.blends[c0].on=0;
+        if(c0<0 || c0>=(int)library.count || !library.copies[c0].loaded){style.message="Not a saved copy";return;}
     }else if(op!=OP_GROUPS)*colour_fav(&pending_library,at)^=1;
     if(op!=OP_STAR)fav_sync(&pending_library);
     archive_op=op;op_index=at;job_visit=visit;archive_job=1;
@@ -4734,14 +4727,14 @@ static int library_open(u32 k, int nodest)
     view.open = 0;
     style.editing = -1;
 
-    if (!shelf_open(&view, (int)k, BANK_STARTERS, !nodest && held[k].index ? held[k].index - 1 : -1))
+    if (!shelf_open(&view, (int)k, 1, !nodest && held[k].index ? held[k].index - 1 : -1))
         return 0;
     if(studio_on){
         view.count=nlooks;                  /* the shelf's own limit is 10 */
         view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
         view.cursor=view.applied>=0?view.applied:colour_first();
         style.page=ST_LIBRARY;style.message=0;
-        style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
+        style.lib_item=nlooks?view.cursor:LR_NEW;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
         if(land_item){style.lib_item=land_item;lib_tab_build(land_item);}   /* round 28: the stock mode in force */
         land_item=0;
         collect_job();
@@ -5054,24 +5047,54 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
 #define BOOT_NAMES 32
 static char (*boot_names)[13];
 static u32 boot_count;
+#define BOOT_REC 20                         /* RECIPES: the files of recfile.h, nine DAMAGED, and room for a few of others' */
+static char (*boot_rec)[OMK_NAME_MAX];
+static u32 boot_rec_count;
 
 static int boot_absent(const char *path)
 {
-    for (u32 i = 0; i < boot_count; i++) {
+    u32 in = 0, n = boot_count;
+
+    while (path[in] && path[in] != '/')
+        in++;
+    in = path[in] ? in + 1 : 0;             /* RECIPES/NAME: the folder's own list */
+    if (in)
+        n = boot_rec_count;
+    for (u32 i = 0; i < n; i++) {
+        const char *b = in ? boot_rec[i] : boot_names[i];
         u32 k = 0;
-        while (k < 12 && boot_names[i][k] && boot_names[i][k] == path[k])
+        while (b[k] && b[k] == path[in + k])
             k++;
-        if (boot_names[i][k] == path[k])    /* both ended (names are at most 12 characters and a NUL) */
+        if (b[k] == path[in + k])
             return 0;
     }
-    return 1;
+    return in && n >= BOOT_REC ? 0 : 1;     /* more than fit: not known */
+}
+
+static int film_applied(u32 id)            /* a Colour Profile's settings are on that film */
+{
+    for (u32 k = 0; k < PROFILES; k++)
+        if (prof[k].film == id)
+            return 1;
+    return 0;
 }
 
 static void boot_list(void)
 {
-    if (!api->file_list || !(boot_names = api->alloc(self, BOOT_NAMES * 13)))
+    const void *t = 0;
+    u32 size = 0;
+
+    folder = rec_folder = 0;
+    if (!api->svc_find || api->svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &t, &size) || size < sizeof(omk_folder))
+        api->log(self, OMK_LOG_WARN, "no folder service: no recipes and no film looks");
+    else
+        folder = rec_folder = t;
+    rec_film_used = film_applied;
+    if (!api->file_list || !folder || !(boot_names = api->alloc(self, BOOT_NAMES * 13 + BOOT_REC * OMK_NAME_MAX)))
         return;
+    boot_rec = (char (*)[OMK_NAME_MAX])boot_names[BOOT_NAMES];
     boot_count = api->file_list(self, "*.*", boot_names, BOOT_NAMES);
+    boot_rec_count = folder->list(self, RF_FOLDER, "*.*", boot_rec, BOOT_REC);
     if (boot_count < BOOT_NAMES)
         rec_absent = boot_absent;
 }
@@ -5082,7 +5105,8 @@ static void boot_list_done(void)
     if (boot_names)
         api->free(self, boot_names);
     boot_names = 0;
-    boot_count = 0;
+    boot_rec = 0;
+    boot_count = boot_rec_count = 0;
 }
 
 static int boot_there(const char *path)
@@ -5101,17 +5125,10 @@ static int strip_ui(void)
 static void load_films(void)
 {
     static char names[FILM_MAX][OMK_NAME_MAX];
-    const void *t = 0;
-    u32 size = 0;
 
     lib_film_at = -1;
-    if (!api->svc_find || !api->cfg_bool(self, "films", 1))
+    if (!folder || !api->cfg_bool(self, "films", 1))
         return;
-    if (api->svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &t, &size) || size < sizeof(omk_folder)) {
-        api->log(self, OMK_LOG_WARN, "no folder service: no film looks");
-        return;
-    }
-    folder = t;
     films_n = film_list((const char (*)[FILM_FILE_NAME])names, folder->list(self, FILM_FOLDER, "*.ISP", names, FILM_MAX),
                         films);
     film_looks = strip_ui() ? films_n : 0;  /* the old panels have no list for them */
@@ -5220,10 +5237,7 @@ static void load_looks(void)
 
     looks = looks_mem;
     studio_on = 1;
-    for (bank_n = 0; bank_n < BANK_STARTERS; bank_n++) {
-        bank_starter(bank_n, &bank_recipes[bank_n]);
-        bank_from[bank_n] = 0;
-    }
+    bank_n = 0;
     if (buf) {
         folder_looks(buf);
         api->free(self, buf);
@@ -5240,7 +5254,6 @@ static void load_looks(void)
     ph_find_service();
     sync_copies();
     mono_sync();
-    bring_n = archive_writable ? recipes_newer(api, self, &library, &mono_lib, 0) : 0;
     /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed under
        Settings, never asked. Kept across power-off (late_read) */
     style.home[0] = style.home[1] = home_kept[0] = home_kept[1] = HOME_DEFAULT;
@@ -5261,8 +5274,8 @@ static void load_looks(void)
                                                (core.stills_fx version 3), not the planner - stills only, with the other
                                                stills-only effects ([CADCOLOR] effects = on) */
     mono_effects_on = ws_effects_on;
-    api->log(self, OMK_LOG_INFO, "%u colour and %u monochrome recipes, %d missing from the file; %d to add; Studio %s",
-             library.count, mono_lib.count, bring_n, imported, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
+    api->log(self, OMK_LOG_INFO, "%u colour and %u monochrome recipes; %d to add; Studio %s",
+             library.count, mono_lib.count, imported, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 
 /* Studio's palette and homes, off the photo path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the

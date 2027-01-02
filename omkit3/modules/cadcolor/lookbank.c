@@ -35,22 +35,6 @@ int bank_kind(const u8 *b, u32 len)
     return lb_magic(b, "OM3P") ? BANK_OM3 : lb_magic(b, "EP7B") ? BANK_EP7 : BANK_UNKNOWN;
 }
 
-/* The starters as lines of RECIPES.TXT: made by tools/mkstarters.cjs from LookLab's own */
-static const char *const starters[BANK_STARTERS] = {
-#include "starters.h"
-};
-
-void bank_starter(int i, struct recipe *r)
-{
-    static struct pn_note n;                /* static: the core task's stack */
-    u32 len = 0;
-
-    while (starters[i][len])
-        len++;
-    pn_read(starters[i], len, &n);
-    pn_recipe(&n, r);
-}
-
 /* n bytes read and dropped (the API has no seek). 1 - all there */
 static int lb_skip(const omk_api *api, omk_file *f, u32 n)
 {

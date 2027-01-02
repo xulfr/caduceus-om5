@@ -588,7 +588,7 @@ static void su_mark_of(struct display_list *d,const struct studio_style *s,const
     }
 }
 /* ---- the groups and the films in the lists (struct nav_view) ---- */
-static int su_state(const struct studio_style *s,int it){return s->nav&&it>=0&&it<s->colour_count?s->nav->state(it):0;}
+static int su_state(const struct studio_style *s,int it){return s->nav&&it>=0?s->nav->state(it):0;}
 static int su_in(const struct studio_style *s,int it,int set){return s->nav&&s->nav->in(it,set);}
 static int su_changed(const struct studio_style *s,int it){return (su_state(s,it)&3)==2;}
 /* A recipe's name with its marks, in the middle of x (or from it, left: 1) */
@@ -651,7 +651,7 @@ static const char *su_item_words(const struct studio_style *s,int it)
     int st=su_state(s,it);
     b[0]=0;
     if(st&3){
-        ln_put(b,48,&n,st&4?"Came with its film":"OM Kit film");
+        ln_put(b,48,&n,st&4?"Loaded recipe":"OM Kit film");
         if((st&3)==2)ln_put(b,48,&n,", edited");
     }else ln_put(b,48,&n,lib_src_words(src));
     if(!s->nav){if(fav&&fav[at])ln_put(b,48,&n,n?", favourite":"Favourite");}
@@ -670,8 +670,8 @@ static void su_tabs(struct display_list *d,const struct studio_style *s,int y)
 {
     static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Stock","Art","Film","Add recipes"};
     const struct strip_ui *u=&s->strip;
-    int state=su_state(s,s->lib_item),back=(state&3)==2;       /* a film or an import that was changed goes back to what it was */
-    const char *const n[SO_COUNT]={"New from this","Rename","Groups",back?"Restore":state==1?"Remove":"Delete","Photo","Add recipes","Settings"};
+    int state=su_state(s,s->lib_item),back=(state&3)==2;       /* a film or a loaded recipe that was changed goes back to what it was */
+    const char *const n[SO_COUNT]={"New from this","Rename","Groups",back?"Restore":state?"Remove":"Delete","Photo","Add recipes","Settings"};
     int from_=u->sub==SB_PART,x=50,add=!from_&&s->lib->tab==LT_ADD,o=u->sub==SB_OPTIONS?u->opt:-1,a=0,b=0;      /* Add: no list of the dial's, a turn goes back */
     g_dial_sign(d,18,y-6,0,T_CREAM);
     if(!add&&s->nav){                       /* the groups, a line, then the four lists; as many words as fit round the one shown */
@@ -796,10 +796,11 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
         if(none)return "Not saved yet: change something first.";
         if((g==SI_RENAME||g==SI_DELETE||g==SI_FAV)&&s->page==ST_LIBRARY&&s->lib&&s->lib->tab>=LT_FILM)return "Not one of your recipes yet: OK adds it.";
-        if(su_state(s,s->lib_item)&&g==SI_RENAME)return "A film keeps its name. New from this makes one you can name.";
+        if(su_state(s,s->lib_item)&&g==SI_RENAME)return "It keeps its name. New from this makes one you can name.";
         if(g==SI_ADD&&s->lib&&s->lib->tab==LT_ADD)return "You are in it: OK adds the one shown.";
-        if(s->lib_item<0&&g!=SI_ADD)return "Not for a new recipe.";
-        return "RECIPES.TXT on this card is read only.";
+        if(g==SI_ADD)return "Nothing to add: all your recipes are in the lists.";
+        if(s->lib_item<0)return "Not for a new recipe.";
+        return "The recipe file on this card is read only.";
     }
     switch(g){
     case SI_NEW:b[0]=0;ln_put(b,64,&n,"A copy to edit. ");ln_put(b,64,&n,name);ln_put(b,64,&n," is not changed.");return b;
@@ -807,8 +808,8 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     case SI_RECIPE:return "Its colours, curve and settings on one screen.";
     case SI_FAV:return "Favourites, or a group you name. It stays in this list too.";
     case SI_RENAME:return "Give it another name.";
-    case SI_ADD:return "The starters, and looks from an OM-3 or E-P7 card.";
-    case SI_DELETE:{int st=su_state(s,s->lib_item);return (st&3)==2?"Back to how it came. Asks first.":st==1?"Takes this film off the lists. Asks first.":"Takes it out of your recipes. Asks first.";}
+    case SI_ADD:return "What you removed, and looks from an OM-3 or E-P7 card.";
+    case SI_DELETE:{int st=su_state(s,s->lib_item);return (st&3)==2?"Back to how it came. Asks first.":st?"Takes it off the lists. Asks first.":"Takes it out of your recipes. Asks first.";}
     default:return "The profiles recipes go to, and Studio's colours.";
     }
 }
@@ -1853,7 +1854,7 @@ static void strip_screen(struct display_list *d,const struct studio_style *s)
 {
     static struct recipe v;
     static const char *const cp[3]={"Colour Profile 1","Colour Profile 2","Colour Profile 3"},*const mp[3]={"Mono Profile 1","Mono Profile 2","Mono Profile 3"},
-                      *const yes[2]={"Keep it","Delete"},*const off[2]={"Keep it","Remove"},*const undo[2]={"Keep my changes","Restore"},*const bring[2]={"Add them","Leave out"};
+                      *const yes[2]={"Keep it","Delete"},*const off[2]={"Keep it","Remove"},*const undo[2]={"Keep my changes","Restore"};
     static char q[40];
     const struct strip_ui *u=&s->strip;
     int mono=u->kind==SK_MONO,lib=s->page==ST_LIBRARY,t=mono&&s->mono_ui?s->mono_ui->tool:s->ws_tool,n=0;
@@ -1867,22 +1868,17 @@ static void strip_screen(struct display_list *d,const struct studio_style *s)
     if(s->photo_cover)su_cover(d);
     if(s->photo_note){su_box(d,48,12,display_advance(14,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,29,14,300,T_CREAM,s->photo_note);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_foot(d,&su_back_key,1);return;}
-    if(u->sub==SB_BRING&&u->bring<0){
+    if(u->sub==SB_BRING){
         static const char *const ok[1]={"OK"};
         static char say[96];
         say[0]=0;ln_put(say,96,&n,u->bring==-1?"These are from the safety copy. A save keeps your file as ":"Some mixes open as plain recipes. A save keeps your file as ");
         ln_put(say,96,&n,u->kept);ln_put(say,96,&n,".");
-        su_ask(d,s,u->bring==-1?"RECIPES.TXT is damaged":"A part of RECIPES.TXT is damaged",say,ok,1,0,"Go on");
-        su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Later",-1},1);return;
-    }
-    if(u->sub==SB_BRING){
-        q[0]=0;ln_put(q,40,&n,"Add ");ln_num(q,40,&n,u->bring,0);ln_put(q,40,&n,u->bring>1?" newer recipes?":" newer recipe?");
-        su_ask(d,s,q,"Saved in the camera after you copied RECIPES.TXT.",bring,2,u->choice,"Choose");
+        su_ask(d,s,u->bring==-1?"CAMERA.TXT is damaged":"A part of CAMERA.TXT is damaged",say,ok,1,0,"Go on");
         su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Later",-1},1);return;
     }
     if(u->sub==SB_DELETE){
         const char *name=mono?(s->mono_names?s->mono_names[strip_at(s->lib_item-s->colour_count,MONO_MAX)]:""):s->colour_names[strip_at(s->lib_item,s->colour_count)];
-        int back=!mono&&su_changed(s,s->lib_item),hide=!mono&&su_state(s,s->lib_item)==1;
+        int back=su_changed(s,s->lib_item),hide=(su_state(s,s->lib_item)&3)==1;
         q[0]=0;ln_put(q,40,&n,back?"Restore ":hide?"Remove ":"Delete ");ln_put(q,40,&n,name);ln_put(q,40,&n,"?");
         su_ask(d,s,q,back?"Your changes to it are lost.":hide?"It goes off the lists. Add recipes brings it back.":"A profile using it keeps its settings.",back?undo:hide?off:yes,2,u->choice,"Choose");
         su_foot(d,&su_back_key,1);return;

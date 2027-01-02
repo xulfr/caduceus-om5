@@ -4,3 +4,4 @@
 *.mjs text eol=lf
 *.py text eol=lf
 *.BIN binary
+omkit3/modules/cadcolor/IMPORT.TXT -text

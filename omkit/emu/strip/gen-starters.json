@@ -1,4 +1,4 @@
-{"name": "gen-starters", "about": "A new card, no recipe file: ten colour and six black and white recipes; the first change makes the folder and the file", "recipes": false,
+{"name": "gen-starters", "about": "A release's card: the ten colour and six black and white recipes of its IMPORT.TXT; one taken off the list, which makes the CAMERA.TXT (D463)", "recipes": false,
  "steps": [
   ["turn:sub+3", {"kind": 0, "item": 0}],
   ["right", {}],
@@ -27,6 +27,6 @@
   ["delete", {"sub": 5}],
   ["sub-1", {"choice": 1}],
   ["ok", {"sub": 0}],
-  ["wait:3000", {"copies": -1, "job": 0, "message": "Deleted"}],
+  ["wait:3000", {"copies": 0, "job": 0, "message": "Removed. Add recipes brings it back."}],
   ["menu", {"visit": 0}]
  ]}

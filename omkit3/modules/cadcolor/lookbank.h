@@ -21,10 +21,6 @@
 #define BANK_ISO 176                                /* FILMISO.BIN (D234) */
 enum bank_kind { BANK_UNKNOWN, BANK_OM3, BANK_EP7 };
 
-/* Starter i (0..BANK_STARTERS-1) */
-void bank_starter(int i, struct recipe *r);
-
-
 /* Whose file it is, by its first bytes */
 int bank_kind(const u8 *buf, u32 len);
 /* The service for the other cameras' folders, 0 without it: then a path there opens nothing */

@@ -1,0 +1,18 @@
+# Caduceus recipes 1, save 0
+Caduceus Soft Warm: )(E}kCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I
+Caduceus Soft Natural: XgCaBCx!)!J5iSe!h]R%Qm@LQQag$[Spf=
+Caduceus Golden Hour: KVo^[Cv>GiI:Ug--5/V<3O0RY5&8m!QnWLY
+Caduceus Bold Colour: q]Mj&CxXm=D][@cTu%C6IN$x2i&/q.A&w:k
+Caduceus Kodachrome64: ?]@dkYsQepi0}BwV[5eKCvEI^00
+Caduceus CineStill800: ?YxmJC2@)zI)LNTlO>%LIN]*?go40XvYn+@
+Caduceus Velvia 50: 1sQ-)CxWX=tDo<7+qp]<JmfqToD)eyqMfu<
+Caduceus Provia 100F: W3e1zCxWX4I[g%Q.-PSEIO?0l.(u7EA&w:k
+Caduceus Cool Pastel: zDsl4C8g]%D{+JSTgL)xIk)OAVB.q]LbN<I
+Caduceus Superia 400: =nA7PCzp)dJ66hejg^F}J4g<cd(az%QnU<c
+Caduceus-BW Neutral: S-Gf400000000000000000000
+Caduceus-BW Red Filter: oeV>N00031000000000000000
+Caduceus-BW Yellow Sky: nIZwF00000000000000000000
+Caduceus-BW Sepia Print: :.y!S0rAc1@@r310000000000
+Caduceus-BW Grain Std: t@.(^00if3000000000000000
+Caduceus-BW Hard Mono: GdNcb009c4@Si900000000000
+# End: 16 recipes

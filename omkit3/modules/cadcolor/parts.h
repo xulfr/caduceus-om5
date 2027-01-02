@@ -44,7 +44,7 @@ static int np_place(int item){for(int s=1;s<np.n;s++)if(np.src[s]==item)return s
 static int np_film_item(u32 id)             /* the film or the import with this id, -1 */
 {
     for(int k=0;id && k<film_looks;k++)if(films[k].id==id)return nav_find(GK_FILM,films[k].name,0);
-    for(int i=imported;id && i<nlooks;i++)if(nav_state(i)&IT_IMPORT && film_id_get(copy_x[i-imported]+RX_FILM)==id)return i;
+    for(int i=imported;id && i<nlooks;i++)if(colour_film[i]==LF_FILM && copy_film[i-imported]<0 && film_id_get(copy_x[i-imported]+RX_FILM)==id)return i;
     return -1;
 }
 static int np_find(int part,const struct recipe *v)
@@ -82,7 +82,7 @@ static void np_sync(void)                   /* before a frame of the page, and b
     int from;
     np.n=1;np.src[0]=-1;
     if(mono_visit){
-        for(int i=MONO_PRESETS;i<mono.count;i++)np.src[np.n++]=(short)(nlooks+i);
+        for(int i=MONO_PRESETS;i<mono.count;i++)if(!nav_gone(nlooks+i))np.src[np.n++]=(short)(nlooks+i);
         for(int p=0;p<NP_COUNT;p++)np.from[p]=np_mono_find(p);
         return;
     }

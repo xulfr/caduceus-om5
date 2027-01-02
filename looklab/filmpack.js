@@ -1,5 +1,5 @@
 // A film's colour tables in a line of text (docs/FORMATS.md, "A film in the file"): what a recipe made on a LUT carries in
-// RECIPES.TXT, so that it is one thing with its white balance, grain and the rest, and what LookLab holds OMKit's presets in.
+// a recipe file, so that it is one thing with its white balance, grain and the rest, and what LookLab holds OMKit's presets in.
 // Nothing is lost: the camera unpacks the same 5064 bytes (omkit3/modules/cadcolor/filmpack.c).
 'use strict';
 

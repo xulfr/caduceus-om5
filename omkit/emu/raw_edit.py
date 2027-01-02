@@ -154,8 +154,8 @@ def run(a, name, write_at):
     folder = a.build / 'card-camera-debug'
     if name == 'effects':
         folder = Path(shutil.copytree(folder, out / 'card'))
-        (folder / 'OMKIT/CADCOLOR').mkdir(exist_ok=True)
-        subprocess.run(['node', HERE / 'look_file.cjs', 'effects', folder / 'OMKIT/CADCOLOR'], check=True)
+        (folder / 'OMKIT/RECIPES').mkdir(exist_ok=True)
+        subprocess.run(['node', HERE / 'look_file.cjs', 'effects', folder / 'OMKIT'], check=True)
         ini = folder / 'OMKIT/OMKIT.INI'
         ini.write_text(ini.read_text().replace('effects = off', 'effects = on'))
     if name == 'after-photo':

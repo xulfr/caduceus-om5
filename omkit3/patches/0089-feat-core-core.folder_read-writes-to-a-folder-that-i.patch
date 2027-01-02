@@ -1,0 +1,184 @@
+From c594f9e1d8abb0430fd74ceff0ba1b9778e44efd Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Sat, 2 Jan 2027 13:13:49 +0000
+Subject: [PATCH] feat(core): core.folder_read writes to a folder that is no
+ module's
+
+Version 2 of the service: create and remove. For files that the user is to find, copy and delete on a computer, away from
+the modules' own files. Another module's folder stays read only.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMpdw3kJQCkLid2z9bM
+---
+ docs/sdk.md                  |  9 ++++---
+ src/core/api.c               | 51 +++++++++++++++++++++++++++++++++++-
+ src/sdk/include/omk_folder.h | 14 +++++++---
+ tests/host/test_mod.c        | 24 +++++++++++++++++
+ 4 files changed, 91 insertions(+), 7 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 6043738..acf652e 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -440,16 +440,19 @@ The service needs no other module: without `CREATPRF` and `FILMLOOK` `core` puts
+ the screen it needs at the first `begin`. `begin` answers 0 also when that did not work (the log says why); every `draw`
+ then answers -4. A sample owner: `src/platform/om5m2/fw1100/ext/drawx/`.
+ 
+-### 4.14d. Another module's folder, read only (`core.folder_read`)
++### 4.14d. Another module's folder, and a shared one (`core.folder_read`)
+ 
+ A module's files are in its own folder ([4.5](#45-files-in-the-module-folder)). For a format two modules share, `core` offers the service
+-`core.folder_read` (`omk_folder.h`, version 1): the files of a named folder of `OMKIT\`, for reading only, so the card
+-holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was made for.
++`core.folder_read` (`omk_folder.h`, version 2): the files of a named folder of `OMKIT\`, for reading, so the card
++holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was made for. A folder that has no module's
++name can be written to as well: files that the user is to find, copy and delete.
+ 
+ | Function | Where | Meaning |
+ |---|---|---|
+ | `list(m, folder, pattern, names, max)` | init or core task | as `file_list_long`, of `folder` (an 8.3 name without extension); 0 when it is not there - it is never made |
+ | `open(m, folder, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
++| `create(m, folder, name)` | core task | since 2: the file for `file_write` and `file_close`, emptied, its folder made; 8.3 names only. 0 - another module's folder, or no card writes now |
++| `remove(m, folder, name)` | core task | since 2: 0 - the file is not there any more; -1 - not done |
+ 
+ ### 4.14e. A picture of the card under a drawing (`core.photo`)
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index a4295df..0858502 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -232,7 +232,56 @@ static omk_file *folder_open(omk_mod *m, const char *folder, const char *name)
+     return lfn ? drv_fopen_long(path, "r") : drv_fopen(path, "r");
+ }
+ 
+-static const omk_folder folder_svc = {OMK_FOLDER_VERSION, sizeof(omk_folder), folder_list, folder_open};
++/* The path of a file to change in a folder that no other module has the name of, 0; -1 - not to be written, or not now */
++static int folder_mine(omk_mod *m, const char *folder, const char *name, char dir[13], char path[OMK_PATH_MAX])
++{
++    char n[13];
++    u32 i, k;
++
++    if (!m || !folder || !name || omk_name83(dir, folder, 0) || omk_name83(n, name, 1) || omk_path(path, dir, n))
++        return -1;
++    for (i = 0; i < modules_count(); i++) {
++        for (k = 0; dir[k] && dir[k] == module_at(i)->name[k]; k++)
++            ;
++        if (module_at(i) != m && dir[k] == module_at(i)->name[k]) {
++            log_printf(OMK_LOG_WARN, "%s: %s\\%s: the folder is a module's, read only", m->name, dir, n);
++            return -1;
++        }
++    }
++    if (!power_running() || !power_card_ok() || !drv_card_mounted())
++        return -1;
++#ifdef OMK_DEBUG
++    if (!core_card_ok())
++        return -1;
++#endif
++    return 0;
++}
++
++static omk_file *folder_create(omk_mod *m, const char *folder, const char *name)
++{
++    char dir[13], path[OMK_PATH_MAX];
++
++    if (folder_mine(m, folder, name, dir, path) || omk_dir(dir))
++        return 0;
++    drv_remove(path);                       /* as file_open: the firmware's w does not truncate */
++    return drv_fopen(path, "wb");
++}
++
++static int folder_remove(omk_mod *m, const char *folder, const char *name)
++{
++    char dir[13], path[OMK_PATH_MAX];
++    void *f;
++
++    if (folder_mine(m, folder, name, dir, path))
++        return -1;
++    drv_remove(path);
++    f = drv_fopen(path, "r");               /* the firmware's answer does not tell a missing file from one it kept */
++    if (f)
++        drv_fclose(f);
++    return f ? -1 : 0;
++}
++
++static const omk_folder folder_svc = {OMK_FOLDER_VERSION, sizeof(omk_folder), folder_list, folder_open, folder_create, folder_remove};
+ 
+ /* module.c, with the platform's offers: before any extension loads */
+ void folder_offer(void)
+diff --git a/src/sdk/include/omk_folder.h b/src/sdk/include/omk_folder.h
+index 7bd3efe..7b012f8 100644
+--- a/src/sdk/include/omk_folder.h
++++ b/src/sdk/include/omk_folder.h
+@@ -1,4 +1,5 @@
+-/* The service "core.folder_read" (core, api.c): files of another module's folder on the card, read only. A module's own
++/* The service "core.folder_read" (core, api.c): files of another module's folder on the card, read only, and since version 2 of a
++ * folder that is no module's, to write too. A module's own
+  * files are its folder's (file_open, file_list); this is for a format two modules share, so its files are on the card
+  * once: the film presets (OMKIT\FILMLOOK\*.ISP) are FILMLOOK's, and any module that knows docs/formats/isp.md can show them.
+  * Found with svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, ...).
+@@ -8,18 +9,25 @@
+  *   camera is off, asleep or gives the card to a computer.
+  * list(m, folder, pattern, names, max): as file_list_long - the number of names, in the folder's own order.
+  * open(m, folder, name): for reading, an 8.3 name or a long one as list gives it; 0 - not there. Read and closed with
+- *   file_read and file_close. */
++ *   file_read and file_close.
++ * Since version 2, for a folder whose name no module on the card has (other than the caller): files that the user is to
++ * find, copy and delete, away from a module's own.
++ * create(m, folder, name): for writing, as file_open "w" - an 8.3 name, the file starts empty, closed with file_close. The
++ *   folder is made. 0 - a module's folder, or no card writes now.
++ * remove(m, folder, name): 0 - the file is not there any more; -1 - not done. */
+ #ifndef OMK_FOLDER_H
+ #define OMK_FOLDER_H
+ #include "omk_api.h"
+ 
+ #define OMK_FOLDER_SVC "core.folder_read"
+-#define OMK_FOLDER_VERSION 1
++#define OMK_FOLDER_VERSION 2
+ 
+ typedef struct {
+     u32 version, size;
+     u32 (*list)(omk_mod *m, const char *folder, const char *pattern, char (*names)[OMK_NAME_MAX], u32 max);
+     omk_file *(*open)(omk_mod *m, const char *folder, const char *name);
++    omk_file *(*create)(omk_mod *m, const char *folder, const char *name);      /* version 2 */
++    int (*remove)(omk_mod *m, const char *folder, const char *name);
+ } omk_folder;
+ 
+ #endif
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 459fce0..f84cf18 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -514,6 +514,30 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         unlink(p);
+         snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
+         rmdir(p);
++        /* version 2: a folder that is no module's is written to */
++        f = fr->create(m, "SHARED", "a.txt");
++        CHECK(f && api->file_write(f, "one two", 7) == 7);
++        api->file_close(f);
++        f = fr->create(m, "SHARED", "A.TXT");
++        CHECK(f && api->file_write(f, "six", 3) == 3);
++        api->file_close(f);
++        f = fr->open(m, "SHARED", "A.TXT");
++        mem_set(text, 0, sizeof(text));
++        CHECK(f && api->file_read(f, text, 7) == 3 && !strcmp(text, "six"));
++        api->file_close(f);
++        CHECK(!fr->create(m, "SHARED", "A long name.TXT") && !fr->create(m, "..", "A.TXT") && !fr->create(m, 0, "A.TXT"));
++        host_unmounted = 1;
++        CHECK(!fr->create(m, "SHARED", "A.TXT") && fr->remove(m, "SHARED", "A.TXT") == -1);
++        host_unmounted = 0;
++        CHECK(!fr->remove(m, "SHARED", "A.TXT") && !fr->open(m, "SHARED", "A.TXT") && !fr->remove(m, "SHARED", "A.TXT"));
++        f = fr->create(m, m->name, "OWN.TXT");      /* the caller's own folder is not another's */
++        CHECK(f != 0);
++        api->file_close(f);
++        CHECK(!fr->remove(m, m->name, "OWN.TXT"));
++        for (u32 k = 0; k < modules_count(); k++)
++            CHECK(module_at(k) == m || (!fr->create(m, module_at(k)->name, "A.TXT") && fr->remove(m, module_at(k)->name, "A.TXT") == -1));
++        snprintf(p, sizeof(p), "%s/SHARED", host_dir);
++        rmdir(p);
+     }
+     {   /* core.card_read: a folder at the top of the card, read only; never made, no path, the card's rules */
+         const void *t = 0;
+-- 
+2.43.0
+

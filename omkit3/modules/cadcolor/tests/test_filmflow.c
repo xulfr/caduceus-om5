@@ -27,7 +27,7 @@ static omk_file *folder_open(omk_mod *m,const char *dir,const char *name){
     for(int i=0;i<FILMS;i++)if(film_there[i] && !strcmp(name,film_names[i])){film_files[i].pos=0;return &film_files[i];}
     return NULL;
 }
-static const omk_folder folder_fake={OMK_FOLDER_VERSION,sizeof(omk_folder),folder_list,folder_open};
+static const omk_folder folder_fake={OMK_FOLDER_VERSION,sizeof(omk_folder),folder_list,folder_open,0,0};
 static int find_fake(omk_mod *m,const char *name,u32 v,const void **t,u32 *size){
     (void)m;
     if(no_service || strcmp(name,OMK_FOLDER_SVC) || v>OMK_FOLDER_VERSION)return -1;
@@ -43,7 +43,7 @@ static void reboot(void){                    /* the module loaded again on the c
     memset(prof,0,sizeof(prof));memset((void *)stepped,0,sizeof(stepped));memset(tab_item,-100,sizeof(tab_item));
     for(int i=0;i<LIB_TABS_ALL;i++)tab_item[i]=-100;
     memset(grp_last,0,sizeof(grp_last));grp_open=SK.adding=0;
-    load_looks();late_state=2;ws_autosave_on=1;
+    folder=no_service?0:&folder_fake;rec_folder=&rf_fake;load_looks();late_state=2;ws_autosave_on=1;
 }
 /* The library as RECIPES.TXT holds it: none, one kind or the other */
 static void empty_card(void){file_text(F_TXT,NO_RECIPES);files[F_BAK].len=0;reboot();CHECK(archive_writable && !library.count && !mono_lib.count);}
@@ -53,17 +53,15 @@ static void film(int i){tab(films[i].mono?LT_MONO:LT_COLOUR);side(lib_find(&lib,
 
 static void tabs_flow(void){                 /* D431: a film is in Colour or Mono, from A to Z with the other recipes */
     static const int order[]={LT_COLOUR,LT_MONO,LT_ART,LT_CAMERA};
-    CHECK(bank_n==BANK_STARTERS && film_looks==3 && imported==FILM(3) && nlooks==imported);
+    CHECK(!bank_n && film_looks==3 && imported==FILM(3) && nlooks==imported);
     EQ(place_of("MYSTOCK"),FILM(0));EQ(place_of("Tri-X 400"),FILM(2));CHECK(!strcmp(shelf_names[FILM(1)],"Portra 400"));
-    for(int i=0;i<BANK_STARTERS;i++)for(int k=0;k<3;k++)CHECK(strcmp(shelf_names[i],films[k].name));     /* one Portra 400 (D291) */
     open_visit();
     CHECK(film_opens==0);                                 /* no file read before a film is looked at */
     EQ(lib.tab,LT_COLOUR);EQ(style.lib_item,FILM(0));     /* no recipe yet: on what there is to pick from */
     EQ(lib.n,3);EQ(lib.row[0],LR_NEW);EQ(lib.row[1],FILM(0));EQ(lib.row[2],FILM(1));
     for(int i=1;i<4;i++){rear(1);EQ(lib.tab,order[i]);}
     tab(LT_MONO);EQ(lib.n,2);EQ(lib.row[1],FILM(2));
-    tab(LT_ADD);EQ(lib.n,BANK_STARTERS+MONO_PRESETS);snapshot("add_list");
-    for(int r=0;r<lib.n;r++)CHECK(lib_src_cb(lib.row[r])==LS_STARTER);
+    CHECK(!(SK.can>>SI_ADD&1));              /* nothing to add */
     for(int r=0;r<3;r++){EQ(nav_state(FILM(r)),IT_CAME);CHECK(lib_src_cb(FILM(r))==LS_FILM);}
     film(0);CHECK(!mono_visit);snapshot("films");
     CHECK((SK.can>>SI_FAV&1) && (SK.can>>SI_NEW&1) && (SK.can>>SI_DELETE&1) && !(SK.can>>SI_RENAME&1));
@@ -191,7 +189,7 @@ static void mono_film_flow(void){
     disk_matches();K(OMK_KEY_MENU);rest();
 }
 static void film_base_flow(void){                /* Start from a film, blend with one: the larger share's film */
-    open_visit();to_lists();add_to(1);K(OMK_KEY_DOWN);tile(NP_ALL);from_item(FILM(1));EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
+    open_visit();to_lists();tab(LT_COLOUR);side(-99);EQ(sk_item(),LR_NEW);K(OMK_KEY_DOWN);tile(NP_ALL);from_item(FILM(1));EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
     CHECK(film_id_get(live_now.x+RX_FILM)==films[1].id && last_block_on);
     resolve(FILM(2),&wsd.b);wsd.blend=FILM(2);      /* as a recipe saved with a blend has it: Studio makes none any more (D462) */
     struct recipe v;
@@ -260,8 +258,8 @@ static void groups_flow(void){
 static void mono_gone_flow(void)             /* a black and white recipe deleted: said, and the next one shown */
 {
     int n=(int)mono_lib.count;
-    open_visit();to_lists();add_to(nlooks+4);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();to_lists();rest();
-    tab(LT_MONO);EQ((int)mono_lib.count,n+1);mono_look_to(MONO_PRESETS+n);K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
+    mono_lib.copies[n]=mono_presets[4];mono_lib.count++;mono_sync();CHECK(recipes_write(api,NULL,&library,&mono_lib));
+    open_visit();to_lists();tab(LT_MONO);EQ((int)mono_lib.count,n+1);mono_look_to(MONO_PRESETS+n);K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
     EQ((int)mono_lib.count,n);CHECK(!SK.sub&&!strcmp(mono_visit?mono.message:style.message,"Deleted"));
 }
 static int waits;
@@ -294,26 +292,65 @@ static void absent_flow(void){              /* the folder without a file a recip
     K(OMK_KEY_MENU);rest();
     film_there[0]=1;no_service=1;reboot();CHECK(!film_looks && lib_film_at<0 && nlooks==bank_n+(int)library.count);
     open_visit();tab(LT_COLOUR);rear(1);EQ(lib.tab,LT_MONO);rear(-1);   /* no Film list */
-    tab(LT_ADD);EQ(lib.n,BANK_STARTERS+MONO_PRESETS);tab(LT_COLOUR);EQ(lib.n,1+(int)library.count);
+    tab(LT_COLOUR);EQ(lib.n,1+(int)library.count);
     K(OMK_KEY_MENU);rest();no_service=0;
     ui_ini="classic";reboot();CHECK(!film_looks && films_n==3 && imported==bank_n);ui_ini="strip";
 }
-/* A recipe that brought its film (D433): among the films; changed it keeps its name, and Restore gives it back as it came, also after a restart */
-static void import_flow(void){
-    static char t[4096];static struct studio_copy came;
+/* The loaded file (D463): its recipes in the lists with the camera's own. Changed, the camera's version stands in the place and the name of
+ * the loaded one, in a file of its own, whole; Restore, Remove and Add recipes as with a film; each file goes without the other */
+static void yes(void){K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();K(OMK_KEY_OK_UP);}
+static int mine(const char *name){char t[40];snprintf(t,sizeof(t)," %s: ",name);files[F_TXT].data[files[F_TXT].len]=0;return strstr((char *)files[F_TXT].data,t)!=0;}
+static int copy_at(const char *name){for(u32 i=0;i<library.count;i++)if(!strcmp(library.copies[i].look.name,name))return C((int)i);return -1;}
+static void loaded_flow(void){
+    static char t[8192];static struct studio_copy came;static struct omk_file loaded;
+    struct mono_look bw;int film_at_place;
     if(visit)leave_menu();
-    snprintf(t,sizeof(t),"# Caduceus recipes 2, save 1\r\n%s\r\n%s\r\n# End: 1 recipes\r\n",film_line,film_recipes[0].line);
-    file_text(F_TXT,t);files[F_BAK].len=0;reboot();EQ(library.count,1);came=library.copies[0];
-    open_visit();to_lists();EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);look(C(0));in_group(0);
-    CHECK((SK.can>>SI_RENAME&1) && (SK.can>>SI_DELETE&1));snapshot("import");K(OMK_KEY_INFO);snapshot("import_card");K(OMK_KEY_MENU);
-    EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);
-    K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,1);EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);EQ(library.came_n,1);CHECK(copy_same(&library.came[0],&came));
-    act(SI_RENAME);K(OMK_KEY_OK);sk_name_from(draft_name,"Teal");K(OMK_KEY_OK);rest();if(sk_ack)K(OMK_KEY_OK);CHECK(named(C(0),"Teal"));EQ(nav_in(C(0),0),1);EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);disk_matches();
-    leave_menu();reboot();EQ(nav_state(C(0)),IT_CHANGED|IT_IMPORT);
-    open_visit();to_lists();look(C(0));act(SI_DELETE);snapshot("import_restore");K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);rear(1);K(OMK_KEY_OK);rest();
-    EQ(library.count,1);EQ(sk_item(),C(0));CHECK(copy_same(&library.copies[0],&came) && named(C(0),"Teal"));EQ(nav_state(C(0)),IT_CAME|IT_IMPORT);EQ(nav_in(C(0),0),1);disk_matches();K(OMK_KEY_OK_UP);
-    act(SI_DELETE);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,0);EQ(library.came_n,0);EQ(library.gr.n,0);     /* as it came: Delete */
-    K(OMK_KEY_OK_UP);leave_menu();
+    snprintf(t,sizeof(t),"# Caduceus recipes 2, save 0\r\n%s\r\n%s\r\n%s\r\n%s\r\n%s\r\n# End: 4 recipes\r\n",film_line,"Caduceus Golden Hour: Yt6UQCv>GiI:Ug--5/V<3O0RY5&8m!QnWLY",
+             film_recipes[0].line,"Caduceus Soft Warm: ?o.HzCzp<bD+qCDYGn9>3m-6PSXU&zLbN<I","Caduceus-BW Red Filter: oeV>N00031000000000000000");
+    for(int i=0;i<F_COUNT;i++)files[i].len=0;
+    file_text(F_LOADED,t);loaded=files[F_LOADED];reboot();
+    EQ(library.count,3);EQ(mono_lib.count,1);CHECK(archive_writable && !files[F_TXT].len);
+    film_at_place=C(1);came=library.copies[1];bw=mono_lib.copies[0];
+    for(int i=0;i<3;i++)EQ(nav_state(C(i)),IT_CAME|IT_LOADED);
+    EQ(nav_state(nlooks+MONO_PRESETS),IT_CAME|IT_LOADED);EQ(colour_film[C(0)],LF_NONE);EQ(colour_film[C(1)],LF_FILM);
+    /* a favourite: the camera's file has its name, and no recipe */
+    open_visit();to_lists();look(C(1));in_group(0);snapshot("loaded");
+    CHECK(!(SK.can>>SI_RENAME&1) && (SK.can>>SI_DELETE&1) && !(SK.can>>SI_ADD&1));K(OMK_KEY_INFO);snapshot("loaded_card");K(OMK_KEY_MENU);
+    CHECK(files[F_TXT].len && !mine("Golden Hour") && strstr((char *)files[F_TXT].data,"# End: 0 recipes"));
+    /* changed: in its place, under its name, whole in the camera's file, its film too */
+    K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();EQ(library.count,3);EQ(nav_state(C(1)),IT_CHANGED|IT_LOADED);
+    CHECK(named(C(1),came.look.name) && mine(came.look.name) && strstr((char *)files[F_TXT].data,"# Film ") && !copy_same(&library.copies[1],&came));disk_matches();
+    leave_menu();reboot();EQ(film_at_place,C(1));EQ(nav_state(C(1)),IT_CHANGED|IT_LOADED);EQ(nav_in(C(1),0),1);
+    /* one of the photographer's own, after them */
+    open_visit();to_lists();look(C(0));front(1);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,4);EQ(nav_state(C(3)),IT_OWN);CHECK(SK.can>>SI_RENAME&1);
+    /* the loaded file gone: what was changed stays as a recipe, the rest goes; back: the same again */
+    leave_menu();files[F_LOADED].len=0;reboot();EQ(library.count,2);EQ(mono_lib.count,0);EQ(nav_state(C(0)),IT_OWN);CHECK(named(C(0),came.look.name));EQ(nav_in(C(0),0),1);
+    CHECK(film_carried_find(film_id_get(copy_x[0]+RX_FILM))!=0);
+    files[F_LOADED]=loaded;reboot();EQ(library.count,4);EQ(nav_state(C(1)),IT_CHANGED|IT_LOADED);
+    /* Restore */
+    open_visit();to_lists();look(C(1));act(SI_DELETE);snapshot("loaded_restore");yes();
+    EQ(library.count,4);EQ(sk_item(),C(1));CHECK(copy_same(&library.copies[1],&came) && named(C(1),came.look.name));EQ(nav_state(C(1)),IT_CAME|IT_LOADED);EQ(nav_in(C(1),0),1);
+    CHECK(!mine(came.look.name));disk_matches();
+    /* Remove, and back by Add recipes; after a restart too */
+    look(C(0));act(SI_DELETE);snapshot("loaded_remove");yes();EQ(library.count,4);EQ(colour_film[C(0)],LF_GONE);CHECK(lib_find(&lib,C(0))<0 && sk_item()!=C(0) && (SK.can>>SI_ADD&1));
+    leave_menu();reboot();EQ(colour_film[C(0)],LF_GONE);open_visit();to_lists();tab(LT_ADD);EQ(lib.n,1);EQ(sk_item(),C(0));CHECK(!(SK.can>>SI_DELETE&1));snapshot("loaded_add");
+    K(OMK_KEY_OK);rest();K(OMK_KEY_OK_UP);CHECK(visit);EQ(colour_film[C(0)],LF_NONE);EQ(sk_item(),C(0));CHECK(!(SK.can>>SI_ADD&1));
+    /* black and white */
+    tab(LT_MONO);EQ(mono_item,MONO_PRESETS);CHECK(!(SK.can>>SI_RENAME&1));
+    K(OMK_KEY_DOWN);tool(MT_TONE);front(1);to_lists();rest();EQ(mono_lib.count,1);EQ(nav_state(nlooks+MONO_PRESETS),IT_CHANGED|IT_LOADED);CHECK(mine("Red Filter"));
+    leave_menu();reboot();EQ(nav_state(nlooks+MONO_PRESETS),IT_CHANGED|IT_LOADED);CHECK(memcmp(mono_lib.copies[0].v,bw.v,MC_COUNT));
+    open_visit();to_lists();tab(LT_MONO);act(SI_DELETE);yes();CHECK(!memcmp(mono_lib.copies[0].v,bw.v,MC_COUNT) && !mine("Red Filter"));EQ(nav_state(nlooks+MONO_PRESETS),IT_CAME|IT_LOADED);
+    act(SI_DELETE);yes();CHECK(nav_gone(nlooks+MONO_PRESETS) && lib_find(&lib,nlooks+MONO_PRESETS)<0);snapshot("loaded_mono_gone");
+    leave_menu();reboot();open_visit();to_lists();tab(LT_ADD);EQ(sk_item(),nlooks+MONO_PRESETS);K(OMK_KEY_OK);rest();K(OMK_KEY_OK_UP);
+    CHECK(!nav_gone(nlooks+MONO_PRESETS) && mono_visit && mono_item==MONO_PRESETS);
+    /* the loaded file put there anew while it is open: Restore does not take a recipe from another one */
+    tab(LT_COLOUR);look(C(2));K(OMK_KEY_DOWN);tool(WT_COLOUR);front(2);to_lists();rest();files[F_LOADED].data[40]^=1;
+    act(SI_DELETE);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();K(OMK_KEY_OK_UP);EQ(nav_state(C(2)),IT_CHANGED|IT_LOADED);files[F_LOADED]=loaded;
+    leave_menu();
+    /* the camera's file deleted: back to the loaded one alone, its safety copy has no say */
+    CHECK(files[F_TXT].len && files[F_BAK].len);files[F_TXT].len=0;reboot();EQ(library.count,3);EQ(library.gr.n,0);for(int i=0;i<3;i++)EQ(nav_state(C(i)),IT_CAME|IT_LOADED);
+    EQ(copy_at("Soft Warm"),C(2));
+    for(int i=0;i<F_COUNT;i++)files[i].len=0;
 }
 int FILM_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
@@ -333,7 +370,7 @@ int FILM_MAIN(void){
     api=&fake;cad=&cadfake;names_on=1;
     empty_card();CHECK(studio_on && SK.on && archive_writable);
     block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();mono_gone_flow();card_flow();absent_flow();import_flow();
+    tabs_flow();remove_flow();apply_flow();parts_flow();edit_flow();mono_film_flow();film_base_flow();same_name_flow();groups_flow();mono_gone_flow();card_flow();absent_flow();loaded_flow();
     for(int i=0;i<2;i++){open_visit();to_lists();film(i);group_make(i?"Two":"One");}
     random_flow();                          /* keys at random over films and groups */
     free(film_tables);

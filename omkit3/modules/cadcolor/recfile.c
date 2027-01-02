@@ -1,17 +1,14 @@
-/* The recipe file: see recfile.h */
+/* The recipe files: see recfile.h */
 #include "recfile.h"
 #include "photonote.h"
-#include "lookbank.h"
 #include "film.h"
 #include "photocol.h"
 
 #define RF_LINE (10 + 3 + PN_LINE + 2)      /* the save, the mark, the line, CR LF */
 #define RF_MIX (2 + PN_Z85(MIX_BYTES + 2) + 2)
 #define FILM_TAG "# Film "
-#define CAME_TAG "# As it came "
 #define RF_FILMS (FILM_CARRY * (7 + LOOK_NAME + 2 + 2 + 8) + FILM_POOL / 4 * 5)
-#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS + GR_LINE + \
-                (GR_SETS + 2) * (16 + LOOK_NAME) + FILM_CARRY * (16 + RF_LINE))
+#define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS + GR_LINE + (GR_SETS + 2) * (16 + LOOK_NAME))
 #define RF_LENT (PC_NODES * (sizeof(struct pc_node) + sizeof(struct pc_lut)) + 8192)      /* a photo's (photoshow.h), and a film's file */
 static u32 rec_buf32[((RF_MAX > RF_LENT ? RF_MAX : RF_LENT) + 3) / 4];
 u8 *const rec_buf = (u8 *)rec_buf32;
@@ -34,18 +31,51 @@ void rec_used(u32 n)
 }
 
 int (*rec_absent)(const char *path);
+const omk_folder *rec_folder;
+int (*rec_film_used)(u32 id);
 
 /* What the card had when the libraries were read or last written */
 static struct {
-    u32 save, top;                          /* the file's save number; that of a later safety copy whose recipes came back */
-    u32 sum, len;                           /* RECIPES.TXT's bytes; 0, 0 no such file */
-    u8 bak_first;                           /* RECIPES.BAK is the older or damaged one: write it first (else it is the only whole) */
-    u8 ours;                                /* what is in RECIPES.TXT now is what a write that failed left of it */
-    u8 replaced;                            /* the file is a computer's: RECIPES.BAK may have newer recipes */
+    u32 save;                               /* the camera's file's save number */
+    u32 sum, len;                           /* CAMERA.TXT's bytes; 0, 0 no such file */
+    u32 from_sum, from_len;                 /* the loaded file's */
+    u32 hurt_sum, hurt_len;                 /* the damaged one's: CAMERA.TXT's or the old RECIPES.TXT's */
+    u8 bak_first;                           /* the safety copy is the older or damaged one: write it first (else it is the only whole) */
+    u8 ours;                                /* what is in CAMERA.TXT now is what a write that failed left of it */
+    u8 old;                                 /* the recipes are the old RECIPES.TXT's, not moved yet */
     u8 hurt;                                /* recipes_damaged */
     u8 kept;                                /* 1 - the copy of it is on the card; 2 - there is no name for one */
-    u8 owed, answer;                        /* it has: they are asked about (D331). This save carries the answer */
 } rf;
+
+/* path: a name in the module's folder, or FOLDER/NAME */
+static omk_file *rec_open(const omk_api *api, omk_mod *m, const char *path, const char *mode)
+{
+    char dir[9];
+    u32 n = 0;
+
+    while (path[n] && path[n] != '/')
+        n++;
+    if (!path[n])
+        return api->file_open(m, path, mode);
+    if (!rec_folder || n > 8)
+        return 0;
+    for (u32 i = 0; i <= n; i++)
+        dir[i] = i < n ? path[i] : 0;
+    return mode[0] == 'w' ? rec_folder->create(m, dir, path + n + 1) : rec_folder->open(m, dir, path + n + 1);
+}
+
+/* 1 - the file is there, an empty one too */
+static int rec_there(const omk_api *api, omk_mod *m, const char *path)
+{
+    omk_file *f;
+
+    if (rec_absent)
+        return !rec_absent(path);
+    f = rec_open(api, m, path, "r");
+    if (f)
+        api->file_close(f);
+    return f != 0;
+}
 
 int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
 {
@@ -54,7 +84,7 @@ int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
 
     if (rec_absent && rec_absent(path))
         return 0;
-    f = api->file_open(m, path, "r");
+    f = rec_open(api, m, path, "r");
     if (!f)
         return 0;
     u32 n = api->file_read(f, buf, cap), tail = n == cap ? api->file_read(f, &extra, 1) : 0;
@@ -68,14 +98,14 @@ static u32 back32[1024];                    /* 4 KB at a time (D190); only the c
 
 int rec_store(const omk_api *api, omk_mod *m, const char *path, const u8 *buf, u32 n)
 {
-    omk_file *f = api->file_open(m, path, "w");
+    omk_file *f = rec_open(api, m, path, "w");
     const u8 *back = (const u8 *)back32;
 
     if (!f)
         return 0;
     u32 w = api->file_write(f, buf, n);
     api->file_close(f);
-    if (w != n || !(f = api->file_open(m, path, "r")))
+    if (w != n || !(f = rec_open(api, m, path, "r")))
         return 0;
     u32 at = 0, got;
     while ((got = api->file_read(f, back32, sizeof(back32))) > 0) {
@@ -98,10 +128,10 @@ static u32 rf_sum(u32 h, const u8 *p, u32 n)    /* FNV-1a: only says whether a f
 }
 #define RF_SUM0 2166136261u
 
-/* 1 - RECIPES.TXT is still what was read or written last */
+/* 1 - CAMERA.TXT is still what was read or written last */
 static int rf_same(const omk_api *api, omk_mod *m)
 {
-    omk_file *f = rf.ours ? 0 : api->file_open(m, RF_FILE, "r");
+    omk_file *f = rf.ours ? 0 : rec_open(api, m, RF_FILE, "r");
     u32 h = RF_SUM0, len = 0, got;
 
     if (rf.ours)
@@ -117,8 +147,9 @@ static int rf_same(const omk_api *api, omk_mod *m)
 }
 
 /* ---- a file that cannot be read in full ---- */
-static char kept_txt[] = "DAMAGED1.TXT";
-#define KEPT_DIGIT 7
+static char kept_txt[] = RF_FOLDER "/DAMAGED1.TXT";
+#define KEPT_NAME (sizeof(RF_FOLDER))
+#define KEPT_DIGIT (KEPT_NAME + 7)
 #define KEPT_MAX 9
 
 int recipes_damaged(void)
@@ -128,10 +159,10 @@ int recipes_damaged(void)
 
 const char *recipes_kept_name(void)
 {
-    return kept_txt;
+    return kept_txt + KEPT_NAME;
 }
 
-/* The name for the copy of RECIPES.TXT (rf.sum, rf.len): the file that is one already, else the first free. 0 - none */
+/* The name for the copy of the damaged file: the file that is one already, else the first free. 0 - none */
 static int kept_find(const omk_api *api, omk_mod *m)
 {
     for (int i = 1; i <= KEPT_MAX; i++) {
@@ -139,7 +170,7 @@ static int kept_find(const omk_api *api, omk_mod *m)
         u32 h = RF_SUM0, len = 0, got;
 
         kept_txt[KEPT_DIGIT] = (char)('0' + i);
-        f = rec_absent && rec_absent(kept_txt) ? 0 : api->file_open(m, kept_txt, "r");
+        f = rec_absent && rec_absent(kept_txt) ? 0 : rec_open(api, m, kept_txt, "r");
         if (!f)
             return 1;
         while ((got = api->file_read(f, back32, sizeof(back32))) > 0) {
@@ -147,7 +178,7 @@ static int kept_find(const omk_api *api, omk_mod *m)
             len += got;
         }
         api->file_close(f);
-        if (len == rf.len && h == rf.sum) {
+        if (len == rf.hurt_len && h == rf.hurt_sum) {
             rf.kept = 1;
             return 1;
         }
@@ -155,7 +186,7 @@ static int kept_find(const omk_api *api, omk_mod *m)
     }
     rf.kept = 2;
     if (api->log)
-        api->log(m, OMK_LOG_WARN, "recipes: %s is damaged and nine others are kept already: read only", RF_FILE);
+        api->log(m, OMK_LOG_WARN, "recipes: %s is damaged and nine others are kept already: read only", rf.old ? RF_OLD : RF_FILE);
     return 0;
 }
 
@@ -166,13 +197,13 @@ static int kept_store(const omk_api *api, omk_mod *m)
 
     if (!rf.hurt || rf.kept)
         return rf.kept != 2;
-    n = rec_load(api, m, RF_FILE, rec_buf, REC_BUF);
-    if (n <= 0 || (u32)n != rf.len || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.sum ||
+    n = rec_load(api, m, rf.old ? RF_OLD : RF_FILE, rec_buf, REC_BUF);
+    if (n <= 0 || (u32)n != rf.hurt_len || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.hurt_sum ||
         !rec_store(api, m, kept_txt, rec_buf, (u32)n))
         return 0;
     rf.kept = 1;
     if (api->log)
-        api->log(m, OMK_LOG_WARN, "recipes: %s, not read in full, kept as %s", RF_FILE, kept_txt);
+        api->log(m, OMK_LOG_WARN, "recipes: %s, not read in full, kept as %s", rf.old ? RF_OLD : RF_FILE, kept_txt);
     return 1;
 }
 
@@ -248,7 +279,7 @@ struct rf_scan {
     int head, format, end;                  /* the first line is ours; its format; the last line's number, -1 none */
     u32 save;
     int good, bad, bare;                    /* bare: recipes whose + line could not be read */
-    struct studio_archive *to;              /* the groups and the recipes as they came go in there; 0 passed over */
+    struct studio_archive *to;              /* the groups go in there; 0 passed over */
     int films, over;                        /* 1 - the films in it are taken over; those that found no room */
 };
 
@@ -372,13 +403,6 @@ static int rf_next(struct rf_scan *s, struct rf_item *t)
 
                 s->bad += !got;
                 s->over += got < 0;
-            } else if (s->to && rf_word(&p, e, CAME_TAG)) {
-                if (s->to->came_n < FILM_CARRY) {
-                    int got = colour_read(p, e, &s->to->came[s->to->came_n]);
-
-                    s->to->came_n += got;
-                    s->bad += !got;
-                }
             } else if (s->to)
                 gr_read(&s->to->gr, p, e);
             continue;
@@ -444,26 +468,23 @@ static void rf_clear(struct studio_archive *colour, struct mono_archive *mono)
 }
 
 /* The * of a recipe's line says whether it is a favourite, the line of Favourites where in the order; what has no * of its own, a film
- * or a mode, is in that line alone. Names of recipes that are gone go from the groups here */
-static void rf_groups(struct studio_archive *a, const struct mono_archive *mono)
+ * or a mode, is in that line alone, and a loaded recipe, which has no line there. all: names of recipes that are gone go from the groups and
+ * from what is off the lists; else the loaded file is not there, and may come back */
+static void rf_groups(struct studio_archive *a, struct mono_archive *mono, int all)
 {
     struct groups *g = &a->gr;
 
-    for (u32 k = a->came_n; k-- > 0;)       /* of a recipe that a computer has taken out or named anew */
-        if (!colour_used(a->came[k].look.name, a)) {
-            a->came_n--;
-            for (u32 i = k; i < a->came_n; i++)
-                a->came[i] = a->came[i + 1];
-        }
     for (int i = 0; i < g->n;)
-        if (g->at[i].set < GR_SETS && ((g->at[i].kind == GK_RECIPE && !colour_used(g->at[i].name, a)) ||
-                                       (g->at[i].kind == GK_MONO && !mono_used(g->at[i].name, (void *)mono))))
-            gr_forget(g, g->at[i].kind, g->at[i].name);
+        if (all && g->at[i].set <= GR_GONE && ((g->at[i].kind == GK_RECIPE && !colour_used(g->at[i].name, a)) ||
+                                       (g->at[i].kind == GK_MONO && !mono_used(g->at[i].name, mono))))
+            gr_out(g, g->at[i].set, g->at[i].kind, g->at[i].name);
         else
             i++;
     for (u32 i = 0; i < a->count; i++) {
         const char *n = a->copies[i].look.name;
 
+        if (a->copies[i].loaded && !a->copies[i].changed)
+            a->fav[i] |= gr_find(g, 0, GK_RECIPE, n) >= 0;
         if (!a->fav[i]) {
             gr_out(g, 0, GK_RECIPE, n);
             if (gr_find(g, GR_EDITED, GK_FILM, n) >= 0)
@@ -471,11 +492,16 @@ static void rf_groups(struct studio_archive *a, const struct mono_archive *mono)
         } else if (gr_find(g, 0, GK_FILM, n) < 0)
             gr_put(g, 0, GK_RECIPE, n);
     }
-    for (u32 i = 0; i < mono->count; i++)
+    for (u32 i = 0; i < mono->count; i++) {
+        const struct mono_look *l = &mono->copies[i];
+
+        if (l->loaded && !l->changed)
+            mono->fav[MONO_PRESETS + i] |= gr_find(g, 0, GK_MONO, l->name) >= 0;
         if (!mono->fav[MONO_PRESETS + i])
-            gr_out(g, 0, GK_MONO, mono->copies[i].name);
+            gr_out(g, 0, GK_MONO, l->name);
         else
-            gr_put(g, 0, GK_MONO, mono->copies[i].name);
+            gr_put(g, 0, GK_MONO, l->name);
+    }
 }
 
 /* t behind the libraries' recipes, a name in use with a number. 0 - no room */
@@ -524,42 +550,27 @@ static int rf_take(struct rf_scan *s, u32 n, struct studio_archive *colour, stru
     s->to = colour;
     while (rf_next(s, &item))
         over += !rf_add(&item, colour, mono);
-    rf_groups(colour, mono);
     return over + s->over;
 }
 
-static void rf_starters(struct studio_archive *colour, struct mono_archive *mono)
+static int mono_same_as(const struct mono_look *a, const struct mono_look *b)
 {
-    static struct recipe r;
-
-    rf_clear(colour, mono);
-    film_carry_none();
-    for (int i = 0; i < BANK_STARTERS && i < STUDIO_COPIES; i++) {
-        bank_starter(i, &r);
-        copy_of(&colour->copies[colour->count++], &r);
-    }
-    for (int i = 0; i < MONO_PRESETS && i < MONO_COPIES; i++)
-        mono->copies[mono->count++] = mono_presets[i];
+    for (int k = 0; k < MC_COUNT; k++)
+        if (a->v[k] != b->v[k])
+            return 0;
+    return name_same(a->name, b->name);
 }
 
-/* RECIPES.BAK's bytes are the ones in rec_buf */
-static int rf_bak_same(const omk_api *api, omk_mod *m, u32 n)
+/* Recipe t is in the libraries, by its name and values (not the save it was changed in) */
+static int rf_there(const struct rf_item *t, const struct studio_archive *colour, const struct mono_archive *mono)
 {
-    omk_file *f = rec_absent && rec_absent(RF_BAK) ? 0 : api->file_open(m, RF_BAK, "r");
-    const u8 *b = (const u8 *)back32;
-    u32 at = 0, got, i;
-    int same = f != 0;
-
-    if (!f)
-        return 0;
-    while (same && (got = api->file_read(f, back32, sizeof(back32))) > 0) {
-        for (i = 0; i < got && at + i < n && b[i] == rec_buf[at + i]; i++)
-            ;
-        same = i == got;
-        at += got;
-    }
-    api->file_close(f);
-    return same && at == n;
+    for (u32 i = 0; t->kind == 1 && i < colour->count; i++)
+        if (name_same(colour->copies[i].look.name, t->c.look.name) && copy_same(&colour->copies[i], &t->c))
+            return 1;
+    for (u32 i = 0; t->kind == 2 && i < mono->count; i++)
+        if (mono_same_as(&mono->copies[i], &t->l))
+            return 1;
+    return 0;
 }
 
 static void rf_say(const omk_api *api, omk_mod *m, int warn, const char *what, const struct rf_scan *s)
@@ -569,53 +580,283 @@ static void rf_say(const omk_api *api, omk_mod *m, int warn, const char *what, c
                  s->good, s->bad, s->save);
 }
 
-int recipes_read(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono)
+/* The old safety copy's recipes that were changed in the camera after the save the old file was made from (D272): they come along.
+ * What finds no room stays there */
+static void rf_old_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono)
+{
+    static struct rf_scan s;
+    int n = rec_load(api, m, RF_OLD_BAK, rec_buf, REC_BUF), found = 0;
+
+    if (n <= 0)
+        return;
+    rf_scan_of(&s, rec_buf, (u32)n);
+    s.films = 1;
+    while (rf_next(&s, &item))
+        if ((item.kind == 1 ? item.c.saved : item.l.saved) > rf.save && !rf_there(&item, colour, mono))
+            found += rf_add(&item, colour, mono);
+    if (s.save > rf.save)
+        rf.save = s.save;
+    if (found)
+        rf_say(api, m, 0, RF_OLD_BAK ", its newer ones taken", &s);
+}
+
+static int rf_moved(void)
+{
+    const u8 *p = rec_buf;
+
+    return rf_word(&p, rec_buf + sizeof(RF_MOVED) - 1, RF_MOVED);
+}
+
+/* The camera's own recipes and groups. 1 - they can be saved. *fresh: there is no file of theirs */
+static int rf_own(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int *fresh)
 {
     static struct rf_scan s, bak;
-    int n = rec_load(api, m, RF_FILE, rec_buf, REC_BUF), over, there = n, got;
+    const char *file = RF_FILE, *safe = RF_BAK;
+    int n = rec_load(api, m, file, rec_buf, REC_BUF), over, got;
 
-    for (u32 i = 0; i < sizeof(rf); i++)
-        ((u8 *)&rf)[i] = 0;
+    *fresh = 0;
     rf.bak_first = 1;
+    if (!n && !rec_there(api, m, RF_FILE) && !rec_there(api, m, RF_NEW)) {
+        file = RF_OLD;
+        safe = RF_OLD_BAK;
+        n = rec_load(api, m, file, rec_buf, REC_BUF);
+        if ((!n && !rec_there(api, m, safe)) || (n > 0 && (u32)n >= sizeof(RF_MOVED) - 1 && rf_moved())) {
+            *fresh = 1;
+            return 1;
+        }
+        rf.old = 1;
+    }
+    s.good = s.bad = 0;
     if (n > 0) {
-        rf.len = (u32)n;
-        rf.sum = rf_sum(RF_SUM0, rec_buf, (u32)n);
+        rf.hurt_len = (u32)n;
+        rf.hurt_sum = rf_sum(RF_SUM0, rec_buf, (u32)n);
+        if (!rf.old) {
+            rf.len = rf.hurt_len;
+            rf.sum = rf.hurt_sum;
+        }
         over = rf_take(&s, (u32)n, colour, mono);
         rf.save = s.save;
         if (rf_whole(&s) || s.format > RF_FORMAT) {
-            if (!rf_bak_same(api, m, (u32)n))
-                rf.replaced = !(rec_absent && rec_absent(RF_BAK));
-            rf_say(api, m, over || s.format > RF_FORMAT, over ? RF_FILE " (too many: read only)" :
-                   s.format > RF_FORMAT ? RF_FILE " (a later version's: read only)" : RF_FILE, &s);
-            if (!s.bare || over || s.format > RF_FORMAT)
-                return !over && s.format <= RF_FORMAT;
-            rf.hurt = 2;
-            return kept_find(api, m);
+            rf_say(api, m, over || s.format > RF_FORMAT, over ? "too many, read only" :
+                   s.format > RF_FORMAT ? "a later version's, read only" : file, &s);
+            if (over || s.format > RF_FORMAT)
+                return 0;
+            if (s.bare) {
+                rf.hurt = 2;
+                return kept_find(api, m);
+            }
+            if (rf.old)
+                rf_old_newer(api, m, colour, mono);
+            return 1;
         }
-    } else if (n < 0)                       /* longer than any of ours: nobody's to write over */
-        s.good = s.bad = 0;
-    got = rec_load(api, m, RF_BAK, rec_buf, REC_BUF);
+    }
+    got = rec_load(api, m, safe, rec_buf, REC_BUF);
     if (got > 0) {
         over = rf_take(&bak, (u32)got, colour, mono);
         if (rf_whole(&bak) && !over && bak.format <= RF_FORMAT) {
-            rf_say(api, m, 1, there ? RF_BAK ", " RF_FILE " is damaged" : RF_BAK ", there is no " RF_FILE, &bak);
+            rf_say(api, m, 1, n ? "the file is damaged, its safety copy" : "the safety copy", &bak);
             rf.save = bak.save;
-            rf.bak_first = 0;               /* the only whole one is not touched before the other is */
-            if (n > 0 && ((u32)n > (u32)got || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.sum)) {   /* else a save of ours cut short */
+            rf.bak_first = rf.old;          /* the only whole one is not touched before the other is */
+            if (n > 0 && ((u32)n > (u32)got || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.hurt_sum)) {  /* else a save of ours cut short */
                 rf.hurt = 1;
                 return kept_find(api, m);
             }
             return n >= 0;
         }
     }
-    if (n > 0 && rec_load(api, m, RF_FILE, rec_buf, REC_BUF) == n) {   /* what can be read of it */
+    if (n > 0 && rec_load(api, m, file, rec_buf, REC_BUF) == n) {   /* what can be read of it */
         rf_take(&s, (u32)n, colour, mono);
-        rf_say(api, m, 1, RF_FILE " is damaged, and no safety copy: read only", &s);
-        if (s.good)
-            return 0;
+        rf_say(api, m, 1, "the file is damaged, and no safety copy: read only", &s);
+        return 0;
     }
-    rf_starters(colour, mono);
-    return !there && !got;
+    rf_clear(colour, mono);
+    film_carry_none();
+    return !n && !got;
+}
+
+/* ---- the loaded file ---- */
+static int loaded_used(const char *n, void *ctx)
+{
+    const struct studio_archive *a = ctx;
+
+    for (u32 i = 0; i < a->count; i++)
+        if (a->copies[i].loaded && name_same(a->copies[i].look.name, n))
+            return 1;
+    return 0;
+}
+
+static int loaded_mono_used(const char *n, void *ctx)
+{
+    const struct mono_archive *a = ctx;
+
+    for (u32 i = 0; i < a->count; i++)
+        if (a->copies[i].loaded && name_same(a->copies[i].name, n))
+            return 1;
+    return 0;
+}
+
+static void name_to(char to[LOOK_NAME + 1], const char *from)
+{
+    for (int j = 0; j <= LOOK_NAME; j++)
+        to[j] = from[j];
+}
+
+/* The loaded recipe t, the one at place: where the camera has one of its name, that stays and stands for it. 0 - no room */
+static int rf_loaded_add(struct rf_item *t, u16 place, struct studio_archive *colour, struct mono_archive *mono)
+{
+    char name[LOOK_NAME + 1];
+    u32 i;
+
+    if (t->kind == 1) {
+        recipe_name(name, t->c.look.name, loaded_used, colour);
+        name_to(t->c.look.name, name);
+        for (i = 0; i < colour->count && !name_same(colour->copies[i].look.name, name); i++)
+            ;
+        if (i < colour->count) {
+            colour->copies[i].loaded = place;       /* moving over, one that is as it came is the loaded file's */
+            colour->copies[i].changed = !(rf.old && !colour->blends[i].on && copy_same(&colour->copies[i], &t->c));
+            return 1;
+        }
+        t->c.loaded = place;
+        t->c.saved = 0;
+    } else {
+        recipe_name(name, t->l.name, loaded_mono_used, mono);
+        name_to(t->l.name, name);
+        for (i = 0; i < mono->count && !name_same(mono->copies[i].name, name); i++)
+            ;
+        if (i < mono->count) {
+            mono->copies[i].loaded = place;
+            mono->copies[i].changed = !(rf.old && mono_same_as(&mono->copies[i], &t->l));
+            return 1;
+        }
+        t->l.loaded = place;
+        t->l.saved = 0;
+    }
+    return rf_add(t, colour, mono);
+}
+
+/* The loaded ones in their file's order, then the others in theirs */
+static u32 rf_place(u32 loaded, u32 i)
+{
+    return loaded ? loaded : 0x10000 + i;
+}
+
+static void rf_order(struct studio_archive *a, struct mono_archive *b)
+{
+    static u32 key[STUDIO_COPIES > MONO_COPIES ? STUDIO_COPIES : MONO_COPIES];
+    u32 i, j, k, v;
+
+    for (i = 0; i < a->count; i++)
+        key[i] = rf_place(a->copies[i].loaded, i);
+    for (i = 0; i < a->count; i++) {
+        for (k = i, j = i + 1; j < a->count; j++)
+            if (key[j] < key[k])
+                k = j;
+        if (k == i)
+            continue;
+        item.c = a->copies[i];
+        item.b = a->blends[i];
+        item.fav = a->fav[i];
+        a->copies[i] = a->copies[k];
+        a->blends[i] = a->blends[k];
+        a->fav[i] = a->fav[k];
+        a->copies[k] = item.c;
+        a->blends[k] = item.b;
+        a->fav[k] = (u8)item.fav;
+        v = key[i];
+        key[i] = key[k];
+        key[k] = v;
+    }
+    for (i = 0; i < b->count; i++)
+        key[i] = rf_place(b->copies[i].loaded, i);
+    for (i = 0; i < b->count; i++) {
+        u8 *f = b->fav + MONO_PRESETS;
+
+        for (k = i, j = i + 1; j < b->count; j++)
+            if (key[j] < key[k])
+                k = j;
+        if (k == i)
+            continue;
+        item.l = b->copies[i];
+        item.fav = f[i];
+        b->copies[i] = b->copies[k];
+        f[i] = f[k];
+        b->copies[k] = item.l;
+        f[k] = (u8)item.fav;
+        v = key[i];
+        key[i] = key[k];
+        key[k] = v;
+    }
+}
+
+/* fresh: the camera has no file of its own yet, so the groups and favourites that came with the loaded ones are taken too. 1 - all
+ * of it was read */
+static int rf_loaded(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int fresh)
+{
+    static struct rf_scan s;
+    int n = rec_load(api, m, RF_LOADED, rec_buf, REC_BUF), over = 0;
+
+    if (n <= 0) {
+        if (api->log)
+            api->log(m, n ? OMK_LOG_WARN : OMK_LOG_INFO, "recipes: %s %s", RF_LOADED, n ? "is too long" : "is not there");
+        return 0;
+    }
+    rf.from_len = (u32)n;
+    rf.from_sum = rf_sum(RF_SUM0, rec_buf, (u32)n);
+    rf_scan_of(&s, rec_buf, (u32)n);
+    s.films = 1;
+    s.to = fresh ? colour : 0;
+    while (rf_next(&s, &item)) {
+        if (!fresh)
+            item.fav = 0;
+        over += !rf_loaded_add(&item, (u16)s.good, colour, mono);
+    }
+    rf_order(colour, mono);
+    over += s.over;
+    rf_say(api, m, over || !rf_whole(&s), over ? RF_LOADED ", not all: no room" : RF_LOADED, &s);
+    return !over && rf_whole(&s) && s.format <= RF_FORMAT;
+}
+
+int recipes_read(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono)
+{
+    int writable, fresh, all;
+
+    for (u32 i = 0; i < sizeof(rf); i++)
+        ((u8 *)&rf)[i] = 0;
+    rf_clear(colour, mono);
+    film_carry_none();
+    writable = rf_own(api, m, colour, mono, &fresh);
+    all = rf_loaded(api, m, colour, mono, fresh);
+    rf_groups(colour, mono, all);
+    return writable;
+}
+
+int recipes_restore(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int bw, u32 i)
+{
+    static struct rf_scan s;
+    u32 place = bw ? mono->copies[i].loaded : colour->copies[i].loaded;
+    int n = place ? rec_load(api, m, RF_LOADED, rec_buf, REC_BUF) : 0;
+
+    if (n <= 0 || (u32)n != rf.from_len || rf_sum(RF_SUM0, rec_buf, (u32)n) != rf.from_sum)
+        return 0;
+    rf_scan_of(&s, rec_buf, (u32)n);
+    while (rf_next(&s, &item))
+        if ((u32)s.good == place && item.kind == (bw ? 2 : 1)) {    /* under its name in the list: one twice in the file has a number */
+            if (bw) {
+                name_to(item.l.name, mono->copies[i].name);
+                item.l.saved = 0;
+                item.l.loaded = (u16)place;
+                mono->copies[i] = item.l;
+            } else {
+                name_to(item.c.look.name, colour->copies[i].look.name);
+                item.c.saved = 0;
+                item.c.loaded = (u16)place;
+                colour->copies[i] = item.c;
+                colour->blends[i] = item.b;
+            }
+            return 1;
+        }
+    return 0;
 }
 
 /* ---- writing ---- */
@@ -647,7 +888,20 @@ static void rf_mark(u32 *at, u32 saved, int fav)
         rec_buf[(*at)++] = ' ';
 }
 
-/* Both libraries as the file's text in rec_buf: its length; 0 - a value out of its range */
+static int rf_mine(u32 loaded, u32 changed) { return !loaded || changed; }
+
+/* A recipe that the file will have is made on this film, or something beside the recipes uses it */
+static int film_needed(const struct studio_archive *a, u32 id)
+{
+    for (u32 i = 0; i < a->count; i++)
+        if (rf_mine(a->copies[i].loaded, a->copies[i].changed) &&
+            (film_id_get(a->copies[i].x + RX_FILM) == id ||
+             (a->blends[i].on && (film_id_get(a->blends[i].base.x + RX_FILM) == id || film_id_get(a->blends[i].b.x + RX_FILM) == id))))
+            return 1;
+    return rec_film_used && rec_film_used(id);
+}
+
+/* What is the camera's of both libraries as the file's text in rec_buf: its length; 0 - a value out of its range */
 static u32 rf_text(const struct studio_archive *colour, const struct mono_archive *mono, u32 save)
 {
     static struct pn_note note;
@@ -656,17 +910,22 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
     char t[PN_LINE + 1];
     const u8 *bytes;
     const struct film *f;
-    u32 at = 0, len;
+    u32 at = 0, len, films = 0, total = 0;
 
     rec_used(REC_BUF);
+    for (u32 i = 0; (f = film_carried(i, &bytes, &len)) != 0; i++)
+        films += film_needed(colour, f->id) != 0;
     rf_put(&at, "# Caduceus recipes ");
-    rf_putn(&at, film_carried(0, &bytes, &len) ? RF_FORMAT : 1);
+    rf_putn(&at, films ? RF_FORMAT : 1);
     rf_put(&at, ", save ");
     rf_putn(&at, save);
     rf_put(&at, "\r\n");
-    for (u32 i = 0; (f = film_carried(i, &bytes, &len)) != 0; i++) {     /* all of them: the recipe in use may be no longer listed */
+    for (u32 i = 0; (f = film_carried(i, &bytes, &len)) != 0; i++) {
         static u8 code[2 + FILM_PACKED + 4];
         u32 name = 0, sum;
+
+        if (!film_needed(colour, f->id))
+            continue;
 
         while (name < LOOK_NAME && f->name[name])
             name++;
@@ -688,18 +947,12 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
         if (n)
             rf_put(&at, "\r\n");
     }
-    for (u32 i = 0; i < colour->came_n; i++) {
-        recipe_of(&r, &colour->came[i]);
-        pn_of(&r, &note);
-        if (!pn_line(&note, t))
-            return 0;
-        rf_put(&at, CAME_TAG);
-        rf_put(&at, t);
-        rf_put(&at, "\r\n");
-    }
     for (u32 i = 0; i < colour->count; i++) {
         const struct studio_copy *c = &colour->copies[i];
 
+        if (!rf_mine(c->loaded, c->changed))
+            continue;
+        total++;
         rf_mark(&at, c->saved, colour->fav[i]);
         recipe_of(&r, c);
         pn_of(&r, &note);
@@ -725,6 +978,9 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
         u8 code[2 + MC_COUNT + 4];
         u32 len = 0, sum;
 
+        if (!rf_mine(l->loaded, l->changed))
+            continue;
+        total++;
         if (!mono_valid(l))
             return 0;
         while (len < LOOK_NAME && l->name[len])
@@ -742,28 +998,45 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
         rf_put(&at, "\r\n");
     }
     rf_put(&at, "# End: ");
-    rf_putn(&at, colour->count + mono->count);
+    rf_putn(&at, total);
     rf_put(&at, " recipes\r\n");
     return at;
 }
 
 u32 recipes_next(void)
 {
-    return (rf.top > rf.save ? rf.top : rf.save) + 1;
+    return rf.save + 1;
+}
+
+/* A file of one line */
+static int rf_line(const omk_api *api, omk_mod *m, const char *path, const char *t)
+{
+    u32 n = 0;
+
+    while (t[n])
+        n++;
+    return rec_store(api, m, path, (const u8 *)t, n);
+}
+
+static void rf_not(const omk_api *api, omk_mod *m, const char *what)
+{
+    if (api->log)
+        api->log(m, OMK_LOG_WARN, "recipes: %s", what);
 }
 
 int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *colour, const struct mono_archive *mono)
 {
-    int owed = rf.owed && !rf.answer;
-    u32 save = owed ? rf.save : recipes_next(), n;
+    u32 save = recipes_next(), n;
 
-    rf.answer = 0;                          /* of a save that fails: asked again */
-    if (api->card_busy() != 0 || colour->count > STUDIO_COPIES || mono->count > MONO_COPIES || !rf_same(api, m))
+    if (api->card_busy() != 0 || !rec_folder || colour->count > STUDIO_COPIES || mono->count > MONO_COPIES || !rf_same(api, m))
         return 0;
     if (!kept_store(api, m))
         return 0;
     n = rf_text(colour, mono, save);
-    if (!n || (rf.bak_first && !owed && !rec_store(api, m, RF_BAK, rec_buf, n)))
+    if (!n || (rf.bak_first && !rec_store(api, m, RF_BAK, rec_buf, n)))
+        return 0;
+    /* until it is done, a CAMERA.TXT that is not there is not one that was deleted */
+    if (!rf_line(api, m, RF_NEW, "# CAMERA.TXT is being written. Until it is there, CAMERA.BAK has your recipes.\r\n"))
         return 0;
     if (!rec_store(api, m, RF_FILE, rec_buf, n)) {
         rf.bak_first = 0;                   /* the safety copy is the whole one now: the file first, next time */
@@ -773,67 +1046,17 @@ int recipes_write(const omk_api *api, omk_mod *m, const struct studio_archive *c
     rf.ours = rf.hurt = 0;
     rf.len = n;
     rf.sum = rf_sum(RF_SUM0, rec_buf, n);
-    if (owed)                               /* the safety copy has the only ones, and they are newer than the file's number */
-        return 1;
     rf.save = save;
-    if (!rf.bak_first && !rec_store(api, m, RF_BAK, rec_buf, n) && api->log)
-        api->log(m, OMK_LOG_WARN, "recipes: %s not written", RF_BAK);      /* the next save starts with it */
+    if (!rf.bak_first && !rec_store(api, m, RF_BAK, rec_buf, n))
+        rf_not(api, m, RF_BAK " not written");      /* the next save starts with it */
     rf.bak_first = 1;
-    rf.replaced = rf.owed = 0;
+    if (rec_folder->remove(m, RF_FOLDER, RF_NEW + sizeof(RF_FOLDER)))
+        rf_not(api, m, RF_NEW " not removed");      /* with the next save */
+    if (rf.old) {                           /* else CAMERA.TXT deleted would bring them back */
+        if (rf_line(api, m, RF_OLD, RF_MOVED "\r\n"))
+            rf.old = 0;
+        else
+            rf_not(api, m, RF_OLD " not marked as moved");
+    }
     return 1;
-}
-
-/* Recipe t is in the libraries, by its name and values (not the save it was changed in) */
-static int rf_there(const struct rf_item *t, const struct studio_archive *colour, const struct mono_archive *mono)
-{
-    if (t->kind == 1) {
-        for (u32 i = 0; i < colour->count; i++)
-            if (name_same(colour->copies[i].look.name, t->c.look.name) && copy_same(&colour->copies[i], &t->c))
-                return 1;
-        return 0;
-    }
-    for (u32 i = 0; i < mono->count; i++) {
-        int k = 0;
-
-        while (k < MC_COUNT && mono->copies[i].v[k] == t->l.v[k])
-            k++;
-        if (k == MC_COUNT && name_same(mono->copies[i].name, t->l.name))
-            return 1;
-    }
-    return 0;
-}
-
-int recipes_newer(const omk_api *api, omk_mod *m, struct studio_archive *colour, struct mono_archive *mono, int answer)
-{
-    static struct rf_scan s;
-    int n, found = 0;
-
-    if (answer < 0) {
-        rf.answer = 1;
-        return 0;
-    }
-    if (!rf.replaced || (n = rec_load(api, m, RF_BAK, rec_buf, REC_BUF)) <= 0)
-        return rf.owed ? -2 : 0;
-    rf_scan_of(&s, rec_buf, (u32)n);
-    s.films = answer;                       /* what they are made on comes with them */
-    while (rf_next(&s, &item)) {
-        u32 saved = item.kind == 1 ? item.c.saved : item.l.saved;
-
-        if (saved <= rf.save || rf_there(&item, colour, mono))
-            continue;
-        if (answer && !rf_add(&item, colour, mono))
-            return -1;
-        found++;
-    }
-    if (s.over)
-        return -1;
-    if (answer) {
-        rf_groups(colour, mono);            /* their stars */
-        rf.top = s.save;                    /* the numbers go on from the later of the two */
-        rf.answer = 1;
-    } else
-        rf.owed = found != 0;
-    if (found)
-        rf.bak_first = 0;                   /* they are nowhere else until the file has them, or is to do without */
-    return found;
 }

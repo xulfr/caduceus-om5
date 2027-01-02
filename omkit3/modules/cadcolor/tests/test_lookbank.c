@@ -178,21 +178,6 @@ static void iso_test(void)
     CHECK(bank_parse(om3, OM3_LEN, 0, 0, f, BANK_ISO - 1, r, &skipped) == 4 && !r[1].x[RX_ISO]);
 }
 
-/* RECIPES.TXT (D242): 32 of the lines at their longest fit the buffer; what is not a line of ours is counted */
-/* Studio's own starters: whole recipes with names of their own */
-static void starters_test(void)
-{
-    static struct recipe s[BANK_STARTERS], none;
-
-    for (int i = 0; i < BANK_STARTERS; i++) {
-        bank_starter(i, &s[i]);
-        CHECK(s[i].look.name[0] && memcmp(&s[i].look, &none.look, sizeof(none.look) - LOOK_NAME - 1));
-        for (int j = 0; j < i; j++)
-            CHECK(strcmp(s[i].look.name, s[j].look.name));
-    }
-    CHECK(!strcmp(s[0].look.name, "Soft Warm") && s[0].x[RX_WB] == RXW_DAYLIGHT);
-}
-
 static void films_test(void)
 {
     static u8 buf[BANK_FILE_MAX];
@@ -380,7 +365,6 @@ int main(int argc, char **argv)
     om3_test();
     iso_test();
     films_test();
-    starters_test();
     ep7_test();
     mix_test();
     if (!failed)

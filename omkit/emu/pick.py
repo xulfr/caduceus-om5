@@ -34,9 +34,9 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'dial_lists|tab_order|art_tab|tab_item', 'gen-lists unticked-modes'),
     (r'\w*film\w*|bank_n|own_cells', 'gen-films films-look-file carried-film'),             # D111: the Film list, the films' tables
     (r'notice|recipes_(damaged|kept\w*)|kept_\w+', 'damaged'),        # D333
-    (r'bring_\w+|recipes_newer|SB_BRING|(rf|bw)_\w+|RF_\w+|recipes_\w+', 'newer-add newer-leave gen-starters saves gen-saves-each-way gen-options-mono'),    # D270, D272
+    (r'bring_\w+|recipes_newer|SB_BRING|(rf|bw)_\w+|RF_\w+|recipes_\w+', 'two-files old-card gen-starters saves gen-saves-each-way gen-options-mono'),    # D270, D272
     (r'foreign_looks|folder_looks|cards|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb|notes_parse)_?\w*|#include "omk_cardread\.h"',
-     'look-folder-om3 look-folder-ep7 films-look-file gen-add gen-starters newer-add saves'),
+     'look-folder-om3 look-folder-ep7 films-look-file gen-add gen-starters two-files saves'),
     # stripui.h, what is drawn; the classic panels
     (r'su_hsl|su_cols', 'hsl-number gen-hsl-sat'),
     (r'su_(curve\w*|contrast|tone)|tone_channel', 'gen-tone-rgb gen-tone-red'),

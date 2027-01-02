@@ -11,8 +11,9 @@
 #define STUDIO_COPIES 100
 #endif
 /* A recipe of the photographer's: the look and CADCOLOR's settings, recipe format v2's fields (recipemix.h x[]), its
- * freeform tone curve; saved - the number of the save it was last changed in on the camera (recfile.h), 0 never */
-struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; struct rx_curve curve; u32 saved; };
+ * freeform tone curve; saved - the number of the save it was last changed in on the camera (recfile.h), 0 never. loaded - its
+ * place in the loaded file, from 1 (D463), 0 not in it; changed - 1: the camera's version of that one stands here */
+struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; struct rx_curve curve; u32 saved; u16 loaded; u8 changed; };
 #define COPY_BYTES (sizeof(look_t) + EV_COUNT)   /* 98: the look and the values, byte for byte in a mix (blend_put) */
 /* A recipe saved from a blend (MIGRATION.md step 9, spec 10 decision 7): what it was made of, as values, so editing or
  * deleting A or B never changes it. base and b carry the names the workspace showed. adj: the workspace's adjustments
@@ -25,19 +26,16 @@ struct studio_blend {
     u8 curve_own;                           /* the curve was edited over the blend (ws_draft.curve_own): the copy's own
                                                curve is the workspace's, not the blend's */
 };
-/* The colour recipes as the module holds them, from RECIPES.TXT (recfile.h) */
+/* The colour recipes as the module holds them, from both recipe files (recfile.h) */
 struct studio_archive {
     u32 count;
     u8 fav[STUDIO_COPIES];
     struct studio_copy copies[STUDIO_COPIES];
     struct studio_blend blends[STUDIO_COPIES];  /* copy i's blend, on 0 for a plain recipe */
     struct groups gr;                       /* of both libraries' recipes, the films and the camera's modes */
-    u32 came_n;                             /* D433: recipes that brought their film (film_carry) and were changed in the camera, as */
-    struct studio_copy came[FILM_CARRY];    /*   they came: what Restore puts back, found by name */
 };
 int copy_valid(const struct studio_copy *c);    /* every value in its range, a name the camera can show */
 void copy_of(struct studio_copy *c, const struct recipe *r);        /* saved 0 */
-int came_find(const struct studio_archive *a, const char *name);  /* its place in came, -1 none */
 void recipe_of(struct recipe *r, const struct studio_copy *c);
 /* The same settings, names aside */
 int copy_same(const struct studio_copy *a, const struct studio_copy *b);

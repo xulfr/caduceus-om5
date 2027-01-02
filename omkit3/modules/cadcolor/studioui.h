@@ -42,7 +42,7 @@ struct se_view {
 enum strip_sub { SB_NONE, SB_PART = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* what an action or the tools' row opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
-                 SB_BRING,                  /* a visit's first (D272): recipes the card's file lacks */
+                 SB_BRING,                  /* a visit's first (D333): the camera's file was damaged */
                  SB_SETS,                   /* the groups (D430): which the one shown is in, a new one, another name, away */
                  SB_DROP };                 /* ... Delete a group? */
 enum strip_item { SI_NEW, SI_UNDO = 2, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
@@ -78,7 +78,7 @@ struct strip_ui {
     int opt, opts;                          /* the action picked (-1: on the lists, left of them); 1 - the screen up was opened from the actions (MENU: back there) */
     int choice;                             /* Delete's answer (0 keep) */
     int adding;                             /* the Add list is up: 1 + the list it was opened from */
-    int bring;                              /* SB_BRING: how many; -1, -2: the file was damaged (recipes_damaged) */
+    int bring;                              /* SB_BRING: -1, -2: how the file was damaged (recipes_damaged) */
     const char *kept;                       /* then: the name its copy gets */
     unsigned can;                           /* what can be done now, a bit each (enum strip_item) */
     int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */

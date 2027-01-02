@@ -1,7 +1,7 @@
 // The recipe in a photo from Caduceus for OM-5 (docs/FORMATS.md, "The recipe in a photo"): the camera writes the line
 //     Caduceus Portra 400: <code>
 // into the EXIF User Comment of each JPEG and ORF. Read here from the photo or from pasted text, and written for a line to
-// pass on and for RECIPES.TXT, the file Studio keeps every recipe in. The camera's side of the same text is
+// pass on and for the OM-5's recipe files. The camera's side of the same text is
 // omkit3/modules/cadcolor/photonote.c; the tables below are its own, in the same order.
 'use strict';
 
@@ -147,27 +147,21 @@ function note(f) {
 }
 const line = (f) => writeNote(note(f));
 
-// ---------------------------------------------------------------- RECIPES.TXT, the camera's own file (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
+// ---------------------------------------------------------------- the OM-5's recipe files: IMPORT.TXT, the camera's CAMERA.TXT, and RECIPES.TXT of before (omkit3/modules/cadcolor/recfile.h; docs/FORMATS.md):
 //     # Caduceus recipes 1, save 41          the format (2 with films in it), the camera's last save
 //     # Film Teal look: <code>             the tables a recipe below is made on (filmpack.js)
 //     # Favourites<tab>Recipe: Gold      Studio's groups, and what it did with its films: kept, with the recipes' new names
-//     # As it came Caduceus Teal: <code> what Restore in Studio goes back to
 //     41* Caduceus Portra 400: <code>        the save it was changed in, * a favourite
 //     + <code>                               what Studio mixed the recipe above from
 //     Caduceus-BW Red Filter: <code>         black and white: Studio's alone, kept as it is
 //     # End: 3 recipes
 // A recipe nobody changed goes back as the line it came as, so the camera sees what is its own
-const FORMAT = 2, RECIPES_MAX = 100, FILM_TAG = '# Film ', CAME_TAG = '# As it came ';
+const FORMAT = 2, RECIPES_MAX = 100, FILM_TAG = '# Film ';
 const KEPT = /^# (Favourites|Group [^\t]+|Off the lists|Edited films)(\t|$)/;
 // Those lines with the names the recipes have now
 function keptLines(kept, looks) {
   const now = new Map(looks.filter((f) => f.file && f.file.name && f.file.name !== f.name).map((f) => [f.file.name, f.name]));
-  return kept.map((s) => {
-    if (!now.size) return s;
-    if (!s.startsWith(CAME_TAG)) return s.split('\t').map((c) => (c.startsWith('Recipe: ') && now.has(c.slice(8)) ? `Recipe: ${now.get(c.slice(8))}` : c)).join('\t');
-    const n = readNote(s.slice(CAME_TAG.length));
-    return n && now.has(n.name) ? CAME_TAG + writeNote({ ...n, name: now.get(n.name) }) : s;
-  });
+  return kept.map((s) => s.split('\t').map((c) => (c.startsWith('Recipe: ') && now.has(c.slice(8)) ? `Recipe: ${now.get(c.slice(8))}` : c)).join('\t'));
 }
 function readRecipes(text) {
   const out = { save: 0, looks: [], mono: [], films: [], kept: [], bad: 0 }; let format = 0, end = -1, last = null, m;
@@ -175,7 +169,7 @@ function readRecipes(text) {
     const s = raw.trimEnd();
     if (!s) continue;
     if (s[0] === '#') {
-      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]); else if (s.startsWith(FILM_TAG)) out.films.push(s); else if (s.startsWith(CAME_TAG) || KEPT.test(s)) out.kept.push(s);
+      if ((m = /^# Caduceus recipes (\d+)(?:, save (\d+))?/.exec(s))) { format = Number(m[1]); out.save = Number(m[2] || 0); } else if ((m = /^# End: (\d+)/.exec(s))) end = Number(m[1]); else if (s.startsWith(FILM_TAG)) out.films.push(s); else if (KEPT.test(s)) out.kept.push(s);
       continue;
     }
     if (s[0] === '+') { if (last) last.mix = s; continue; }

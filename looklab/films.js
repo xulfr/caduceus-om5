@@ -1,5 +1,5 @@
 // The films a recipe can be made on, wherever they came from: OMKit's presets (presets.js), LUTs and .ISP files made into films
-// here, and those that came with a RECIPES.TXT. And a recipe on one of them as the editor works on it: each of the film's four
+// here, and those that came with a recipe file. And a recipe on one of them as the editor works on it: each of the film's four
 // parts stays the film's own until a slider of it is moved (sliders.js). A recipe is a look of LookLab's (photocode.js look).
 'use strict';
 (function (root) {
@@ -22,7 +22,7 @@ function add({ name, block, sliders, mono, rgb = 0x808080, line }) {
   const id = K.idOf(block), film = { id, name, block, sliders, mono: !!mono, rgb }; film.line = line || K.line(film);
   films.set(id, { id, name, preset: false, film: () => film }); return id;
 }
-/** A line of RECIPES.TXT or of a code: the film's number, 0 - damaged */
+/** A line of a recipe file or of a code: the film's number, 0 - damaged */
 function addLine(line) { const f = K.readLine(line.trim()); if (!f) return 0; if (!films.has(f.id)) add({ ...f, line: line.trim() }); return f.id; }
 /** Why the camera would refuse these tables, '' - it takes them (OMKit's ispdrv.c, block_bad): then the photo has no look at all */
 function refused(block) {

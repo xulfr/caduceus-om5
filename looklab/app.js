@@ -11,8 +11,8 @@ if (typeof module !== 'undefined') globalThis.Films = require('./films.js');
 const NAME_MAX = 12;
 // What a save makes: the camera, the file's name, how many recipes it holds, where it goes
 const TARGETS = {
-  recipes: { camera: 'OM-5', file: 'RECIPES.TXT', max: CODE.RECIPES_MAX, make: (films) => CODE.recipesTxt(films, own, Films.lines(films, own.came)), put: 'It goes in the folder OMKIT/CADCOLOR on the SD card, over the one there.',
-    hint: 'All of your OM-5\'s recipes are in one file on the SD card: OMKIT/CADCOLOR/RECIPES.TXT. Open that file here, change what you like, and save it back.' },
+  recipes: { camera: 'OM-5', file: 'IMPORT.TXT', max: CODE.RECIPES_MAX, make: (films) => CODE.recipesTxt(films, own, Films.lines(films, own.came)), put: 'It goes in the folder OMKIT/RECIPES on the SD card, over the one there.',
+    hint: 'The recipes you load are in OMKIT/RECIPES/IMPORT.TXT on the SD card. Open that file here, change what you like, and save it back. CAMERA.TXT beside it has those you made or changed in the camera: open it to take them over.' },
   om3: { camera: 'OM-3', file: 'FILMS.BIN', max: 20, make: (films) => BANK.filmsBin(films.map(Films.flat)), put: 'Put it in the folder OM3MOD on the SD card.',
     hint: 'Put the file, FILMS.BIN, in the folder OM3MOD on the SD card (Caduceus for OM-3 v0.41 or later). An OM-5 lists its recipes under Add, so one card does for both.' },
   ep7: { camera: 'E-P7', file: 'LOOKS.BIN', max: 32, make: (films) => BANK.ep7Bin(films.map(Films.flat)), put: 'Put it in the folder EP7MOD on the SD card.',
@@ -42,7 +42,7 @@ const KELVINS = BANK.KELVINS;
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const c of kids) e.append(c); return e; };
 let library = [], films = [], sel = 0, tab = 'sat', srcData = null, showOriginal = false, sample = 'frames', target = 'recipes';
-// The RECIPES.TXT that was opened: the camera's save number, its black and white recipes, the films in it by number, and where it was opened from (Chrome
+// The recipe file that was opened: the camera's save number, its black and white recipes, the films in it by number, and where it was opened from (Chrome
 // and Edge let a page write a file back)
 let own = { save: 0, mono: [], came: [] }, handle = null, was = '', warned = false;
 
@@ -81,7 +81,7 @@ const PARTS = [['SHIFTS', 'Each colour'], ['SAT', 'Saturation'], ['COLOUR', 'Col
 function drawParts() {
   const f = cur(), box = $('parts'); if (!box) return; box.replaceChildren();
   const id = Films.idOf(f), film = Films.filmOf(f); if (!id) return;
-  if (!film) { box.append(el('p', { class: 'hint' }, 'Made on a film that is not here, such as a LUT or a film file of your own. The preview shows it without that film. Open the film file, or the RECIPES.TXT it is in, to have it here.')); return; }
+  if (!film) { box.append(el('p', { class: 'hint' }, 'Made on a film that is not here, such as a LUT or a film file of your own. The preview shows it without that film. Open the film file, or the recipe file it is in, to have it here.')); return; }
   const open = CODE.note(f).parts[0], can = film.sliders ? film.sliders.parts : 0, list = el('ul', { class: 'parts' });
   for (const [key, label] of PARTS) {
     const p = Tables.P[key];
@@ -190,7 +190,7 @@ function drawMore(f, ed, ours) {
 
 // What a photo from an earlier card did not say, for the message
 function missingText(n) {
-  if (n.film && !Films.get(n.film)) return ' It is made on a film that is not here, such as a LUT: a photo only names it. Copy the recipe\'s code, or open the RECIPES.TXT it is in.';
+  if (n.film && !Films.get(n.film)) return ' It is made on a film that is not here, such as a LUT: a photo only names it. Copy the recipe\'s code, or open the recipe file it is in.';
   if (n.later) return ' It was made with a newer Caduceus: settings this LookLab does not know are left out.';
   if (!n.whole) return ` This photo names only the colour settings: ${n.hasCells ? '' : 'saturation, contrast, tone, '}sharpness, white balance mode and effects are not in it.`;
   return n.hasCells ? '' : ' Its recipe was too long for the photo: saturation, contrast and tone are not in it.';
@@ -209,7 +209,7 @@ function lostText(kind = target) {
   const all = {};
   films.map((f) => (kind === 'recipes' ? f : Films.flat(f))).forEach((f) => (BANK.lost(f, kind) || []).forEach((w) => { (all[w] = all[w] || []).push(f.name); }));
   const parts = Object.entries(all).map(([what, names]) => `${what} (${names.length > 3 ? `${names.length} recipes` : names.join(', ')})`);
-  if (kind !== 'recipes' && own.mono.length) parts.push(`the black and white recipes from RECIPES.TXT (${own.mono.length})`);
+  if (kind !== 'recipes' && own.mono.length) parts.push(`the black and white recipes of your OM-5 (${own.mono.length})`);
   return parts.length ? ` Not in this file: ${parts.join('; ')}.` : '';
 }
 async function saveFile() {
@@ -238,7 +238,7 @@ function openFile(buf) {
     const r = CODE.readRecipes(text), damage = [r.bad && `${r.bad} damaged ${r.bad > 1 ? 'lines are' : 'line is'} left out`, r.cut && 'some recipes at its end are missing'].filter(Boolean);
     if (!r.looks.length && !r.mono.length) throw new Error('There are no recipes in this file.');
     const came = r.films.map(Films.addLine), hurt = came.filter((id) => !id).length; if (hurt) damage.push(`${hurt} damaged ${hurt > 1 ? 'films are' : 'film is'} left out`);
-    return { films: r.looks, camera: 'recipes', own: { save: r.save, mono: r.mono, kept: r.kept, came: came.filter(Boolean) }, note: damage.length ? ` The file is damaged: ${damage.join(', and ')}. The camera's safety copy, RECIPES.BAK beside it, may have them: open that one.` : '' };
+    return { films: r.looks, camera: 'recipes', own: { save: r.save, mono: r.mono, kept: r.kept, came: came.filter(Boolean) }, note: damage.length ? ` The file is damaged: ${damage.join(', and ')}. If it is the camera's file, its safety copy beside it, ending in .BAK, may have them: open that one.` : '' };
   }
   const other = BANK.readBank(buf);
   if (!other) throw new Error('This is not a recipe file of an OM-5, OM-3 or E-P7 with Caduceus.');
@@ -247,8 +247,9 @@ function openFile(buf) {
 }
 function takeFile(buf, name, from) {
   const got = openFile(buf); films = got.films.length ? got.films : [blank()]; own = got.own || { save: 0, mono: [], came: [] }; target = menu(got.camera); sel = 0;
-  handle = target === 'recipes' ? from || null : null; was = handle ? new TextDecoder().decode(buf) : ''; warned = false; drawAll();
-  say(`${name}: ${got.films.length + own.mono.length} recipes opened${{ recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.${got.note || ''}`, !!got.note);
+  const loaded = /^IMPORT\b.*\.TXT$/i.test(name);             // only this one is written back: the camera's own is the camera's
+  handle = target === 'recipes' && loaded ? from || null : null; was = handle ? new TextDecoder().decode(buf) : ''; warned = false; drawAll();
+  say(`${name}: ${got.films.length + own.mono.length} recipes opened${{ recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.${got.note || ''}${target === 'recipes' && !loaded && own.save ? ' These are the camera\'s own. Save makes an IMPORT.TXT of them. Then delete CAMERA.TXT, or its recipes stand over yours of the same name.' : ''}`, !!got.note);
 }
 
 // A recipe made on a film joins the list, whether the film is OMKit's, a LUT's or a file's
@@ -306,13 +307,15 @@ function fillLibrary() {
 const OWN_NAMES = { 'Portra 400': 'Soft Warm', 'Portra 160': 'Soft Natural', 'Gold 200': 'Golden Hour', 'Ektar 100': 'Bold Colour', 'Pro 400H': 'Cool Pastel' };
 const libName = (f) => OWN_NAMES[f.name] || f.name;
 const fromLib = (f) => ({ name: libName(f), hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });
-// The ten that a card without a recipe file starts with too (starters.h)
+// What the release's IMPORT.TXT has (omkit3/modules/cadcolor), its black and white ones as lines
 const STARTERS = ['Portra 400', 'Portra 160', 'Gold 200', 'Ektar 100', 'Kodachrome64', 'CineStill800', 'Velvia 50', 'Provia 100F', 'Pro 400H', 'Superia 400'];
+const STARTER_BW = ['Neutral: S-Gf400000000000000000000', 'Red Filter: oeV>N00031000000000000000', 'Yellow Sky: nIZwF00000000000000000000', 'Sepia Print: :.y!S0rAc1@@r310000000000', 'Grain Std: t@.(^00if3000000000000000', 'Hard Mono: GdNcb009c4@Si900000000000'];
+const starterOwn = () => ({ save: 0, mono: STARTER_BW.map((t) => ({ name: t.split(':')[0], saved: 0, fav: false, mix: '', text: `Caduceus-BW ${t}` })), came: [] });
 const starters = (all = library) => STARTERS.map((n) => all.find((f) => f.name === n)).filter(Boolean).map(fromLib);
 
 async function start() {
   try { library = (await (await fetch('films.json')).json()).films; } catch (e) { library = []; }
-  if (!load()) { films = starters(); if (!films.length) films = [blank()]; }
+  if (!load()) { films = starters(); own = starterOwn(); if (!films.length) films = [blank()]; }
   fillLibrary();
   const ss = $('sample'); SAMPLES.forEach(([id, label]) => ss.append(el('option', { value: id }, label))); ss.value = sample;
   ss.onchange = () => loadSample(ss.value);
@@ -356,11 +359,11 @@ async function start() {
     e.preventDefault();
     try { const [h] = await window.showOpenFilePicker(), file = await h.getFile(); await openAny(file, h); } catch (err) { if (err.name !== 'AbortError') say(err.message, true); }
   };
-  $('starter').onclick = () => { films = starters(); own = { save: 0, mono: [], came: [] }; handle = null; sel = 0; drawAll(); say('The ten starter recipes.'); };
+  $('starter').onclick = () => { films = starters(); own = starterOwn(); handle = null; sel = 0; drawAll(); say('The starter recipes: ten in colour, six in black and white.'); };
   const v = $('view'), hold = (on) => () => { if (on && tabNow === 'luts') return; showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));
   document.querySelectorAll('#views button').forEach((b) => { b.onclick = () => show(b.value); });
   LutView.begin(); drawList(); drawEditor(); loadSample(sample);
 }
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = { nameProblem, openFile, fromLib, libName, starters };
+if (typeof module !== 'undefined') module.exports = { nameProblem, openFile, fromLib, libName, starters, starterOwn };

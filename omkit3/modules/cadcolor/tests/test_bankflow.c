@@ -59,13 +59,13 @@ static void om3_make(const char *name,int n)
     o3c[32+4]=2;o3c[52+19]=0x2c;            /* v0.42: black and white, Magenta, a level */
     little(o3+8,looks_crc32(o3+12,1620));little(o3c+8,looks_crc32(o3c+12,BANK_CURVES-12));
 }
-#define FIRST BANK_STARTERS                 /* what Add has after the starters */
+#define FIRST 0                             /* what Add has before the looks of a card */
 static int from_of(int kind){int n=0;for(int i=0;i<bank_n;i++)n+=bank_from[i]==kind;return n;}
 static void restart(void)
 {
     root_lists=root_opens=0;watched_files[0]=0;nlooks=imported=studio_on=0;
     memset(held,0,sizeof(held));for(int k=0;k<PROFILES;k++)stepped[k]=0;
-    load_looks();late_state=2;ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
+    rec_folder=&rf_fake;load_looks();late_state=2;ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
 }
 static void folder_flow(void)
 {
@@ -79,7 +79,7 @@ static void folder_flow(void)
     om3_make("Film",20);put(R_LOOKS,o3,sizeof(o3));put(R_CURVES,o3c,sizeof(o3c));restart();
     EQ(imported,FIRST+19);EQ(from_of(BANK_OM3),19);CHECK(archive_writable);EQ(root_lists,2);
     resolve(FIRST,&r);CHECK(!strcmp(r.look.name,"Film 1"));EQ(r.x[RX_RGB],4);EQ(r.x[RX_CLARITY],1);
-    resolve(FIRST+1,&r);CHECK(!strcmp(r.look.name,"Film 3"));CHECK(lib_src_cb(FIRST)==LS_OM3 && lib_src_cb(0)==LS_STARTER);
+    resolve(FIRST+1,&r);CHECK(!strcmp(r.look.name,"Film 3"));CHECK(lib_src_cb(FIRST)==LS_OM3);
     CHECK(!strcmp(watched_files,"OM3MOD/FILMS.BIN OM3MOD/LOOKS.BIN OM3MOD/CURVES.BIN OM3MOD/FILMISO.BIN EP7MOD/LOOKS.BIN "));
     /* FILMS.BIN goes before the separate files; without a curves part it takes the CURVES.BIN beside it */
     om3_make("Pack",20);memset(pack,0,sizeof(pack));memcpy(pack,"OMFS",4);pack[4]=1;pack[6]=2;
@@ -94,7 +94,7 @@ static void folder_flow(void)
     /* both cameras' folders: both are listed, a damaged one left out whole */
     ep7_card("Film 1");restart();EQ(imported,FIRST+52);EQ(from_of(BANK_OM3),20);EQ(from_of(BANK_EP7),32);EQ(lib_src_cb(FIRST+20),LS_EP7);
     resolve(FIRST+20,&r);EQ(r.x[RX_CLARITY],2);
-    open_visit();tab(LT_ADD);EQ(lib.n,FIRST+52+MONO_PRESETS);side(200);snapshot("add_ep7");K(OMK_KEY_MENU);rest();
+    open_visit();tab(LT_ADD);EQ(lib.n,FIRST+52);side(200);snapshot("add_ep7");K(OMK_KEY_MENU);rest();
     root_files[R_LOOKS].f.data[40]++;restart();EQ(imported,FIRST+32);EQ(from_of(BANK_OM3),0);root_files[R_LOOKS].f.data[40]--;
     root_files[R_EP7].f.data[100]++;restart();EQ(imported,FIRST+20);EQ(from_of(BANK_EP7),0);
     have_svc=0;restart();EQ(imported,FIRST);EQ(root_lists,0);have_svc=1;  /* a core without the service */

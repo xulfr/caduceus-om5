@@ -305,7 +305,7 @@ def looks():
     c('menu', visit=0)
     yield c
 
-    c = Case('gen-starters', 'A new card, no recipe file: ten colour and six black and white recipes; the first change makes the folder and the file', recipes=False)
+    c = Case('gen-starters', 'A release\'s card: the ten colour and six black and white recipes of its IMPORT.TXT; one taken off the list, which makes the CAMERA.TXT (D463)', recipes=False)
     c('sub+3', kind=0, item=0)
     c('item+12', item=9)
     c('sub-1', kind=1, item=0)
@@ -314,7 +314,7 @@ def looks():
     c('delete', sub=5)
     c('sub-1', choice=1)
     c('ok', sub=0)
-    c('wait:3000', copies=-1, job=0, message='Deleted')
+    c('wait:3000', copies=0, job=0, message='Removed. Add recipes brings it back.')
     c('menu', visit=0)
     yield c
 
@@ -430,7 +430,7 @@ def looks():
     c('info', sub=0)
     c('down', rail=0, place=2, dirty=0)
     c('menu', rail=1, place=2)
-    for p in (3, 4, 5, 6, 1, 2):
+    for p in (3, 4, 5, 1, 2):
         c('right', place=p, rail=1, dirty=0)
     c('menu', rail=0, place=0)
     c('item-12', item=-8)

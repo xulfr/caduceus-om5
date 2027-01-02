@@ -170,6 +170,8 @@ def card(out, repo, ini, name, files):
             'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio lists every\r\n'
             '.ISP file here under Film; put your own beside them. Film names describe a look and\r\n'
             'are trademarks of their owners, who have no part in this.\r\n', newline='')
+        (folder / 'RECIPES').mkdir()                         # D463: the loaded recipes; the camera's own file is made beside it
+        (folder / 'RECIPES' / 'IMPORT.TXT').write_bytes((HERE / 'modules/cadcolor/IMPORT.TXT').read_bytes())
 
 
 def main():

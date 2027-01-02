@@ -5,6 +5,7 @@
  * OK have anything developed, the tools on a draft no recipe sees, and Studio over Live View as it was left. The harness is test_filmflow.c's */
 #define FILM_MAIN film_main
 #include "test_filmflow.c"
+#include "starters_file.h"
 
 static caddrv_raw got;
 static char got_title[40];
@@ -272,7 +273,7 @@ int main(void){
     ui_ini="strip";
     for(int i=0;i<FILMS;i++){film_make(film_files[i].data,100+50*i);film_files[i].len=FILM_FILE_SIZE;}
     api=&fake;cad=&cadfake;names_on=1;
-    files[F_TXT].len=0;reboot();CHECK(library.count==STUDIO_COPIES && mono_lib.count==MONO_PRESETS);      /* a first card: the starters */
+    files[F_TXT].len=0;file_text(F_LOADED,LOADED_TXT);reboot();CHECK(library.count==STUDIO_COPIES && mono_lib.count==6);      /* a first card: the release's recipes */
     {struct studio_copy *c=&library.copies[library.count-1];*c=(struct studio_copy){0};c->look=looks[FILM(1)];film_id_put(c->x+RX_FILM,films[1].id);
      c[-1]=c[0];c[-1].look=looks[FILM(2)];film_id_put(c[-1].x+RX_FILM,films[2].id);sync_copies();}      /* and one of a colour film, one of a black and white one */
     CHECK(studio_on && archive_writable);

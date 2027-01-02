@@ -4,8 +4,8 @@
  *   Mono     as Colour for black and white: the recipes of a Monochrome Profile and those made on a black and white film
  *   Stock    the camera's own picture modes, then its ART filters (only the ones with a name), then its Picture Mode
  *            screen. The strip (D96, lib_split) lists the two apart, Camera and Art, one line each
- *   Add      what a recipe can be made from: the starters, another camera's looks. On the strip it is no list of the dial's: the
- *            options open it, and the films taken off the lists are its first
+ *   Add      what a recipe can be made from: another camera's looks. On the strip it is no list of the dial's: the
+ *            options open it, and the films and loaded recipes taken off the lists are its first
  * Favourites first on Colour and Mono, but on the strip, where they are the first of the groups (groups.h, lib_group). A row is an item: a recipe's list index (>= 0) or a marker. Shared by the drawing
  * (studioui.c) and the keys (cadcolor.c). Plain C, also built on the host */
 #ifndef LIBLIST_H
@@ -37,6 +37,7 @@ extern const unsigned char *lib_bw;
  * taken off the lists: under Add; 3 - one with a recipe in its place: nowhere. 0 (the whole table: the lists before) - the other recipes */
 enum { LF_NONE, LF_FILM, LF_GONE, LF_EDITED };
 extern const unsigned char *lib_film_row;
+extern const unsigned char *lib_mono_gone;  /* by black and white recipe, 1 - taken off the lists: under Add (D463). 0 none */
 extern const char *(*lib_name_of)(int item);
 /* A group's items in place of a list's: lib_group_n of them, -1 no group is shown */
 extern const short *lib_group;
