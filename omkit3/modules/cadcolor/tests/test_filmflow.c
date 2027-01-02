@@ -328,7 +328,7 @@ static void loaded_flow(void){
     CHECK(film_carried_find(film_id_get(copy_x[0]+RX_FILM))!=0);
     files[F_LOADED]=loaded;reboot();EQ(library.count,4);EQ(nav_state(C(1)),IT_CHANGED|IT_LOADED);
     /* Restore */
-    open_visit();to_lists();look(C(1));act(SI_DELETE);snapshot("loaded_restore");yes();
+    open_visit();to_lists();look(C(1));act(SI_DELETE);snapshot("loaded_restore");yes();CHECK(!strcmp(style.message,"Restored"));
     EQ(library.count,4);EQ(sk_item(),C(1));CHECK(copy_same(&library.copies[1],&came) && named(C(1),came.look.name));EQ(nav_state(C(1)),IT_CAME|IT_LOADED);EQ(nav_in(C(1),0),1);
     CHECK(!mine(came.look.name));disk_matches();
     /* Remove, and back by Add recipes; after a restart too */
@@ -339,7 +339,7 @@ static void loaded_flow(void){
     tab(LT_MONO);EQ(mono_item,MONO_PRESETS);CHECK(!(SK.can>>SI_RENAME&1));
     K(OMK_KEY_DOWN);tool(MT_TONE);front(1);to_lists();rest();EQ(mono_lib.count,1);EQ(nav_state(nlooks+MONO_PRESETS),IT_CHANGED|IT_LOADED);CHECK(mine("Red Filter"));
     leave_menu();reboot();EQ(nav_state(nlooks+MONO_PRESETS),IT_CHANGED|IT_LOADED);CHECK(memcmp(mono_lib.copies[0].v,bw.v,MC_COUNT));
-    open_visit();to_lists();tab(LT_MONO);act(SI_DELETE);yes();CHECK(!memcmp(mono_lib.copies[0].v,bw.v,MC_COUNT) && !mine("Red Filter"));EQ(nav_state(nlooks+MONO_PRESETS),IT_CAME|IT_LOADED);
+    open_visit();to_lists();tab(LT_MONO);act(SI_DELETE);yes();CHECK(!strcmp(mono.message,"Restored"));CHECK(!memcmp(mono_lib.copies[0].v,bw.v,MC_COUNT) && !mine("Red Filter"));EQ(nav_state(nlooks+MONO_PRESETS),IT_CAME|IT_LOADED);
     act(SI_DELETE);yes();CHECK(nav_gone(nlooks+MONO_PRESETS) && lib_find(&lib,nlooks+MONO_PRESETS)<0);snapshot("loaded_mono_gone");
     leave_menu();reboot();open_visit();to_lists();tab(LT_ADD);EQ(sk_item(),nlooks+MONO_PRESETS);K(OMK_KEY_OK);rest();K(OMK_KEY_OK_UP);
     CHECK(!nav_gone(nlooks+MONO_PRESETS) && mono_visit && mono_item==MONO_PRESETS);

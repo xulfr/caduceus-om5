@@ -2834,7 +2834,7 @@ static void collect_job_as(int state)
     copy_applied=-1;
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Recipes added","","Restored"};
+        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","","Restored"};
         *(mono_visit?&mono.message:&style.message)=state!=2?"Card write failed":archive_op==OP_GROUPS?grp_said:archive_op==OP_DELETE && del_said?del_said:done[archive_op];
     }
     ws_autosave=ws_op=0;
