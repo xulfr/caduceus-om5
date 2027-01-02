@@ -130,7 +130,7 @@ def session(a, out, steps, folder):
     if r.returncode:
         sys.exit(f'{out.name}: OM-Emu: {(r.stderr.strip() or r.stdout.strip())[-400:]}')
     return ([json.loads(line) for line in r.stdout.splitlines() if line.startswith('{')],
-            [int(n) for n in re.findall(r'^PLAY (\d+)$', r.stderr, re.M)], log.read_text(errors='replace'))
+            [int(n) * (-1 if w == 'BUSY' else 1) for w, n in re.findall(r'^(PLAY|BUSY) (\d+)$', r.stderr, re.M)], log.read_text(errors='replace'))
 
 
 def run(a, name, write_at):
@@ -180,6 +180,7 @@ def run(a, name, write_at):
         if (none, old, other) != ((none,) * 3 if ours else ('', '', OTHER)) or ours != (n in NOTED.get(name, ())):
             bad.append(f'look {n + 1}: comments {none!r}, {old!r}, {other!r}')
     (out / 'notes.txt').write_text('\n'.join(notes) + '\n')
+    bad += [f'the camera stays on Busy after request {-i}' for i in asked if i < 0]     # the owner's freeze, 2 January (D397)
     asked = [i for i in asked if 402 <= i <= 405]
     if asked != requests:
         bad.append(f'requests {asked}, not {requests}')

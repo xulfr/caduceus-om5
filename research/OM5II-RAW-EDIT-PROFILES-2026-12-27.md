@@ -77,3 +77,13 @@ Firmware E148 1.1; *static* from the disassembly, *emulator* seen in OM-Emu. Not
 - The list before it is block 220 too: items of 108 bytes from +108, each u16 kind (4 a string's number at +4, 5 its own text from +12). Its strings are 1843 "Current", 1844, 1845 "Custom1", "Custom2",
   1782 "ART BKT"; the static list is at `0x612a3e8a` and its builder near `0x606b437a`. No other use of 1843 as a string was found in the code (*static*), so changing that one word of the string table renames this entry alone (D395).
 - OM-Emu draws it with `--c3d native`; it develops nothing, so the picture under it is black there.
+
+## "Busy" and who ends it (2 January 2027)
+
+Firmware E148 1.1; *static* and *emulator* as above. The freeze itself was seen on the camera (card `0088-9036477e`, twice).
+
+- The GUI's state (group, state) is the two bytes at `0xa234f838`: (3, 2) `ID_ST_WIZARD_MENU_ENTRY`, (3, 3) `ID_ST_BUSY_MENU_ENTRY`. In (3, 3) no key reaches the page. The screen's number, u16 at `0x61e58fd4`, is 325 for "Busy".
+- The edit's START (vt+32, `0x608e35bb`) takes its observer in a1: `0x60d5f4c9`, run in the GUI task with d0 47 (the edit), d1 3 (being made) or 164 (over), a1 the result.
+- On 3, unless the common object's +112 is set, it shows "Busy" (text 1447). On 164 with result 0 it goes by the page's number (object +560; table at `0x60fcfac4`): 218, the processing page, posts event `0x9aa2`, which ends "Busy" and moves on; **223 and 224, the Yes / No, post nothing**.
+- The camera asks for a preview from page 218 alone (`0x60f4f9f3`), and in place, with +112 set, from `0x60d5e35f` when the display changes; that one sends the application message 31 at the end.
+- OM-Emu finished request 403 without the 3, so the fault did not show. `om-emu-raw-play.patch` now sends it for 403, 404, 407, 408 and 456 (*read for 403, taken to be the same for the others*).

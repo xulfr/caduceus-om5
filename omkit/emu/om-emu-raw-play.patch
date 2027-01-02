@@ -1,5 +1,5 @@
 diff --git a/emu/src/lab/camapp.mjs b/emu/src/lab/camapp.mjs
-index 891df4f7..b1074bae 100644
+index 891df4f..2731094 100644
 --- a/emu/src/lab/camapp.mjs
 +++ b/emu/src/lab/camapp.mjs
 @@ -858,7 +858,7 @@ const SYNC_STILL_INFO = 3, SYNC_HISTOGRAM = 7;
@@ -19,7 +19,22 @@ index 891df4f7..b1074bae 100644
    if (EDIT_SAVE.has(id)) return { refuse: `play request ${id} (${EDIT_SAVE.get(id)}) saves an edit's file; the lab runs no edit, and finishing it would report a file that was not written (docs/model-survey.md finding 141)` };
    return null;
  }
-@@ -2686,6 +2687,7 @@ export class CamApp {
+@@ -2600,8 +2601,14 @@ export class CamApp {
+     const result = lab.alloc(new Uint8Array(4), 4), rsb = p.head ? (this.rsb_head ??= lab.alloc(p.head, 4)) : p.rsb;
+     if (p.head) lab.sim.write(rsb, p.head);
+     lab.sim.write(SP + 4, new Uint8Array(4));                                       // the notify's stack argument
++    // an edit's preview or save (EditRaw 403, 404, 407, 408, 456) tells first that it is being made: the GUI shows Busy (ID_ST_BUSY_MENU_ENTRY) until its end
++    if (RAW_PLAY && [403, 404, 407, 408, 456].includes(p.id)) {
++      lab.calls(disasm(p.notify), { a0: result, a1: rsb, d0: p.id, d1: 3 }, undefined, undefined, 50000000);
++      s.settle(`S-PLAYSEQ ${p.id} busy`);
++    }
+     lab.calls(disasm(p.notify), { a0: result, a1: rsb, d0: p.id, d1: NOTIFY_DONE }, undefined, undefined, 50000000);
+     s.settle(`S-PLAYSEQ ${p.id}`);
++    if (RAW_PLAY && (lab.sim.u32(0x61e58fd4) & 0xffff) === 325) console.error('BUSY', p.id);     // E148: the GUI's screen is still Busy's, and nothing will end it
+     if ((p.id === PLAY_SINGLE_FRAME || p.id === PLAY_MOVE) && this.play_cur !== null) {
+       const im = this.shown();
+       s.scene_playview?.(this.views.get(im.release) ?? false, im.size);
+@@ -2686,6 +2693,7 @@ export class CamApp {
    // levels, which the lab does not decode (I); unanswered, the GUI drew whatever the last answer left in the block as
    // bars (X: the E118 family's INFO after getNumber's index at +4).
    play_answer(p) {
@@ -27,7 +42,7 @@ index 891df4f7..b1074bae 100644
      const lab = this.s.lab, n = this.play_list.length;
      if (p.sync === SYNC_GET_NUMBER) {
        const res = lab.sim.u32(SYNC_RESPONSE) >>> 0, img = this.shown();
-@@ -2706,6 +2708,11 @@ export class CamApp {
+@@ -2706,6 +2714,11 @@ export class CamApp {
        if (!res) throw new FirmwareError('S-PLAYSEQ: getImageType before the response block exists');
        lab.sim.write(res, pack('<H', img ? IMAGE_TYPE_STILL : 0));
        this.log.push(['play', `getImageType: ${img ? IMAGE_TYPE_STILL : 'no image, 0'}`]);

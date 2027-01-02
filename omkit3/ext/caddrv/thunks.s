@@ -5,7 +5,7 @@
 	.global	_cad_mbx_make, _cad_mbx_send, _cad_mbx_get, _cad_play_take, _cad_play_give, _cad_play_stop, _cad_play_yc
 	.global	_cad_play_size, _cad_play_full, _cad_buf_address, _cad_dcf_index, _cad_dcf_node, _cad_dcf_check
 	.global	_cad_gui_post, _cad_tramp_raw_touch
-	.global	_cad_tramp_raw_key, _cad_tramp_raw_press, _cad_tramp_raw_rec, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
+	.global	_cad_tramp_raw_key, _cad_tramp_raw_press, _cad_tramp_raw_rec, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_told, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
 	.global	_cad_stack_rule, _cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_read, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
 
@@ -207,6 +207,12 @@ _cad_tramp_raw_touch:
 _cad_tramp_raw_end:
 	mov	_cad_hook_raw_end,a1
 	bra	raw_method
+# the edit's observer, called by the GUI task: d0, d1, a1 as the camera's own (raw.c TOLD_STOCK)
+_cad_tramp_raw_told:
+	add	-24,sp
+	mov	a1,(12,sp)
+	mov	_cad_hook_raw_told,a1
+	bra	raw_regs
 _cad_tramp_raw_start:
 	add	-24,sp				# its a1 is an argument: kept
 	mov	a1,(12,sp)

@@ -35,6 +35,10 @@
 #define END_STOCK 0x608e3130
 #define START_WORD 0x60bb5d90               /* ... +32 the start of "Current" */
 #define START_STOCK 0x608e35bb
+#define TOLD_STOCK 0x60d5f4c9               /* the edit's observer (the start's a1): d0 47 the edit, d1 3 a preview or a save is being made, 164 it is over */
+#define TOLD_EDIT 47
+#define TOLD_MAKING 3
+#define TOLD_OVER 164
 #define PREVIEW_AT 16                       /* ... +16 its preview: d0, a1 the two areas on the screen */
 #define SHOT_SITE 0x614ce874
 #define GUI_REQ_PREVIEW 26                  /* the GUI's common object: +104 the request under way, +108 */
@@ -80,6 +84,8 @@ static int open_now;                        /* an edit is under way */
 static int studio;                          /* the look is a photo's under Studio (rawphoto.c), which is no edit */
 static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN, DIAL or KEY, else 0 */
 static int shown;                           /* OMK_RAW_SHOWN was given in this edit */
+static int observed;                        /* this edit's observer is ours (cad_hook_raw_told) */
+static int again;                           /* a preview of ours is asked for, over the Yes / No */
 static int asked;                           /* a look was given in it */
 static int dressed;                         /* a visit's drawing is in the place of the screen's own (cad_raw_dress) */
 static u8 kept_head[HEAD_SIZE] __attribute__((aligned(4))), kept_items[ITEMS_SIZE] __attribute__((aligned(4)));
@@ -368,7 +374,7 @@ static int preview_again(void)
     cad_regs r;
     u32 o = cad_raw_edit(), vt, fn;
 
-    if (!ram_ptr(o))
+    if (!ram_ptr(o) || !observed)
         return -1;
     vt = *(volatile u32 *)o;
     fn = ram_ptr(vt) ? *(volatile u32 *)(vt + PREVIEW_AT) : 0;
@@ -378,8 +384,11 @@ static int preview_again(void)
     r.d1 = 0;
     r.a0 = o;
     r.a1 = *(volatile u32 *)AREA_A1;
-    if (cad_call_regs(fn, &r))
+    again = 1;
+    if (cad_call_regs(fn, &r)) {
+        again = 0;
         return -2;
+    }
     o = cad_raw_common();
     if (ram_ptr(o)) {
         *(volatile u32 *)(o + 104) = GUI_REQ_PREVIEW;
@@ -426,7 +435,24 @@ static u32 key_of(u32 d0)                   /* the method's keys as OMK_KEY_*; 0
     return d0 < sizeof(to) ? to[d0] : d0 == 0x15 ? OMK_KEY_DELETE : 0;
 }
 
-/* A key there. During a visit none reaches the camera, nor any sign of a finger; else only INFO is offered */
+/* What the edit tells the GUI (GUI task). The camera asks for a preview from a page of its own alone, 218: "Busy" comes up
+ * over it, and at the preview's end that page moves on to the Yes / No, which takes "Busy" away. The end is nothing to the
+ * Yes / No (the table at 0x60fcfac4: 223), so "Busy" over it stays and no key gets through. A preview asked for from there
+ * is made without it: its beginning is not told; its end and its errors are, as ever */
+void cad_hook_raw_told(cad_regs *r)
+{
+    if (x->cpu() == 0 && again && r->d0 == TOLD_EDIT) {
+        if (r->d1 == TOLD_MAKING) {
+            r->result = 0;
+            return;
+        }
+        if (r->d1 == TOLD_OVER)
+            again = 0;
+    }
+    r->result = cad_call_regs(TOLD_STOCK, r);
+}
+
+/* A key there. While a preview is made the Yes / No takes none, as under the camera's "Busy". During a visit none reaches the camera, nor any sign of a finger; else only INFO is offered */
 void cad_hook_raw_press(cad_regs *r)
 {
     u32 key = key_of(r->d0 & 0xffff);
@@ -436,6 +462,10 @@ void cad_hook_raw_press(cad_regs *r)
         r->result = 0;
         if (!key || give(OMK_RAW_KEY, key, 0) || cad_visit_raw())
             return;
+    }
+    if (open_now && x->cpu() == 0 && *(volatile u16 *)(r->a0 + SCREEN_ID) == SCREEN_CURRENT && !cad_raw_free()) {
+        r->result = 0;
+        return;
     }
     r->result = cad_call_regs(PRESS_STOCK, r);
 }
@@ -504,7 +534,12 @@ void cad_hook_raw_start(cad_regs *r)
         cad_raw_close();                    /* never two */
         studio = 0;
         open_now = 1;
-        answers = shown = 0;
+        answers = shown = again = 0;
+        observed = r->a1 == TOLD_STOCK;
+        if (observed)
+            r->a1 = (u32)cad_tramp_raw_told;
+        else
+            LOG(OMK_LOG_WARN, "raw edit: another observer (%08x), no second preview", r->a1);
         own_look();
         tell(OMK_RAW_OPEN, 0, 0);
         LOG(OMK_LOG_INFO, "raw edit: starts %s", !SB->gen ? "with no profile" : given ? "with a module's look" :

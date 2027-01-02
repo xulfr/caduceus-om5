@@ -1,6 +1,7 @@
-# One card, one list (1 January 2027)
+# One card, one list (2 January 2027)
 
-Card `0088-9036477e-studio-in-play`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0088-cd6766b6-busy-fix`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0088-9036477e-studio-in-play`**: **Update preview** on a RAW in Play no longer freezes the camera at "Busy" (test R). Nothing else changed.
 **New since `0088-da806c0f-groups` and `-b5d601f3`**: on a RAW in Play, **RAW Data Edit** now has an entry **Studio** that opens it by itself (test R), and one tap is enough when your finger moves a little (test T).
 **New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
 **New since `0087-f66eac63-photo-update`**: Studio on a RAW in Play (test R), nothing else.
@@ -34,7 +35,7 @@ T. **The seven tools.** Down from a recipe. Are the signs and words large enough
    - **Parts** (Base): the rear dial picks a part, such as Tone, the front dial takes it from another recipe or film. Does the picture follow? **Undo** puts all of it back.
 
 R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Studio** (it was called Current). Wait a second: Studio comes up over the photo **by itself**. Does it, every time?
-   - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. **How many seconds?** Do it for three recipes, one of them a film and one Mono.
+   - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. This froze at "Busy" on the last card: now no "Busy" comes up, and the dials work again after it. **How many seconds?** Do it for three recipes, one of them a film and one Mono, and press some keys while one is being made.
    - **Down** for the tools: change the tone curve or a colour, press red. Does the photo follow? OK, then **Yes**. Is there a new JPEG that looks like the preview?
    - **By touch:** MENU once: Yes / No. Tap the photo: Studio is back. Tap a recipe beside the middle one, Update preview, a tool, drag a slider, and Use this look. Does each do what it says, and does the camera's own screen stay out of it?
    - Studio over Live View afterwards: that recipe is **not** changed.

@@ -134,6 +134,7 @@ int cad_raw_tap(u32 tx);                    /* draw.c's touch task: 1 - a tap th
 void cad_gui_post(u32 event, u32 data);     /* thunks.s: any task */
 void cad_tramp_raw_end(void);
 void cad_tramp_raw_start(void);
+void cad_tramp_raw_told(void);
 void cad_tramp_raw_shot(void);
 int cad_raw_reserve(void);                  /* ext_init: its hooks into the claim; 0, or not this firmware's */
 u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title);
