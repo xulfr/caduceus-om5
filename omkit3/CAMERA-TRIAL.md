@@ -1,6 +1,8 @@
 # One card, one list (2 January 2027)
 
-Card `0088-cd6766b6-busy-fix`. It takes the place of every earlier card, and this list of every earlier list.
+Card `0088-653cc12c-studio`. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0088-cd6766b6-busy-fix`**: Photo in Studio no longer says "Not enough memory" (test M), the new Base (test B), the Play button hides Studio (test P). Nothing else changed, and your recipes work as before.
+An **interim card**, to try these early: how recipe files are kept changes on the next one.
 **New since `0088-9036477e-studio-in-play`**: **Update preview** on a RAW in Play no longer freezes the camera at "Busy" (test R). Nothing else changed.
 **New since `0088-da806c0f-groups` and `-b5d601f3`**: on a RAW in Play, **RAW Data Edit** now has an entry **Studio** that opens it by itself (test R), and one tap is enough when your finger moves a little (test T).
 **New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
@@ -20,9 +22,19 @@ Birds no longer switching itself off, and its icons there sooner (test 4), names
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do R, T and G first, then A and 1 to 7: they are all that is new.** What you have already seen work on an earlier card need not be done again.
+**Short of time? Do M, B and P: they are all that is new since your last card.** Then A, G and 1 to 7, if not yet done. What you have already seen work on an earlier card need not be done again.
 
-## Waiting for the next card (not on `cd6766b6`)
+## New on this card
+
+M. **Photo in Studio.** Subject Detection on **Birds**, as on your last card. Studio over Live View, front dial to the picture sign (Photo), OK. Is your photo there, with no "Not enough memory"?
+   - Turn through a few recipes, press the red record button, go to another photo, and leave. Then the same once more, and once with a photo that has a RAW.
+   - Change a recipe while the photo is shown and wait until it is saved. Does the photo still follow after that?
+
+B. **Base.** Down from a recipe, then the first tool. There is a tile for each part: All, WB, Tone, Colour, Grade, Finish, ISO. Under each is the recipe it is from.
+   - Pick a tile with the rear dial and press **OK**, or tap it. Your recipes open, large, then the films. Does the picture change as you pass each one? The rear dial goes through your groups.
+   - **OK** keeps it and you are back on Base. **MENU** puts back what was there. Is it clear which does which?
+   - **ISO** opens its numbers in the same way. Mono has All, Tone, Filter, Finish and ISO.
+   - A recipe that you blended earlier: does it still look as it did?
 
 P. **The Play button hides Studio** (D460). Press **Play** in Studio over Live View: is the whole picture free? Turn the front dial: does the look change with Studio still hidden? Press Play again: is Studio back, where you left it?
    - **Hold** Play for a second or two and let go: is Studio hidden only while you hold?
@@ -30,7 +42,9 @@ P. **The Play button hides Studio** (D460). Press **Play** in Studio over Live V
    - **MENU** from the recipes, and a half-press: each leaves Studio. After that, does Play open your photos as always?
    - The same in Play: a RAW, RAW Data Edit, Studio. Play, short and held. After letting go, are you still on that photo?
 
-## New on this card
+U. **The card over USB**, if it gets stuck again: what does the camera's screen say, is the card light on, was the camera switched on with the cable already in, and did you choose Storage? Then lever off, wait 10 seconds, and send the log. The last log does not show why.
+
+## From the card before
 
 G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, your groups, Colour, Mono, Art, Stock.
    - **Make a group**: on a recipe, front dial to the **star**, OK, **New group**, OK, a name, OK. Put a film and an Art filter in it too (star, OK, the group, OK). It is on the rear dial: are all three in it, and do they look right?
@@ -39,8 +53,7 @@ G. **Recipes and groups.** Open Studio. The **rear dial** goes round: the star, 
    - Off and on: are the groups, the changed film and the removed one still as you left them?
    - Set a Colour Profile of your own in the camera, open Studio from it, look through a few recipes, MENU: the profile is **unchanged**. The same from Natural: the camera is in Natural.
 
-T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does **one** tap open the right one each time, also with a thumb or a careless finger (on the last card many taps were lost: fixed, D435)? **INFO** goes through a tool's pages (Base: Parts, Blend, ISO). Is anything you use hard to find?
-   - **Parts** (Base): the rear dial picks a part, such as Tone, the front dial takes it from another recipe or film. Does the picture follow? **Undo** puts all of it back.
+T. **The seven tools.** Down from a recipe. Are the signs and words large enough, and does **one** tap open the right one each time, also with a thumb or a careless finger (on the last card many taps were lost: fixed, D435)? **INFO** goes through a tool's pages. Is anything you use hard to find?
 
 R. **Edit a RAW in Play.** Play, a RAW, OK, RAW Data Edit, **Studio** (it was called Current). Wait a second: Studio comes up over the photo **by itself**. Does it, every time?
    - Turn through a few recipes, then press the **red record button**. The label at the top left names the recipe the photo now has, and the strip shrinks to one line. This froze at "Busy" on the last card: now no "Busy" comes up, and the dials work again after it. **How many seconds?** Do it for three recipes, one of them a film and one Mono, and press some keys while one is being made.
@@ -94,7 +107,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
    - Do you always know where you are and how to get back? Do the two dials feel right? Is too much of the picture covered?
    - The same on Mono, a film and a camera mode.
 10. **A recipe in the photo.** Give a recipe grain, glow, **ISO 320** and a **white border**
-   (Base and Finish, INFO; the border is under Effects, Down). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
+   (ISO in Base; the border in Finish, INFO to Effects, Down). Take a burst of about 20 and, while the card light is on, change the recipe once more and half-press. A minute later, off and on, and shoot at once: the photo has the change,
    the grain, the glow and an even border. Then the stock mode Natural: your own ISO is back and the border is gone.
 11. **Film.** Portra 400 from Colour and Tri-X 400 from Mono, a photo of each: as in Live View?
 12. **Photos you have taken.** Studio, front dial to the picture sign (Photo), OK: see test A. Then Play, a RAW, OK, RAW Data Edit, Studio: see test R.
