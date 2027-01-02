@@ -249,7 +249,7 @@ function takeFile(buf, name, from) {
   const got = openFile(buf); films = got.films.length ? got.films : [blank()]; own = got.own || { save: 0, mono: [], came: [] }; target = menu(got.camera); sel = 0;
   const loaded = /^IMPORT\b.*\.TXT$/i.test(name);             // only this one is written back: the camera's own is the camera's
   handle = target === 'recipes' && loaded ? from || null : null; was = handle ? new TextDecoder().decode(buf) : ''; warned = false; drawAll();
-  say(`${name}: ${got.films.length + own.mono.length} recipes opened${{ recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.${got.note || ''}${target === 'recipes' && !loaded && own.save ? ' These are the camera\'s own. Save makes an IMPORT.TXT of them. Then delete CAMERA.TXT, or its recipes stand over yours of the same name.' : ''}`, !!got.note);
+  say(`${name}: ${got.films.length + own.mono.length} recipes opened${{ recipes: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[got.camera]}.${got.note || ''}${target === 'recipes' && !loaded && own.save ? ' These are the camera\'s own. Save makes an IMPORT.TXT of these alone. Then delete CAMERA.TXT, or its recipes stand over yours of the same name.' : ''}`, !!got.note);
 }
 
 // A recipe made on a film joins the list, whether the film is OMKit's, a LUT's or a file's

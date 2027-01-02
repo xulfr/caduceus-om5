@@ -58,7 +58,7 @@ you update. [What to do](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha
 In Chrome and Edge, LookLab saves straight into the `IMPORT.TXT` you opened. In other browsers you get a download: copy it over the one on
 the card, and make sure that it is called `IMPORT.TXT`.
 
-To work on the recipes you made on the camera, open `CAMERA.TXT` instead. LookLab saves them as an `IMPORT.TXT`. Then delete `CAMERA.TXT` from the card:
+To work on the recipes you made on the camera, open `CAMERA.TXT` instead. LookLab saves them as an `IMPORT.TXT` that has these alone, so keep a copy of the one on the card. Then delete `CAMERA.TXT` from the card:
 while it is there, its recipes stand in place of those with the same name in `IMPORT.TXT`. Your groups come along.
 
 **Add a recipe** lists everything you can start from: LookLab's own recipes, OM Kit's films, and the LUTs you brought in. They all become recipes, and you

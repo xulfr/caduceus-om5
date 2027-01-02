@@ -1,6 +1,6 @@
 # One card, one list (2 January 2027)
 
-Card `0089-BUILDID-recipe-files`, the last one planned before the release. It takes the place of every earlier card, and this list of every earlier list.
+Card `0089-c7ac6063-recipe-files`, the last one planned before the release. It takes the place of every earlier card, and this list of every earlier list.
 **New since `0088-653cc12c-studio`**: your recipes are in two files (test F). Nothing else changed.
 **New since `0088-cd6766b6-busy-fix`**: Photo in Studio no longer says "Not enough memory" (test M), the new Base (test B), the Play button hides Studio (test P).
 **New since `0088-9036477e-studio-in-play`**: **Update preview** on a RAW in Play no longer freezes the camera at "Busy" (test R). Nothing else changed.
