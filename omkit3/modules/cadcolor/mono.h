@@ -74,6 +74,7 @@ int mono_strength_control(const struct mono_look *l);
 extern const char *const mono_tools[MT_COUNT];
 int mono_rows(int tool);
 int mono_control_at(int tool, int row);
+int mono_neutral_of(int control);
 int mono_enabled(const struct mono_look *look, int control);
 
 struct mono_ui {

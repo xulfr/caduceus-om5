@@ -39,17 +39,17 @@ struct se_view {
  * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
 #define STRIP_TOOLS 10
 #define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
-enum strip_sub { SB_NONE, SB_COPY = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* what an action or the tools' row opened */
+enum strip_sub { SB_NONE, SB_PART = 2, SB_SETTINGS, SB_NAME, SB_DELETE,     /* what an action or the tools' row opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
                  SB_PHOTO,                  /* either's (D118): a saved photo in place of Live View */
                  SB_BRING,                  /* a visit's first (D272): recipes the card's file lacks */
                  SB_SETS,                   /* the groups (D430): which the one shown is in, a new one, another name, away */
                  SB_DROP };                 /* ... Delete a group? */
-enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
+enum strip_item { SI_NEW, SI_UNDO = 2, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT, SI_ADD = SI_COUNT };
 enum { SO_COUNT = 7 };                      /* a recipe's actions, by strip_item (so_item, stripui.h) */
 extern const signed char so_item[SO_COUNT];
-/* A recipe's parts, as Base's first page has them (D434) */
-enum { NP_ALL, NP_WB, NP_TONE, NP_COLOUR, NP_GRADE, NP_FINISH, NP_COUNT };
+/* A recipe's parts, as Base has them (D434, D462; by place: np_row, toolrow.h) */
+enum { NP_ALL, NP_WB, NP_TONE, NP_COLOUR, NP_GRADE, NP_FINISH, NP_ISO, NP_COUNT };
 /* The groups, the films among the recipes and a recipe's parts (recgroups.h, parts.h), for the drawing. 0 in studio_style: the panels */
 struct nav_view {
     const struct groups *gr;
@@ -59,9 +59,11 @@ struct nav_view {
     const char *(*name)(int item);
     int (*state)(int item);                 /* 0 a recipe of their own, 1 as it came, 2 changed since; + 4 an import */
     int (*in)(int item, int set);           /* set -1: any */
-    int src_n;
     const char *(*src_name)(int s);         /* what a part can be from: 0 nothing */
+    int (*src_item)(int s);
     const int *from;                        /* by part, -1 none of them */
+    int part, vis_n, at;                    /* SB_PART: the part being chosen, what it can be from in the list shown, and the place in that */
+    const short *vis;                       /* -1 as it is, 0 nothing, then sources */
 };
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
@@ -80,15 +82,12 @@ struct strip_ui {
     const char *kept;                       /* then: the name its copy gets */
     unsigned can;                           /* what can be done now, a bit each (enum strip_item) */
     int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */
-    int last[2];                            /* the tool last entered: what Copy from offers first */
-    int copy_row, copy_tool[2], copy_src[2];
     int set_row;
     int drop;                               /* SB_DROP: the group */
     int last_of[2][6];                      /* by place on the tools' row (D434), 1 + the tool of it used last */
 };
-/* The number the front dial changes, from where the strip is: a WP_* (colour) or an MC_* (mono), SP_SHARE (Base's
- * share), or -1 none here. v, l: the recipe as it is */
-#define SP_SHARE 1000
+/* The number the front dial changes, from where the strip is: a WP_* (colour) or an MC_* (mono),
+ * or -1 none here. v, l: the recipe as it is */
 int strip_colour_param(int tool, int view, int row, int pick, const struct recipe *v);
 int strip_mono_param(int tool, int view, int row, int pick, const struct mono_look *l);
 int strip_views(int mono, int tool);        /* the tool's views, at least 1 */

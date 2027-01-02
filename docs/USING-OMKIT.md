@@ -28,9 +28,9 @@ a tap on the recipe's name, is back at the recipes. The last is **Undo**
 (everything since you opened the recipe). A gold dot marks the tools that a recipe uses.
 
 The tools are **Base**, **WB**, **Tone**, **Colour**, **Grade** and **Finish**. Some have several pages, named at the top: **INFO** goes to the
-next. Base starts with **Parts**: where the white balance, tone, colour, grade and finish of this recipe are from. The rear dial picks a
-part, the front dial takes it from another recipe or film. Mono has **Filter** (with toning) and **Copy in** (one tool's settings from another
-recipe) instead.
+next. **Base** has a tile for each part of the recipe, with the recipe it is from: **All**, **WB**, **Tone**, **Colour**, **Grade**, **Finish**
+and **ISO**. Pick a tile and press **OK** (or tap it): your recipes and the films open, and the picture shows each as you pass it. **OK** takes that
+part and goes back to Base, **MENU** leaves it as it was. Mono has **Filter** (with toning) in place of WB, Colour and Grade.
 
 In a tool: **INFO** changes the page, trash resets, **OK** uses the recipe and shoots. Where a screen has two numbers for one item, each
 dial has one. Everything also works by touch.

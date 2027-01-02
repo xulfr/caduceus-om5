@@ -76,13 +76,13 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 | front dial on L | `value` changes by that many steps and stops at its limits; `row`, `pick` and `param` stay; `dirty` 1 if it changed |
 | front dial where `param` is -1 | nothing changes, `dirty` stays; on a line that never has a number (mono Toning, Copy a tool in, Settings, a mode's choices) it goes along as the rear dial does (D337) |
 | Down | the next row; past the last one the row (`rail` 1); on R nothing |
-| Up | the row before; from the first row the lists (`place` 0); on R `rail` 0, the page at the row it was on; where there is no page (Copy a tool in, Undo changes, a mode without settings) the lists |
+| Up | the row before; from the first row the lists (`place` 0); on R `rail` 0, the page at the row it was on; where there is no page (Undo changes, a mode without settings) the lists |
 | folded: Up, Down or MENU | `fold` 0, all else as before; the front dial still changes the number |
 | INFO on L | the next page of the place, back to the first after the last (D434: `tool` changes with it in Base, Colour and Finish); a place with one page: nothing; the picked colour or zone stays within a tool |
 | INFO on R, in the actions and their screens | nothing |
-| Left, Right, rear dial on R | the next place, its ends joined: the tools, Copy a tool in, Undo changes. The front dial goes three |
+| Left, Right, rear dial on R | the next place, its ends joined: the tools, Undo changes. The front dial goes three |
 | MENU | fold, then the open screen (back to the actions if they opened it), then the tool to R, then R to the lists, then the lists to shooting (`visit` 0, after `wait:2000` `state` 0x108, the mode found back; D93) |
-| OK on R | goes into the page, as Up; on Copy a tool in it opens its page, on Undo changes it does that |
+| OK on R | goes into the page, as Up; on Undo changes it does that |
 | OK in a list or a tool | shoots with that recipe: `visit` 0, after `wait:3000` `state` 0x108, a changed look saved |
 | half-press anywhere | `visit` 0, `state` 0x108 |
 | Play, short, anywhere | `hide` 2 and nothing of Studio on the screen; again: `hide` 0, all else as before (D460) |
@@ -136,7 +136,7 @@ The tables above are for the tools. In a list the keys are these:
 ### Colour tools
 | Place | Tool | Pages (INFO) | Rows | Along the line |
 |---|---|---|---|---|
-| 1 | Base | Parts, Blend, ISO | Parts: one; Blend: Start from, Blend with; ISO: one (with `camera_base = on` a page Camera before it) | Parts: WB, Tone, Colour, Grade, Finish, All; the front dial takes the part from the next recipe or film, the trash gives it back. Blend: looks (`now` = look + 8, None 7), the front dial on Blend with the share by 5 (`param` 1000). ISO: `param` 106, 0 none, 1 L64, 2 L100, 3 200 .. 24 25600 (D230) |
+| 1 | Base | one (with `camera_base = on` also Camera) | one: the tiles All, WB, Tone, Colour, Grade, Finish, ISO (`pick` 0-6) | rear dial, Left / Right the tile; OK, front dial or a tap opens its recipes (`sub` 2, `row` the group, `pick` the place: 0 As it was, 1 None, then yours, then the films A to Z); there Left / Right / front dial / a swipe the recipe, rear dial the groups; OK or a tap on the one picked keeps it (`sub` 0), MENU gives back what was. The ISO tile: `pick` is the value, either dial, 0 none, 1 L64, 2 L100, 3 200 .. 24 25600 (D230). Trash on a tile: as it was opened (D462) |
 | 2 | White balance | Sliders, Grid | Mode; Tint. The grid: grid, Mode (D104) | six modes, Kelvin has a number (65); Tint: amber, green. Grid by touch: corners give the limits of both |
 | 3 | Tone curve | Curve, Sliders | RGB, Red, Green, Blue | RGB six picks (contrast last), a channel five |
 | 4 | Colour | One, All, Wheel, Overall | Hue, Saturation, Lightness. The wheel: wheel, Lightness (D104). Overall: Saturation, and the channel mix's Hue and Strength | twelve colours, round; the same colour and row in the first three pages. The mix: red, green, blue |
@@ -148,8 +148,8 @@ For each number of each tool: up one, down past the minimum, up past the maximum
 Tone 21, grade 14, mix 6.
 
 ### Mono tools
-Base (1, `now` = look + 8; INFO: ISO), Tone curve (2, two views: shadows, midtones, highlights, contrast), Filter (3, None and eight filters, strength only with a filter; INFO: Toning,
-five, no number), Finish (4, Detail's tiles; INFO: Effects), Copy a tool in (5, "Copied" or "Already the same"), Undo changes (6).
+Base (1, tiles All, Tone, Filter, Finish, ISO, as in Colour), Tone curve (2, two views: shadows, midtones, highlights, contrast), Filter (3, None and eight filters, strength only with a filter; INFO: Toning,
+five, no number), Finish (4, Detail's tiles; INFO: Effects), Undo changes (5).
 
 ### A camera mode or ART filter
 Its settings (1, Down): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial

@@ -7,6 +7,7 @@
 static const u16 mono_base[MONO_CELLS] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
 static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0, -RX_BORDER_MAX, 0};
 static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS, RX_BORDER_MAX, RX_ISO_MAX};
+int mono_neutral_of(int c);
 static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
                                                                                                     1011 = 2) */
 /* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
@@ -653,3 +654,4 @@ void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struc
     }
     ui->message = done[ui->op];
 }
+int mono_neutral_of(int c){return mono_neutral[c];}

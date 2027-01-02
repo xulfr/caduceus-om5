@@ -192,7 +192,7 @@ static int kept_as(const struct recipe *a,int i);
 static void a_key(void){
     static u32 n;
     in_key=1;a_key_in();in_key=0;
-    if(style.page==ST_WORKSPACE&&!mono_visit&&wsd.dirty){ws_value(&wsd,&pend);unsaved=1;}
+    if(style.page==ST_WORKSPACE&&!mono_visit&&wsd.dirty&&SK.sub!=SB_PART){ws_value(&wsd,&pend);unsaved=1;}
     if(style.message&&!strcmp(style.message,"As it was opened"))unsaved=0;     /* Undo changes: taken back */
     if(unsaved&&!wsd.dirty&&wsd.src>=0&&wsd.src<nlooks&&kept_as(&pend,wsd.src))unsaved=0;     /* saved: what comes after it is another change */
     if(library.count<n||library.count>=STUDIO_COPIES||(archive_job&&archive_op==OP_DELETE))unsaved=0;     /* deleted, or no room for it */

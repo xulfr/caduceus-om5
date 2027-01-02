@@ -191,14 +191,13 @@ static void mono_film_flow(void){
     disk_matches();K(OMK_KEY_MENU);rest();
 }
 static void film_base_flow(void){                /* Start from a film, blend with one: the larger share's film */
-    open_visit();to_lists();add_to(1);K(OMK_KEY_DOWN);tool(WT_BASE);row_top();
-    rear(-20);while(wsd.base_src!=FILM(1) && SK.on){int b=wsd.base_src;rear(1);if(wsd.base_src==b)break;}EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
+    open_visit();to_lists();add_to(1);K(OMK_KEY_DOWN);tile(NP_ALL);from_item(FILM(1));EQ(wsd.base_src,FILM(1));snapshot("film_base");steps(3);
     CHECK(film_id_get(live_now.x+RX_FILM)==films[1].id && last_block_on);
-    row_at(1);for(int i=0;i<40 && wsd.blend!=FILM(2);i++)rear(1);EQ(wsd.blend,FILM(2));
+    resolve(FILM(2),&wsd.b);wsd.blend=FILM(2);      /* as a recipe saved with a blend has it: Studio makes none any more (D462) */
     struct recipe v;
     wsd.share=40;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[1].id);
     wsd.share=60;ws_value(&wsd,&v);CHECK(film_id_get(v.x+RX_FILM)==films[2].id);
-    ws_discard();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();EQ(library.count,1);
+    K(OMK_KEY_MENU);CHECK(np_base());ws_discard();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();to_lists();EQ(library.count,1);
 }
 /* A recipe from an older card with a film's name, not made on it: an edit of the film is saved all the same, under the next number */
 static void same_name_flow(void){
