@@ -57,6 +57,11 @@ extern int (*rec_absent)(const char *path);
 extern u8 *const rec_buf;
 extern const u32 REC_BUF_SIZE;
 #define REC_BUF REC_BUF_SIZE
+/* Its end, lent between two uses (D461): what is kept there is gone once rec_uses has changed. Whoever puts n bytes into
+ * rec_buf says so with rec_used(n); a film's file is short enough to leave the end alone. 0: n does not fit */
+extern u32 rec_uses;
+void *rec_spare(u32 n);
+void rec_used(u32 n);
 /* Write n bytes to path and read them back in small pieces: 1 - the card holds exactly buf */
 int rec_store(const omk_api *api, omk_mod *m, const char *path, const u8 *buf, u32 n);
 

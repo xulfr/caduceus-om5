@@ -3,6 +3,7 @@
 #include "photonote.h"
 #include "lookbank.h"
 #include "film.h"
+#include "photocol.h"
 
 #define RF_LINE (10 + 3 + PN_LINE + 2)      /* the save, the mark, the line, CR LF */
 #define RF_MIX (2 + PN_Z85(MIX_BYTES + 2) + 2)
@@ -11,9 +12,26 @@
 #define RF_FILMS (FILM_CARRY * (7 + LOOK_NAME + 2 + 2 + 8) + FILM_POOL / 4 * 5)
 #define RF_MAX (128 + STUDIO_COPIES * (RF_LINE + RF_MIX) + MONO_COPIES * RF_LINE + RF_FILMS + GR_LINE + \
                 (GR_SETS + 2) * (16 + LOOK_NAME) + FILM_CARRY * (16 + RF_LINE))
-static u32 rec_buf32[(RF_MAX + 3) / 4];
+#define RF_LENT (PC_NODES * (sizeof(struct pc_node) + sizeof(struct pc_lut)) + 8192)      /* a photo's (photoshow.h), and a film's file */
+static u32 rec_buf32[((RF_MAX > RF_LENT ? RF_MAX : RF_LENT) + 3) / 4];
 u8 *const rec_buf = (u8 *)rec_buf32;
 const u32 REC_BUF_SIZE = sizeof(rec_buf32);
+u32 rec_uses;
+static u32 rec_lent;                        /* bytes at the end, in whole cache lines */
+
+void *rec_spare(u32 n)
+{
+    rec_lent = (n + 63) & ~63u;
+    if (rec_lent + 64 > sizeof(rec_buf32))
+        rec_lent = 0;
+    return rec_lent ? (void *)(((uptr)rec_buf + sizeof(rec_buf32) - rec_lent) & ~(uptr)63) : 0;
+}
+
+void rec_used(u32 n)
+{
+    if (rec_lent && n + rec_lent + 64 > sizeof(rec_buf32))
+        rec_uses++;
+}
 
 int (*rec_absent)(const char *path);
 
@@ -40,6 +58,8 @@ int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
     if (!f)
         return 0;
     u32 n = api->file_read(f, buf, cap), tail = n == cap ? api->file_read(f, &extra, 1) : 0;
+    if (buf == rec_buf)
+        rec_used(n);
     api->file_close(f);
     return tail ? -1 : (int)n;
 }
@@ -638,6 +658,7 @@ static u32 rf_text(const struct studio_archive *colour, const struct mono_archiv
     const struct film *f;
     u32 at = 0, len;
 
+    rec_used(REC_BUF);
     rf_put(&at, "# Caduceus recipes ");
     rf_putn(&at, film_carried(0, &bytes, &len) ? RF_FORMAT : 1);
     rf_put(&at, ", save ");

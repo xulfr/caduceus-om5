@@ -6,7 +6,7 @@
 #define PHOTO_MAIN main
 #define PHOTO_RAW 0,0
 #define PHOTO_CADDRV
-#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();parts_flow();noted_flow();undo_flow();thumb_flow();none_flow();
+#define PHOTO_FLOWS CHECK(pr.off);browse_flow();lost_flow();tuned_flow();more_photo_flow();parts_flow();noted_flow();undo_flow();thumb_flow();none_flow();
 #endif
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
@@ -127,6 +127,30 @@ static void browse_flow(void){
     ph_choose(1,-2);ph_choose(0,0);CHECK(!ph_asked());ph_choose(1,0);CHECK(!ph_asked());older(-1);turns();EQ(ph.num,1);
     older(-1);turns();EQ(ph_why(),PHF_READ);ph_choose(0,0);CHECK(!ph_why());ph_choose(1,0);older(-1);turns();EQ(ph.num,112);CHECK(!ph_why());
     K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS&&layer);K(OMK_KEY_MENU);CHECK(!SK.sub&&layer&&visit);snapshot("looks_photo");
+}
+/* The recipes saved while a photo is up (D461): its nodes and table are in the file's buffer and are made again, the photo is not
+ * read again; also in the middle of its way in, and with Live View chosen before they are made */
+static void spoil(void){rec_used(REC_BUF);memset(rec_buf,0xa5,REC_BUF);}
+void lost_flow(void);
+void lost_flow(void){
+    static u32 was[2][512*384];
+    for(int c=0;c<2;c++){look(C(c));turns();CHECK(layer&&layer->w==512);memcpy(was[c],layer->pixels,sizeof(was[c]));}
+    CHECK(memcmp(was[0],was[1],sizeof(was[0]))!=0);
+    for(int c=0;c<2;c++){
+        int n=finds;spoil();ph_kick();turns();EQ(finds,n);CHECK(!ph.redo&&ph.loaded==PHS_WHOLE);
+        look(C(c));turns();CHECK(layer&&layer->w==512);CHECK(!memcmp(was[c],layer->pixels,sizeof(was[c])));
+    }
+    for(int k=1;k<14;k++){                  /* after k steps of a change, and of a photo's way in */
+        look(C(0));if(queued)flush_job();
+        for(int i=1;i<k&&waited;i++){waited=0;press_raw(OMK_KEY_WAKE,0);if(queued)flush_job();}
+        spoil();turns();CHECK(layer&&layer->w==512);CHECK(!memcmp(was[0],layer->pixels,sizeof(was[0])));
+        look(C(1));turns();CHECK(!memcmp(was[1],layer->pixels,sizeof(was[1])));
+        ph.loaded=PHS_NONE;ph_kick();if(queued)flush_job();
+        for(int i=1;i<k&&waited;i++){waited=0;press_raw(OMK_KEY_WAKE,0);if(queued)flush_job();}
+        spoil();turns();CHECK(layer&&layer->w==512&&!photo_file_open);CHECK(!memcmp(was[1],layer->pixels,sizeof(was[1])));
+    }
+    spoil();ph_kick();if(queued)flush_job();
+    ph_choose(0,0);ph_kick();turns();CHECK(!layer);ph_choose(1,0);ph_kick();turns();CHECK(layer&&layer->w==512);CHECK(!memcmp(was[1],layer->pixels,sizeof(was[1])));
 }
 static void tuned_flow(void){
     u32 was,now;

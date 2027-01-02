@@ -65,6 +65,7 @@ static struct {
     u32 num, bytes;                         /* the file's number (its last four digits) */
     int have;                               /* folder and name are a photo's */
     volatile int loaded;                    /* PHS_*: what ph_photo and ph_node have of that photo */
+    int redo;                               /* PH_LEARN makes all the nodes again (ph_lost) */
     int thumb;                              /* the quick picture is the thumbnail */
     struct pj_info info;
     struct pn_note note;                    /* the recipe it was taken with, as the photo has it (D130) */
@@ -84,7 +85,9 @@ static struct {
 } ph;
 static struct ph_look ph_want, ph_now;
 static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is, packed, with the quick one behind it (their layout) */
-static struct pc_node *ph_node;
+static struct pc_node *ph_node;             /* at the end of the recipe file's buffer, with the table (D461): gone when that is used (ph_lost) */
+static struct pc_lut *ph_lut;
+static u32 ph_uses;                         /* rec_uses when they were made */
 static const cadfind_subject *ph_lender;      /* the bird detector, 0 without: ph_photo is lent by it for a visit, both do not fit */
 static int ph_lent;
 /* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D186) */
@@ -92,7 +95,6 @@ static struct ph_mem {
     struct pj_dec dec;
     struct pc_look own, tables;             /* what the photo was made with; what it is to be shown with */
     u32 some[256];                          /* unpacked pixels */
-    struct pc_lut lut[PC_NODES];
     u8 block[OMK_ISPB_SIZE];
     u32 row[1024];                          /* photoraw.h: a row of the camera's picture, 2048 pixels */
     u32 sum[PH_W][3];
@@ -207,8 +209,21 @@ static int ph_memory(void)                  /* 1; 0 none; -1 later */
     if(!ph_photo)ph_photo=photo->alloc(self,PH_BYTES);
     if(!ph_m)ph_m=photo->work(self,sizeof(*ph_m));
     if(!ph_face[0]||!ph_face[1]||!ph_photo||!ph_m)return 0;
-    if(!ph_node)ph_node=photo->alloc(self,PC_NODES*sizeof(struct pc_node));
-    return ph_node!=0;
+    ph_node=rec_spare(PC_NODES*(sizeof(struct pc_node)+sizeof(struct pc_lut)));
+    if(!ph_node)return 0;
+    ph_lut=(struct pc_lut *)(ph_node+PC_NODES);ph_uses=rec_uses;
+    return 1;
+}
+/* The recipes were read or saved meanwhile: the nodes and the table are made again. The photo itself is still there, and the
+ * picture on the screen stays; a way in that was under way begins again */
+static void ph_lost(void)
+{
+    if(!ph_node||ph_uses==rec_uses)return;
+    ph_uses=rec_uses;
+    if(ph.loaded==PHS_WHOLE||(ph.loaded&&ph.state==PH_LEARN)){ph.at=0;ph.redo=1;ph.state=PH_LEARN;}
+    else if(ph.state!=PH_IDLE){ph_close();ph.loaded=PHS_NONE;ph.state=PH_FIND;}
+    if(ph.fine!=ph.look_done)ph.look_done=ph.look_seq-2;      /* the whole picture builds on the quick one's table */
+    ph.paint=PHC_NONE;
 }
 /* The file's head, and its thumbnail made ready to decode where it has one (ph.thumb): 0, or why not */
 static int ph_open(void)
@@ -396,7 +411,7 @@ static int ph_quick(void)                   /* the JPEG's part has something lef
 }
 static int ph_waits(void)                   /* anything left to do */
 {
-    return ph_quick()||(ph.on&&!ph_why()?pr_waits():pr.open);
+    return ph_quick()||(ph.on&&ph.loaded&&ph_uses!=rec_uses)||(ph.on&&!ph_why()?pr_waits():pr.open);
 }
 /* The photos asked for are taken over: how many on. Only this task writes `went` and the *_done, only the UI task what it is
  * asked, so nothing asked meanwhile is lost: it is there at the next turn */
@@ -428,7 +443,7 @@ static int ph_in(void)
         if(!rc){ph_failed(PHF_HERE);return -1;}
         ph.at=0;ph.state=PH_LEARN;break;
     case PH_LEARN:                          /* coarse for the thumbnail, the rest once the photo is there */
-        pc_photo(ph_node,&ph_m->own,ph.at,ph.at+PC_SIDE,ph.loaded?PC_REST:PC_COARSE);
+        pc_photo(ph_node,&ph_m->own,ph.at,ph.at+PC_SIDE,ph.redo?PC_ALL:ph.loaded?PC_REST:PC_COARSE);
         ph.at+=PC_SIDE;
         if(ph.at<PC_NODES)break;
         if(!ph.loaded){
@@ -437,7 +452,7 @@ static int ph_in(void)
             rc=ph_open_photo();
             if(rc){ph_failed(rc);return -1;}
             ph.state=PH_DECODE;
-        }else{ph.loaded=PHS_WHOLE;ph.state=PH_IDLE;ph.news++;}
+        }else{ph.redo=0;ph.loaded=PHS_WHOLE;ph.state=PH_IDLE;ph.news++;}
         break;
     case PH_DECODE:
         if(!pj_step(&ph_m->dec))break;
@@ -461,7 +476,7 @@ static int ph_colour(void)
 {
     u32 seq=ph.look_seq,w=PH_W,h=PH_H;
     int rc;
-    if(!ph.loaded||ph_why()||ph.state==PH_HALF)return 0;
+    if(!ph.loaded||ph_why()||ph.state==PH_HALF||ph.redo)return 0;
     if(!ph.paint||(ph.whole&&seq!=ph.c_seq)){
         int whole=seq==ph.look_done;
         if(whole&&(ph.loaded!=PHS_WHOLE||seq==ph.fine))return 0;
@@ -476,24 +491,24 @@ static int ph_colour(void)
         }
         ph.whole=whole;ph.c_seq=seq;ph.c_at=0;ph.face=ph.shown==1;
         ph.paint=ph.same?PHC_PAINT:PHC_TABLE;
-        if(ph.same)pc_same(ph_m->lut);
+        if(ph.same)pc_same(ph_lut);
         return 1;
     }
     if(ph.paint==PHC_TABLE){
-        pc_table(ph_m->lut,ph_node,&ph_m->tables,ph.c_at,ph.c_at+4*PC_SIDE,ph.whole?PC_REST:PC_COARSE);
+        pc_table(ph_lut,ph_node,&ph_m->tables,ph.c_at,ph.c_at+4*PC_SIDE,ph.whole?PC_REST:PC_COARSE);
         ph.c_at+=4*PC_SIDE;
-        if(ph.c_at>=PC_NODES){ph.c_at=0;ph.paint=PHC_PAINT;if(!ph.whole)pc_fill(ph_m->lut);}
+        if(ph.c_at>=PC_NODES){ph.c_at=0;ph.paint=PHC_PAINT;if(!ph.whole)pc_fill(ph_lut);}
         return 1;
     }
     if(!ph.c_at&&photo->busy(ph_face[ph.face]))return -1;     /* the renderer still has it: the next turn */
     if(ph.whole){
         for(u32 i=0;i<PH_W*8;i+=256){
             pc_unpack(ph_m->some,ph_photo,ph.c_at+i,256);
-            pc_paint(ph_face[ph.face]+ph.c_at+i,ph_m->some,256,ph_m->lut);
+            pc_paint(ph_face[ph.face]+ph.c_at+i,ph_m->some,256,ph_lut);
         }
     }else{
         w=ph.thumb?PH_TW:PH_HW;h=ph.thumb?PH_TH:PH_HH;
-        pc_paint(ph_face[ph.face]+ph.c_at,ph_photo+PH_HALF_AT+ph.c_at,w*8,ph_m->lut);
+        pc_paint(ph_face[ph.face]+ph.c_at,ph_photo+PH_HALF_AT+ph.c_at,w*8,ph_lut);
     }
     ph.c_at+=w*8;
     if(ph.c_at<w*h)return 1;
@@ -519,7 +534,8 @@ static void ph_work(void)
         pr_drop();
         if(ph.shown)ph_layer(0,0,0);
         ph_close();ph.state=PH_IDLE;ph.paint=PHC_NONE;ph.look_done=ph.fine=0;
-        if(ph.loaded!=PHS_WHOLE)ph.loaded=PHS_NONE;
+        if(ph.loaded!=PHS_WHOLE||ph.redo)ph.loaded=PHS_NONE;
+        ph.redo=0;
         if(!visit&&ph_lent){ph_lent=0;ph_photo=0;ph.loaded=0;ph_lender->give_back();}
         return;                             /* what is loaded stays: the same photo again is there at once */
     }
@@ -539,11 +555,13 @@ static void ph_work(void)
             if(!moved&&ph.have&&(ph.loaded||ph.state)){ph.news++;return;}    /* the last one either way */
             if(!ph.have){ph_failed(PHF_CARD);return;}
         }
-        ph.news++;ph.loaded=PHS_NONE;ph.paint=PHC_NONE;ph.state=PH_FIND;
+        ph.news++;ph.loaded=PHS_NONE;ph.paint=PHC_NONE;ph.redo=0;ph.state=PH_FIND;
         return;
     }
     while(ph_since(t0)<PH_TURN_MS){
-        int rc=ph_colour();
+        int rc;
+        ph_lost();
+        rc=ph_colour();
         if(!rc&&ph.state!=PH_IDLE)rc=ph_in();
         else if(!rc){
             if(ph_why()){if(pr.open)pr_drop();return;}

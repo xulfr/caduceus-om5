@@ -566,6 +566,7 @@ static int film_get(u32 id)
     if (at >= 0 && (f = folder->open(self, FILM_FOLDER, films[at].file)) != 0) {
         u32 n = api->file_read(f, rec_buf, FILM_FILE_MAX < REC_BUF ? FILM_FILE_MAX : REC_BUF);
         api->file_close(f);
+        rec_used(n);
         b = film_block(rec_buf, n, &why);
     }
     if (!b) {
