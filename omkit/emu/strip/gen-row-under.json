@@ -1,4 +1,4 @@
-{"name": "gen-row-under", "about": "The signs under the recipes, by touch: each opens its tool; Undo and Copy in too",
+{"name": "gen-row-under", "about": "The signs under the recipes, by touch: each opens its tool; Undo too",
  "steps": [
   ["turn:sub+3", {"kind": 0, "item": 0}],
   ["on:rail,1", {"place": 1, "rail": 0, "dirty": 0, "item": 0}],
@@ -22,8 +22,7 @@
   ["on:rail,4", {"place": 4, "tool": 4, "rail": 0}],
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
-  ["on:rail,5", {"place": 5, "sub": 2, "rail": 0}],
-  ["menu", {"rail": 1, "sub": 0}],
+  ["on:rail,5", {"place": 5, "rail": 1, "sub": 0, "dirty": 0}],
   ["menu", {"place": 0}],
   ["menu", {"visit": 0}]
  ]}

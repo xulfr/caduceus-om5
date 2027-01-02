@@ -67,8 +67,8 @@ def limits(c, lo, hi, back=None):
 
 
 # The tools' places (D434) and the pages INFO goes through there: (tool, view)
-PAGES = {1: [(9, 0), (0, 0), (8, 0)], 2: [(1, 0), (1, 1)], 3: [(2, 0), (2, 1)], 4: [(3, 0), (3, 1), (3, 2), (4, 0)], 5: [(5, 0), (5, 1)], 6: [(6, 0), (7, 0)]}
-MONO_PAGES = {1: [(0, 0), (6, 0)], 2: [(3, 0), (3, 1)], 3: [(1, 0), (2, 0)], 4: [(4, 0), (5, 0)]}
+PAGES = {1: [(9, 0)], 2: [(1, 0), (1, 1)], 3: [(2, 0), (2, 1)], 4: [(3, 0), (3, 1), (3, 2), (4, 0)], 5: [(5, 0), (5, 1)], 6: [(6, 0), (7, 0)]}
+MONO_PAGES = {1: [(0, 0)], 2: [(3, 0), (3, 1)], 3: [(1, 0), (2, 0)], 4: [(4, 0), (5, 0)]}
 
 
 def frame(c, place, rows, back=0, page=0):
@@ -88,7 +88,7 @@ def frame(c, place, rows, back=0, page=0):
     if place == 1:                                       # Base opens on its first page, whatever it was left on
         for _ in range(page):
             c('info', place=place)
-    for k in range(1, len(pages) + 1):
+    for k in range(1, len(pages) + 1 if len(pages) > 1 else 1):
         tool, view = pages[(page + k) % len(pages)]
         c('info', tool=tool, view=view, place=place, dirty=0)
     c(PICTURE, fold=1, rail=0)
@@ -139,7 +139,7 @@ def opened(c, place, page, pages):
 
 def mono(name, about, place, page=0, **extra):
     c = Case(f'gen-{name}', about, **extra)
-    c.places = 6
+    c.places = 5
     c('sub+2', kind=1, item=0)
     opened(c, place, page, MONO_PAGES)
     return c
@@ -206,7 +206,7 @@ def looks():
     c('main-1', place=1, rail=1, dirty=0)
     c('menu', rail=0, place=0, copies=0, visit=1, item=0)
     c('item-9', item=-5)
-    c('ok', place=1, rail=0, tool=9, visit=1)         # Parts
+    c('ok', place=1, rail=0, tool=9, visit=1)         # Base's tiles
     c('menu', rail=1, place=1)
     c('menu', place=0, rail=0, copies=0)
     c('wait:3000', copies=0)
@@ -479,42 +479,38 @@ def looks():
 
 
 def colour_tools():
-    c = colour('base', 'Base: both rows along their lines, the blend\'s share, the trash, touch', 1, 1)
-    frame(c, 1, 2, page=1)
-    c('main+1', param=-1, dirty=0)
-    c('sub+12', now='<8')
-    c('sub-12', now=19)                    # your four, then the ten starters under Add
-    c('sub-12', now=21)
-    c('right', now=21)
-    c('left', now=20)
-    c('delete', now=8)
-    c('sub-1', now=9, dirty=1)
-    c('delete', now=8)
-    c('down', row=1, param=1000, now=7)
-    c('main+1', now=7, param=1000)
-    c('sub+3', now=7)
-    c('sub-2', now=9, param=1000)
-    start = c.keep()
-    c('main-24', value=0)
-    c('main-1', value=0)
-    c('main+1', value=5)
-    c('main+1', value=10)
-    c('main+24', value=100)
-    c('main+1', value=100)
-    c('delete', now=7)
-    c('sub-12', now=19)
-    c('sub-12', now=21)
-    c('sub+12', now=9)
-    c('sub+12', now=7)
-    c('on:item,9,0', row=0, now=9)
-    c('on:item,9,1', row=1, now=9)
-    c('on:ctl,0', row=0)
-    c('on:ctl,1', row=1)
-    c('delete', now=7)
-    c('on:ctl,0', row=0)
-    c('delete', now=8)
-    c('menu', rail=1)
-    c('delete', message='Reset')          # as it was opened
+    c = colour('base', "Base (D462): the tiles by each dial and by touch, a tile's recipes, kept by OK, given back by MENU, the trash, ISO", 1)
+    frame(c, 1, 1)
+    c('wait:100', pick=0, sub=0)
+    for k in range(1, 7):
+        c('sub-1', pick=k, dirty=0)
+    c('sub-1', pick=6)
+    c('left', pick=5)
+    c('right', pick=6)
+    c('sub+9', pick=0)
+    c('ok', sub=2, rail=0)                            # All, from your recipes
+    c('menu', sub=0, rail=0, place=1, pick=0, dirty=0)
+    for k in range(7):                                # a tap opens its recipes, MENU is Base again
+        c(f'on:sector,{k}', sub=2, rail=0, tool=9)
+        c('menu', sub=0, rail=0, pick=k, dirty=0, visit=1)
+    c('on:sector,6', sub=2, now=0)                   # ISO: its numbers, by either dial
+    c('main+1', now=1)
+    c('sub-3', now=4)
+    c('sub+12', now=0)
+    c('main+30', now=24)
+    c('main-20', now=4)
+    c('menu', sub=0, pick=6, dirty=0)
+    c('main+1', sub=2)                                # the front dial opens it too
+    c('on:item,5', now=5)
+    c('ok', sub=0, pick=6, rail=0, visit=1)
+    c('wait:1500', dirty=0)
+    c('ok', sub=2, now=5)
+    c('menu', sub=0)
+    c('delete', visit=1)
+    c('ok', sub=2, now=0)
+    c('menu', sub=0)
+    c('down', rail=1)
+    c('delete', message='Reset')
     leave(c, 1)
     yield c
 
@@ -839,35 +835,29 @@ def colour_tools():
 
 
 def mono_tools():
-    c = mono('mono-base', 'Mono Base: the look to start from, the one mixed in and its share, the trash, touch', 1)
-    frame(c, 1, 2)
-    c('main+1', param=-1, dirty=0)
-    c('wait:100', now=8)
-    c('sub+12', now=8)
-    for i in range(9, 14):
-        c('sub-1', now=i)
-    c('sub-12', now=19)                    # your six, then the six under Add
-    c('sub-1', now=19)
-    c('delete', now=8)
-    c('down', row=1, now=7, param=1000)
-    c('main+1', now=7, param=1000)
-    c('sub-2', now=9)
-    c('main-24', value=0)
-    c('main-1', value=0)
-    c('main+1', value='>0')
-    c('main+24', value=100)
-    c('main+1', value=100)
-    c('delete', now=7)
-    c('sub-12', now=19)
-    c('sub+12', now=7)
-    c('on:item,10,0', row=0, now=10)
-    c('on:item,9,1', row=1, now=9)
-    c('on:ctl,0', row=0)
-    c('delete', now=8)
-    c('on:ctl,1', row=1)
-    c('menu', rail=1)
+    c = mono('mono-base', "Mono Base (D462): the tiles, a tile's recipes, kept by OK, given back by MENU, ISO", 1)
+    frame(c, 1, 1)
+    c('wait:100', pick=0)
+    for k in range(1, 5):
+        c('sub-1', pick=k, dirty=0)
+    c('sub-1', pick=4)
+    c('sub+9', pick=0)
+    for k in range(5):
+        c(f'on:sector,{k}', sub=2, rail=0, tool=0)
+        c('menu', sub=0, rail=0, pick=k, dirty=0, visit=1)
+    c('on:sector,1', sub=2)                           # Tone
+    c('sub+1', sub=2)
+    c('left', sub=2)
+    c('left', sub=2)
+    c('ok', sub=0, pick=1, visit=1, rail=0)
+    c('on:sector,4', sub=2, now=0)
+    c('sub-7', now=7)
+    c('ok', sub=0, pick=4)
+    c('ok', sub=2, now=7)
+    c('menu', sub=0)
+    c('down', rail=1)
     c('delete', message='Reset')
-    c('up', rail=0, now=7)
+    c('up', rail=0)
     leave(c, 1)
     yield c
 
@@ -1126,7 +1116,7 @@ def more():
     c('s1', visit=0, state='0x108')
     yield c
 
-    c = Case('gen-row-under', 'The signs under the recipes, by touch: each opens its tool; Undo and Copy in too')
+    c = Case('gen-row-under', 'The signs under the recipes, by touch: each opens its tool; Undo too')
     c('sub+3', kind=0, item=0)
     for p in (1, 2, 5, 6):
         c(f'on:rail,{p}', place=p, rail=0, dirty=0, item=0)
@@ -1141,8 +1131,7 @@ def more():
     c('on:rail,4', place=4, tool=4, rail=0)
     c('menu', rail=1)
     c('menu', place=0)
-    c('on:rail,5', place=5, sub=2, rail=0)
-    c('menu', rail=1, sub=0)
+    c('on:rail,5', place=5, rail=1, sub=0, dirty=0)    # Mono's Undo
     c('menu', place=0)
     c('menu', visit=0)
     yield c
@@ -1372,48 +1361,37 @@ def more():
     c('menu', visit=0)
     yield c
 
-    c = Case('gen-parts', "Base's first page (D434): the parts along the rear dial, one taken from another recipe by the front dial, the trash, touch")
+    c = Case('gen-parts', "A part from another recipe (D462): seen as it is passed, MENU gives back what was, OK keeps it, the groups by the rear dial, touch")
     c('sub+3', kind=0, item=0)
     c('tool:4', place=4, param=12)
     own = c.keep()
     c.to(1, tool=9, row=0, pick=0)
-    c('sub-9', pick=5)
-    c('sub+9', pick=0)
-    c('sub-3', pick=3, dirty=0)                       # Colour
-    c('main+1', dirty=1, pick=3)
-    c.to(4, param=12)
-    c('main+1')
-    c('delete')
-    c.to(1, tool=9, pick=3)
-    c('delete')
+    c('on:sector,3', sub=2)                           # Colour
+    at = c.keep()
+    c('right', sub=2, dirty=1)
+    c('main+1', sub=2)
+    c('menu', sub=0, pick=3, dirty=0)
     c.to(4, param=12, value='$' + own)
-    c.to(1, tool=9)
-    for k in (0, 2, 5):
-        c(f'on:sector,{k}', pick=k, tool=9)
-    c('sub+9', pick=0)
-    c('main+2', dirty=1)                              # All of another one
-    c('main-2')
-    c('delete')
+    c.to(1, tool=9, pick=3)
+    c('ok', sub=2)
+    c('sub+1', sub=2)                                 # the groups and back
+    c('sub-1', sub=2)
+    c('left', sub=2)
+    c('left', sub=2)
+    c('left', sub=2)
+    c('left', sub=2)
+    c('left', sub=2)
+    c('left', sub=2, now=0)                          # As it was
+    c('right', sub=2, now=1)                         # None: plain
+    c('ok', sub=0, pick=3, rail=0, visit=1)
+    c('wait:2000', dirty=0)
+    c.to(4, param=12, value=0)
+    c.to(1, tool=9, pick=3)
+    c('ok', sub=2, now=1)
+    c('on:item,2', sub=2, now=2)                     # a finger picks, on the one picked takes
+    c('on:item,2', sub=0, pick=3, rail=0)
     c('down', rail=1)
     leave(c, 1)
-    yield c
-
-    c = Case('gen-more-copy', 'Mono, Copy a tool in: the setting and the recipe, both rows, only that setting changes')
-    c('sub+2', kind=1, item=0)
-    c('on:rail,5', place=5, sub=2, row=0)
-    c('down', row=1, rail=0)
-    c('sub+12', now=0)
-    c('ok', sub=2, message='Already the same', dirty=0)
-    c('sub-1', now=1)
-    c('sub+1', now=0)
-    c('up', row=0)
-    c('down', row=1)
-    c('down', rail=1, sub=0, place=5)
-    c('up', rail=0, place=0)                          # no page over it: the recipes
-    c('on:rail,5', rail=0, sub=2)
-    c('menu', rail=1, sub=0)
-    c('menu', place=0)
-    c('menu', visit=0)
     yield c
 
     c = Case('gen-more-settings', 'Settings: the home profiles and the palette, by dial and touch, kept after closing')
@@ -1554,6 +1532,11 @@ def longer():
         c = Case(f'gen-ok-from-{place}', 'OK and half-press shoot from a tool')
         c('sub+3', kind=0)
         c(f'tool:{place}', place=place)
+        if place == 1:                                   # on Base's tiles OK opens one (D462): from the lists
+            c('ok', sub=2, visit=1)
+            c('menu', sub=0)
+            c('menu', rail=1)
+            c('menu', place=0)
         c('ok', visit=0)
         c('wait:3000', state='0x108')
         c('ok', state='0x403')

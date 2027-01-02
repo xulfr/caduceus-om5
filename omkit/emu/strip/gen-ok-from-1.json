@@ -2,6 +2,10 @@
  "steps": [
   ["turn:sub+3", {"kind": 0}],
   ["on:rail,1", {"place": 1}],
+  ["ok", {"sub": 2, "visit": 1}],
+  ["menu", {"sub": 0}],
+  ["menu", {"rail": 1}],
+  ["menu", {"place": 0}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}],
   ["ok", {"state": "0x403"}],

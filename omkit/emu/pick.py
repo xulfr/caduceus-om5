@@ -25,7 +25,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'note_\w+|own_(shift|of)|shift_of|rest_from|look_wb_of|pn_\w+|PN_\w+|enum pn_whole|tables_refused|base_set', 'apply gen-photo'),    # D130: the recipe in the photo; its own runs are raw_edit.py's
     (r'(gr|grp|nav|lib_order|del|came)_\w+|(GR|NAV|IT|NK)_\w+|struct (gr_item|groups|nav_view).*', 'gen-groups gen-films gen-more-undo-fav gen-lists gen-options-mono'),   # D430 to D433: groups, Remove, Restore
-    (r'(np|NP|su_part)_\w+|np', 'gen-parts gen-base'),      # D434: Base's Parts
+    (r'(np|NP|su_parts?)_\w+|np|su_(part|from)', 'gen-parts gen-base gen-mono-base'),      # D434, D462: Base's tiles
     (r'(sg|SG)_\w+', 'gen-row-ends gen-row-under first-tool gen-base gen-hsl-hue mono-tools'),   # D434: the places
     (r'(ff|FF)_\w+|ws_(part\w*|shown|edit|become)|sat_gain|gains_set', 'gen-films films-look-file gen-hsl-sat'),     # D341: a film's parts
     (r'sk_(ended|is_saving|jobs|waits?)|strip_(wake_in|key_end)', 'save-by-touch saves gen-photo'),     # D150: a write's end, with no key
@@ -46,7 +46,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'\w*iso(_\w+)?|IH_\w+', 'recipe-iso recipe-iso-mono'),           # D230: a recipe's own ISO
     (r'su_detail|su_tiles|grain_types|sharp_of', 'gen-detail gen-fx-colour'),
     (r'su_effects|effects_of|fx_send', 'gen-effects gen-fx-colour'),
-    (r'su_(base|share|look_line)|sk_cycle|ws_blend_out|ws_cycle', 'gen-base gen-mono-base'),
+    (r'su_base|ws_blend_out|ws_cycle', 'gen-base gen-mono-base'),
     (r'su_mono_(shape|tile)', 'gen-looks-mono'),
     (r'su_mono\w*|sk_mono_\w+|mono_(fx_\w+|range|step|dial|reset_tool|effect\w*|filter_place|strength_control)',
      'mono-tools gen-mono-tone gen-mono-filter gen-fx-mono'),
@@ -61,10 +61,10 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_cover|sk_(play|hidden|woke)|SH_\w+|play_\w+', 'play-hides'),    # D460: Play hides Studio
     (r'su_name|sk_(save_name|name_from|same)|take_name|name_open', 'gen-more-name gen-more-name-touch'),
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),
-    (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),
+    (r'ws_paste|paste_next', 'gen-parts'),
     (r'su_settings|home\w*|palette_\w+|studio_palette\w*', 'gen-more-settings'),
     (r'su_(places|shorts|used|place|count_of|rail|bare|mark|row_at|keep|over)|SU_RAIL|sk_(went|usual|go|to_rail|enter|back|places?)', 'gen-ok-rail gen-row-ends gen-row-under mono-tools first-tool'),
-    (r'su_(icon|sign|sized)|#define RAIL_.*', 'gen-ok-rail mono-tools gen-more-copy touch-more'),     # D320: the tools' signs
+    (r'su_(icon|sign|sized)|#define RAIL_.*', 'gen-ok-rail mono-tools touch-more'),     # D320: the tools' signs
     # stripkeys.h, the keys; cadcolor.c, what they do
     (r'sk_(menu|leave|over|to_looks)', 'menu-shooting gen-saves-each-way'),
     (r'sk_(edit|fresh)|SK_FIRST', 'first-tool gen-options gen-options-mono'),
