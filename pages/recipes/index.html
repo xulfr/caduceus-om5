@@ -27,9 +27,30 @@
 <p>For the release after <strong>v0.3.0-alpha1</strong>.</p>
 </blockquote>
 <p><strong>In short:</strong> a <strong>recipe</strong> is a named set of settings: colours, tone, white balance, grain and so on. A <strong>film</strong> is what you start from; a
-<strong>recipe</strong> is what you make. All your recipes are in one
-file on the SD card, <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. Studio on the camera and LookLab on your computer open the same file, and
-both save to it. To back up, copy that file.</p>
+<strong>recipe</strong> is what you make. They are in the folder <code>OMKIT/RECIPES</code>
+on the SD card, in two files:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What is in it</th>
+<th>Who writes it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IMPORT.TXT</code></td>
+<td>The recipes you <strong>loaded</strong>: the starters that come with a release, or your own list from LookLab.</td>
+<td>LookLab, never the camera</td>
+</tr>
+<tr>
+<td><code>CAMERA.TXT</code></td>
+<td>Everything you <strong>made or changed on the camera</strong>, with your favourites and groups.</td>
+<td>The camera, never LookLab</td>
+</tr>
+</tbody>
+</table></div>
+<p>Studio shows both as one list. So you can put a new <code>IMPORT.TXT</code> on the card whenever you like without losing what you did on the camera. To back up, copy the folder.</p>
 </div>
 <nav class="toc" aria-label="On this page"><a href="#on-the-camera">On the camera</a><a href="#coming-from-v030-alpha1">Coming from v0.3.0-alpha1</a><a href="#on-your-computer">On your computer</a><a href="#bring-in-a-lut">Bring in a LUT</a><a href="#what-happens-to-my-recipes-if">What happens to my recipes if...</a><a href="#from-a-photo">From a photo</a></nav>
 <section class="card">
@@ -37,11 +58,12 @@ both save to it. To back up, copy that file.</p>
 <p>Turn the rear dial to change the list. It goes round:</p>
 <ul>
 <li><strong>The star</strong>: your favourites. After it come <strong>your own groups</strong>, if you have made any.</li>
-<li><strong>Colour</strong> and <strong>Mono</strong>: your recipes first, then the 32 films and the looks you brought in, from A to Z. A new card starts with ten
-  colour and six black and white recipes, and those are yours too: change, rename or delete any of them.</li>
+<li><strong>Colour</strong> and <strong>Mono</strong>: your recipes first, then the 32 films and the looks you brought in, from A to Z. A release comes with ten
+  colour and six black and white recipes in its <code>IMPORT.TXT</code>.</li>
 <li><strong>Art</strong> and <strong>Stock</strong>: the camera's own picture modes.</li>
 </ul>
-<p>If you edit a film, your version takes its place in the list and gets a small pencil. <strong>Restore</strong> brings the film back as it came.
+<p>If you edit a film or a loaded recipe, your version takes its place in the list and gets a small pencil. <strong>Restore</strong> brings it back as it came.
+A loaded recipe keeps its name. To have one with a name of your own, choose <strong>New</strong> first.
 (Black and white films open with the colour tools, because the film turns the colours into greys.)</p>
 <div class="tablewrap"><table>
 <thead>
@@ -64,8 +86,8 @@ both save to it. To back up, copy that file.</p>
 <td><strong>Undo</strong>, the last on the row of tools, before you go back to the recipes.</td>
 </tr>
 <tr>
-<td>Change a film</td>
-<td>The same. Front dial to <strong>Restore</strong> brings the film back.</td>
+<td>Change a film or a loaded recipe</td>
+<td>The same. Front dial to <strong>Restore</strong> brings it back.</td>
 </tr>
 <tr>
 <td>Make a group</td>
@@ -80,11 +102,11 @@ both save to it. To back up, copy that file.</p>
 <td>In the same list of groups: <strong>INFO</strong> renames, the <strong>trash</strong> button deletes. Only the group goes, never the recipes in it.</td>
 </tr>
 <tr>
-<td>Take a film off the lists</td>
+<td>Take a film or a loaded recipe off the lists</td>
 <td>Front dial to <strong>Remove</strong>, <strong>OK</strong>. It comes back with <strong>Add recipes</strong>.</td>
 </tr>
 <tr>
-<td>Get a starter back, or a recipe from an OM-3 or E-P7 card</td>
+<td>Get back what you removed, or a recipe from an OM-3 or E-P7 card</td>
 <td>In Colour or Mono turn the front dial to <strong>Add recipes</strong>, <strong>OK</strong>. <strong>OK</strong> puts the one you choose in your list and uses it. <strong>MENU</strong> goes back.</td>
 </tr>
 </tbody>
@@ -95,19 +117,21 @@ changes to them stay in the camera. A recipe made on one of OM Kit's films needs
 </section>
 <section class="card">
 <h2 id="coming-from-v030-alpha1">Coming from v0.3.0-alpha1</h2>
-<p>Recipes from that version do not come across, and it cannot read <code>RECIPES.TXT</code>. Copy your whole <code>OMKIT</code> folder to your computer before
+<p>Recipes from that version do not come across, and it cannot read the new files. Copy your whole <code>OMKIT</code> folder to your computer before
 you update. <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1">What to do</a>.</p>
 </section>
 <section class="card">
 <h2 id="on-your-computer">On your computer</h2>
 <ol>
 <li>Put the card in the computer and open <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>.</li>
-<li><strong>Open a file</strong>, and choose <code>OMKIT/CADCOLOR/RECIPES.TXT</code>. (There is no such file until you have saved a recipe on the camera.
-   Then start from the starter recipes in LookLab.)</li>
+<li><strong>Open a file</strong>, and choose <code>OMKIT/RECIPES/IMPORT.TXT</code>.</li>
 <li>Add, change or remove recipes, and press <strong>Save</strong>.</li>
+<li>Put the card back and switch the camera on.</li>
 </ol>
-<p>In Chrome and Edge, LookLab saves straight into the file you opened. In other browsers you get a download: copy it over the one on
-the card, and make sure that it is called <code>RECIPES.TXT</code>.</p>
+<p>In Chrome and Edge, LookLab saves straight into the <code>IMPORT.TXT</code> you opened. In other browsers you get a download: copy it over the one on
+the card, and make sure that it is called <code>IMPORT.TXT</code>.</p>
+<p>To work on the recipes you made on the camera, open <code>CAMERA.TXT</code> instead. LookLab saves them as an <code>IMPORT.TXT</code>. Then delete <code>CAMERA.TXT</code> from the card:
+while it is there, its recipes stand in place of those with the same name in <code>IMPORT.TXT</code>. Your groups come along.</p>
 <p><strong>Add a recipe</strong> lists everything you can start from: LookLab's own recipes, OM Kit's films, and the LUTs you brought in. They all become recipes, and you
 edit them with the same sliders, in LookLab and in Studio.</p>
 <p>A recipe made on a film or a LUT looks exactly like it until you change something. Its sliders and curves already show what the film does. When you
@@ -123,7 +147,7 @@ other parts stay exact. <strong>Back to the film</strong> undoes it. Solarised h
    mix it with a LUT or with another recipe.</li>
 <li>Check <strong>What the first LUT is made for</strong>: a finished picture, or a log format such as V-Log. Many files say so themselves.</li>
 <li>Compare the two halves of the picture: the LUT on one side, the OM-5's version on the other. LookLab also says how close it is.</li>
-<li>Give it a name and press <strong>Add to your recipes</strong>. Then save <code>RECIPES.TXT</code> as usual. The colours are in it, so there is no other file to copy.</li>
+<li>Give it a name and press <strong>Add to your recipes</strong>. Then save <code>IMPORT.TXT</code> as usual. The colours are in it, so there is no other file to copy.</li>
 </ol>
 <p>If you have a recipe for a Lumix, paste its text: LookLab takes over the LUTs' strengths, tone, saturation, white balance, grain and sharpness. They are
 all in the one recipe.</p>
@@ -142,12 +166,20 @@ numbers are calculated, not measured from photos.</p>
 </thead>
 <tbody>
 <tr>
-<td><strong>I copy a file from LookLab to the card</strong></td>
-<td>It becomes your list, exactly as you saved it.</td>
+<td><strong>I put a new <code>IMPORT.TXT</code> on the card</strong></td>
+<td>Its recipes take the place of the loaded ones. What you made or changed on the camera stays.</td>
 </tr>
 <tr>
-<td><strong>I changed recipes on the camera in the meantime</strong></td>
-<td>Studio notices that they are not in the new file and asks once: <strong>Add them</strong> or <strong>Leave out</strong>. If your list is too full for them it says so: delete some, and it asks again the next time.</td>
+<td><strong>I delete <code>IMPORT.TXT</code></strong></td>
+<td>The loaded recipes are gone. Yours stay, and so does your version of a loaded one.</td>
+</tr>
+<tr>
+<td><strong>I delete <code>CAMERA.TXT</code></strong></td>
+<td>You are back to the recipes in <code>IMPORT.TXT</code>, as they came. Your own recipes, favourites and groups are gone.</td>
+</tr>
+<tr>
+<td><strong>Both files have a recipe of the same name</strong></td>
+<td>The camera's one is in the list. <strong>Restore</strong> changes it to the one in <code>IMPORT.TXT</code>.</td>
 </tr>
 <tr>
 <td><strong>I delete a recipe I am shooting with</strong></td>
@@ -155,19 +187,23 @@ numbers are calculated, not measured from photos.</p>
 </tr>
 <tr>
 <td><strong>The card comes out during a save</strong></td>
-<td>Studio keeps a safety copy beside the file, <code>RECIPES.BAK</code>, and uses it by itself.</td>
+<td>Studio keeps a safety copy of its own file, <code>CAMERA.BAK</code>, and uses it by itself.</td>
 </tr>
 <tr>
 <td><strong>I edited the file by hand and a line went wrong</strong></td>
-<td>Studio says that <code>RECIPES.TXT</code> is damaged and shows the safety copy. Your file stays as it is until you save something in Studio; then it is first kept beside it as <code>DAMAGED1.TXT</code> (the next one <code>DAMAGED2.TXT</code>, up to 9). LookLab opens it with every recipe that can be read.</td>
+<td>In <code>IMPORT.TXT</code>, Studio leaves that recipe out. In <code>CAMERA.TXT</code>, it says that the file is damaged and shows the safety copy. Your file stays as it is until you save something in Studio; then it is first kept beside it as <code>DAMAGED1.TXT</code> (the next one <code>DAMAGED2.TXT</code>, up to 9). LookLab opens it with every recipe that can be read.</td>
 </tr>
 <tr>
 <td><strong>I update Caduceus</strong></td>
-<td>Copy the new files into the <code>OMKIT</code> folder you have. They hold no recipe file, so yours stays. On a Mac, do not choose <strong>Replace</strong> for a folder: that deletes what is in it.</td>
+<td>Copy the new files into the <code>OMKIT</code> folder you have. Your <code>CAMERA.TXT</code> stays. The release brings its own <code>IMPORT.TXT</code>: if you made yours in LookLab, leave that file out. On a Mac, do not choose <strong>Replace</strong> for a folder: that deletes what is in it.</td>
+</tr>
+<tr>
+<td><strong>My card has an older <code>RECIPES.TXT</code></strong></td>
+<td>Studio shows its recipes as your own, and moves them to <code>CAMERA.TXT</code> when it next saves. LookLab opens it too.</td>
 </tr>
 <tr>
 <td><strong>I use another SD card</strong></td>
-<td>Copy <code>RECIPES.TXT</code> to the same folder there.</td>
+<td>Copy the folder <code>OMKIT/RECIPES</code> to it.</td>
 </tr>
 </tbody>
 </table></div>

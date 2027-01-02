@@ -3,7 +3,7 @@
 
 #define PN_VERSION 1                        /* a bit: 0 would be another layout */
 #define PN_BYTES 68                         /* 85 characters: the largest note for the tables takes every bit */
-#define PN_READ 84                          /* 105 characters: a line of RECIPES.TXT */
+#define PN_READ 84                          /* 105 characters: a line of a recipe file */
 
 static const char pn_digit[86] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
 

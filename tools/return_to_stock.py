@@ -62,7 +62,7 @@ def check(card, package=False):
             r['delete'].append({'path': card.name(extra), 'what': 'trial card note', 'files': 1})
     for name in card.files:
         upper = name.upper()
-        if upper.startswith('OMKIT/') and (upper.endswith(('.DAT', '/RECIPES.TXT', '/RECIPES.BAK')) or upper.startswith('OMKIT/STORE/')
+        if upper.startswith('OMKIT/') and (upper.endswith(('.DAT', '/RECIPES.TXT', '/RECIPES.BAK')) or upper.startswith(('OMKIT/STORE/', 'OMKIT/RECIPES/'))
                                            or upper.startswith('OMKIT/LOG/') or upper == 'OMKIT/OMKIT.INI'):
             r['back_up'].append(name)
         elif upper == 'OM5MOD/LOOKS.BIN' or (upper.startswith('OMKIT/') and upper.endswith('LOOKS.BIN')):

@@ -321,7 +321,7 @@ def looks():
     c = Case('gen-options', 'The front dial: the actions by every key and by touch; New from this, Favourite, Recipe card, Rename, Delete, Settings')
     c('sub+3', kind=0, item=0)
     c('item+1', item=1)
-    c('main+1', sub=6, grid=0, can=1017)
+    c('main+1', sub=6, grid=0, can=505)
     c('main+1', grid=1, item=1)
     c('main+2', grid=3)
     c('ok', sub=5, choice=0)                          # Delete: asked
@@ -364,7 +364,7 @@ def looks():
     c('menu', rail=1)
     c('menu', place=0)
     c('item+3', item=4)
-    c('main+1', sub=6, can=1017)
+    c('main+1', sub=6, can=505)
     c('main+1', grid=1)
     c('ok', sub=4, letter=0)
     c('menu', sub=6)                                  # back at the actions
@@ -388,7 +388,7 @@ def looks():
     c = Case('gen-options-mono', 'The options of a mono recipe: New recipe from this, Rename, Delete')
     c('sub+2', kind=1, item=0)
     c('item+1', item=1)
-    c('main+1', sub=6, grid=0, can=1017)
+    c('main+1', sub=6, grid=0, can=505)
     c('ok', sub=0)
     c('wait:3000', job=0, place=2, rail=1, dirty=0, message='Your copy: Red Filter 2')
     c('up', rail=0)
@@ -396,7 +396,7 @@ def looks():
     c('menu', rail=1)
     c('menu', place=0)
     c('wait:3000', item=6)                 # the record is written at a key: the next one shows the save is over
-    c('main+1', sub=6, can=1017, job=0)
+    c('main+1', sub=6, can=505, job=0)
     c('main+1', grid=1)
     c('ok', sub=4)
     c('main+1', sub=4)

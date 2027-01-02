@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- One recipe file. Every recipe, colour and black and white, is in `OMKIT/CADCOLOR/RECIPES.TXT`, which Studio and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/)
-  both open and save; Studio keeps a safety copy beside it. The ten starters are ordinary recipes you can change or delete. A deleted starter, or a look
-  of an OM-3 or E-P7 card, comes from **Add recipes** in the options. The recipe libraries of earlier versions (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `STUDIO.BIN`) are not read. [How it works](docs/RECIPES.md). Not camera-tested.
+- Recipes in two files in `OMKIT/RECIPES`: `IMPORT.TXT` has the loaded ones, the release's starters or a list from [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), and the
+  camera never writes it; `CAMERA.TXT` has those made or changed in the camera, with the groups. Studio shows one list, and Restore brings a changed loaded recipe back. A look of an
+  OM-3 or E-P7 card comes from **Add recipes**. The recipe libraries of earlier versions (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `STUDIO.BIN`) are not read. [How it works](docs/RECIPES.md). Not camera-tested.
 - **Film** is a list of its own beside Colour and Mono: OMKit's film presets, black and white ones too, to shoot with as they are. They never change; an edited one is saved
   as your own recipe, in Colour or, for a black and white film, in Mono. They can be used on a RAW in Play as well. Five starters that were called like a film have names of
   their own: Soft Warm, Soft Natural, Golden Hour, Bold Colour and Cool Pastel. Not camera-tested.

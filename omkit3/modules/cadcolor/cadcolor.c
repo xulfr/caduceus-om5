@@ -159,7 +159,7 @@ static int no_dest;                         /* opened over a mode that is no Col
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
-/* The colour items: 0..bank_n-1 what Add lists (D271; the starters, another camera's looks), which become recipes of their own when
+/* The colour items: 0..bank_n-1 what Add lists (D271; another camera's looks), which become recipes of their own when
  * chosen or edited; then the film presets of OMKIT\FILMLOOK (film.h, D111), which are shot with as they are and become a recipe when
  * edited (D290); from `imported` on the photographer's recipes (library.copies). Only those are ever changed */
 static int bank_n;

@@ -11,7 +11,7 @@ from card.mklooks import looks_bin
 
 class OtherCamerasTests(unittest.TestCase):
     """looklab/bank.js: the OM-3's and E-P7's files. The files the two projects released were read and written back byte for
-    byte when this was made (docs/FORMATS.md); they are not kept here. Also the recipes in photos and in RECIPES.TXT"""
+    byte when this was made (docs/FORMATS.md); they are not kept here. Also the recipes in photos and in the recipe files"""
 
     def test_bank(self):
         out = subprocess.run(['node', str(ROOT / 'tests/bank_test.cjs')], text=True, capture_output=True)

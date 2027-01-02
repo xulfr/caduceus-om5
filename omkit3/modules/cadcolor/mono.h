@@ -91,7 +91,7 @@ struct mono_ui {
     char name[LOOK_NAME + 1];
     const char *message;
 };
-/* List index i (starters, then the archive's copies) */
+/* List index i (presets, then the archive's copies) */
 const struct mono_look *mono_at(const struct mono_archive *a, int i);
 void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int applied);
 int mono_manage_rows(const struct mono_ui *ui, const struct mono_archive *a, int rows[MM_COUNT]);

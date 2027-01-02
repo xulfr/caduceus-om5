@@ -13,7 +13,7 @@ It prints:
 
 1. **The files to delete** for the camera's stock behaviour: `OMKIT/` (Caduceus on OMKit), `OM5MOD/` (legacy builds),
    a firmware update file, and a trial card's `CAMERA-TRIAL.md` and `SHA256SUMS.txt`.
-2. **What to copy to a computer first**: your own data in those folders: the recipes (`RECIPES.TXT`; before it
+2. **What to copy to a computer first**: your own data in those folders: the recipes (the folder `OMKIT/RECIPES`; before it `RECIPES.TXT`,
    `STUDY2A/B.DAT`, `MONO2A/B.DAT` and `LOOKS.BIN`), the module stores (`OMKIT/STORE`), the log and `OMKIT.INI`.
 3. **Firmware on the card**: OM's own update file (recognised by its SHA-256) or any other update container. In a
    package this is a failure; on a card a warning: delete `DCOLYMP` after an update, so it cannot be flashed again by

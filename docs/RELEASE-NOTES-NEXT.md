@@ -9,14 +9,14 @@ RAW + JPEG for anything that matters.
 
 ## Before you update from v0.3.0-alpha1
 
-**Your recipes from v0.3.0-alpha1 do not come across.** All recipes are now kept in one new file, `RECIPES.TXT`. The
-new version does not read the old recipe files, and v0.3.0-alpha1 cannot read the new one.
+**Your recipes from v0.3.0-alpha1 do not come across.** Recipes are now kept in new files, in the folder `OMKIT/RECIPES`. The
+new version does not read the old recipe files, and v0.3.0-alpha1 cannot read the new ones.
 
 - **Copy your whole `OMKIT` folder to your computer first.** With it you can go back to v0.3.0-alpha1 with everything as it was.
 - Recipes you made or changed on the camera cannot be converted. Write down the settings of the ones you want to make again.
 - Recipes you made in LookLab: the old `STUDIO.BIN` file cannot be opened any more. But LookLab keeps your list in your
   web browser. Open it in the same browser, check that your list is there, press **Save** for the OM-5, and copy
-  `RECIPES.TXT` to the card.
+  `IMPORT.TXT` to `OMKIT/RECIPES` on the card.
 
 To update, copy the new files **into** the `OMKIT` folder on your card, then switch off for 10 seconds. Do not delete
 the folder first, and on a Mac do not choose **Replace** for a folder. If you changed settings in `OMKIT/OMKIT.INI`,
@@ -27,8 +27,8 @@ make those changes again. You should not need to flash anything: OMKit's loader 
 - **Colour** and **Mono** hold your recipes, up to 100 each, and after them 32 films and the looks you brought in.
 - Change a film and your version takes its place. **Restore** brings it back as it came, **Remove** takes it off the list.
 
-A new card starts with ten colour and six black and white recipes. You can change, rename or delete them, and get them
-back with **Add recipes**. [More about recipes](RECIPES.md).
+The release comes with ten colour and six black and white recipes. You can change them, take them off the list, and get them back
+as they came with **Restore** or **Add recipes**. [More about recipes](RECIPES.md).
 
 ## New
 
@@ -37,8 +37,9 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
 - **Your own groups.** A star for favourites and up to six groups with names you choose, on the rear dial. A recipe, film or picture
   mode can be in several. Deleting a group never deletes what is in it.
 - **Fewer, larger tools.** Seven signs with their names. Base shows which recipe or film each part comes from, and lets you swap it.
-- **One file for Studio and LookLab.** Both open and save `RECIPES.TXT`, black and white recipes too (LookLab keeps
-  those as they are; you edit them on the camera).
+- **Two files, and each has one owner.** `OMKIT/RECIPES/IMPORT.TXT` has the recipes you load, from this release or from LookLab. `CAMERA.TXT` has what
+  you make or change on the camera, with your groups. You can replace or delete either without touching the other. LookLab opens both, and keeps black
+  and white recipes as they are; you edit those on the camera.
 - **Recipe from a photo.** A new JPEG or ORF taken with a colour recipe carries it. LookLab can open it from the photo,
   or copy it as a line of text to send to someone. Anyone you give the original photo to can read it too.
 - **See a recipe on a saved photo.** In Studio, show one of your JPEGs in place of Live View. It is a preview: the photo
@@ -70,7 +71,7 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
   away. A white line shows where the keys are.
 - Five starter recipes that had the names of films have new names: **Soft Warm**, **Soft Natural**, **Golden Hour**,
   **Bold Colour** and **Cool Pastel**.
-- LookLab asks which camera you have. For the OM-5 it saves `RECIPES.TXT`, and it no longer makes `STUDIO.BIN`.
+- LookLab asks which camera you have. For the OM-5 it saves `IMPORT.TXT`, and it no longer makes `STUDIO.BIN`.
 - Studio leaves out the picture modes and ART filters that you have unticked in the camera's menu.
 - In the Super Control Panel, **Subject Detection** takes the place of **Face & Eye Detection**, which is still in the AF
   menu.
@@ -83,13 +84,13 @@ back with **Add recipes**. [More about recipes](RECIPES.md).
   the screen.
 - Star Light keeps the colour of each lamp, with thinner rays.
 - Clarity also deepens shadows, and no longer puts a pink halo round a bright white light.
-- Several rare ways to lose a change to a recipe. When you copy an older recipe file to the card and your list is too full
-  for the newer recipes, Studio now says so and keeps them safe.
-- If `RECIPES.TXT` is damaged, for example by an edit by hand, Studio tells you and keeps your file as `DAMAGED1.TXT` before
+- Several rare ways to lose a change to a recipe.
+- If `CAMERA.TXT` is damaged, for example by an edit by hand, Studio tells you and keeps your file as `DAMAGED1.TXT` before
   it saves.
 
 ## Known issues
 
+- The camera can now and then keep hold of the SD card when you plug in the USB cable. If it does, use a card reader.
 - **A frozen camera does not restart itself:** take the battery out, then send the log.
 - A photo taken in the first 1 to 2 seconds after switching on may not have your recipe or crop.
 - Halation, glow and clarity show only in the photo, and the photo takes longer to save.

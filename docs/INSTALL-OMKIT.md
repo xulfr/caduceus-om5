@@ -68,8 +68,8 @@ describes the loader in full.
 ## 4. Copy the card folder
 
 1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
-2. Copy `card/OMKIT` to the top of the SD card. When updating, copy the new files **into** the folder you have: your
-   recipes (`OMKIT/CADCOLOR/RECIPES.TXT`) and `OMKIT/STORE/` stay. On a Mac, do not choose **Replace** for a folder.
+2. Copy `card/OMKIT` to the top of the SD card. When updating, copy the new files **into** the folder you have: the recipes you
+   made on the camera (`OMKIT/RECIPES/CAMERA.TXT`) and `OMKIT/STORE/` stay. If you made your own `OMKIT/RECIPES/IMPORT.TXT` in LookLab, leave out the new one. On a Mac, do not choose **Replace** for a folder.
    Coming from v0.3.0-alpha1, read [the release notes](RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1) first:
    recipes from it do not come across.
 
@@ -123,7 +123,7 @@ adds:
 
 ## Your own recipes
 
-One file, `OMKIT/CADCOLOR/RECIPES.TXT`, for the camera and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/): [Your recipes](RECIPES.md).
+In `OMKIT/RECIPES`: `IMPORT.TXT` has those you load, from a release or from [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), and `CAMERA.TXT` those you make on the camera. [Your recipes](RECIPES.md).
 
 ## Updating
 

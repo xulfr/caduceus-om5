@@ -72,7 +72,7 @@ void film_sectors(u8 *block, const signed char hue[12], const signed char light[
  * put over `to`, a whole block of the camera's */
 void film_drop(u8 *block, int parts);
 void film_keep(u8 *to, const u8 *film, int parts);
-/* A film that a recipe brings with it (D410): its tables in a line of RECIPES.TXT (recfile.h), made by LookLab from a LUT or from a
+/* A film that a recipe brings with it (D410): its tables in a line of a recipe file (recfile.h), made by LookLab from a LUT or from a
  * preset of the photographer's own, so that the recipe is one thing with no file beside it. Its id is the CRC-32 of its tables:
  * the same LUT is the same film on every card. docs/FORMATS.md "A film in the file" has the bits; looklab/filmpack.js writes them.
  * Nothing is unpacked until the film is used */

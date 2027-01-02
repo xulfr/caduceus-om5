@@ -12,7 +12,7 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 |---|---|
 | Left / Right | choose a recipe |
 | Rear dial | your favourites (the star) and groups, then Colour, Mono, Art, Stock, round and round. Colour and Mono have your recipes, then the films. Art and Stock hold the picture modes ticked in the camera's own menu |
-| Front dial | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Delete** (on a film **Remove**, on one you changed **Restore**), **Groups** (the star), **Photo**, **Add recipes** (the starters, films you removed, and looks from an OM-3 or E-P7 card), **Settings**. **OK** does it |
+| Front dial | what you can do with it, the signs beside the lists: **New** (a copy to change), **Rename**, **Delete** (on a film or a loaded recipe **Remove**, on one you changed **Restore**), **Groups** (the star), **Photo**, **Add recipes** (what you removed, and looks from an OM-3 or E-P7 card), **Settings**. **OK** does it |
 | Down | edit: the tool you used last |
 | INFO | recipe card |
 | OK | use it and shoot |
@@ -121,8 +121,8 @@ black and white already has that look, and the new one comes on top. A card with
 
 ## Your own recipes
 
-All your recipes are in one file, `OMKIT/CADCOLOR/RECIPES.TXT`, which [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) opens and saves too:
-[Your recipes](RECIPES.md). On v0.3.0-alpha1 there is no such file, and the LookLab that goes with it saves `STUDIO.BIN`.
+They are in `OMKIT/RECIPES`: `IMPORT.TXT` has those you load, from a release or from [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), and `CAMERA.TXT`
+those you make or change on the camera. [Your recipes](RECIPES.md). On v0.3.0-alpha1 there are no such files, and the LookLab that goes with it saves `STUDIO.BIN`.
 
 `[CADCOLOR] remember = off` in `OMKIT/OMKIT.INI` keeps recipes out of new photos.
 

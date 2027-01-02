@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 1, "item": 0}],
   ["right", {"item": 1}],
-  ["main+1", {"sub": 6, "grid": 0, "can": 1017}],
+  ["main+1", {"sub": 6, "grid": 0, "can": 505}],
   ["ok", {"sub": 0}],
   ["wait:3000", {"job": 0, "place": 2, "rail": 1, "dirty": 0, "message": "Your copy: Red Filter 2"}],
   ["up", {"rail": 0}],
@@ -10,7 +10,7 @@
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
   ["wait:3000", {"item": 6}],
-  ["main+1", {"sub": 6, "can": 1017, "job": 0}],
+  ["main+1", {"sub": 6, "can": 505, "job": 0}],
   ["main+1", {"grid": 1}],
   ["ok", {"sub": 4}],
   ["main+1", {"sub": 4}],

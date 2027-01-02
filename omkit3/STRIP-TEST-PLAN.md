@@ -20,7 +20,7 @@ not change the module in the test thread; report faults with the case, the step 
 5. Pictures: `node tools/dev/strip-frames.cjs OUT/CASE PICTURES` draws each frame of a `--frames` run.
 
 Every case starts with Studio opened from the control panel in Natural: list Stock, item -18, visit 1. `sub-1`
-with no groups goes to Colour (the dial goes round; the star is empty and is passed over: check `kind`). The card has the `RECIPES.TXT` of `look_file.cjs card`, four colour recipes and six in black and white, new for every case. An item is told by its place in its list, 1000 and up under Add recipes (`run_strip.py`'s docstring).
+with no groups goes to Colour (the dial goes round; the star is empty and is passed over: check `kind`). The card has the `CAMERA.TXT` of `look_file.cjs card`, four colour recipes and six in black and white, new for every case. An item is told by its place in its list, 1000 and up under Add recipes (`run_strip.py`'s docstring).
 
 ### Steps
 

@@ -109,8 +109,8 @@ describes the loader in full.</p>
 <h2 id="4-copy-the-card-folder">4. Copy the card folder</h2>
 <ol>
 <li>If the card already has an <code>OMKIT</code> folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.</li>
-<li>Copy <code>card/OMKIT</code> to the top of the SD card. When updating, copy the new files <strong>into</strong> the folder you have: your
-   recipes (<code>OMKIT/CADCOLOR/RECIPES.TXT</code>) and <code>OMKIT/STORE/</code> stay. On a Mac, do not choose <strong>Replace</strong> for a folder.
+<li>Copy <code>card/OMKIT</code> to the top of the SD card. When updating, copy the new files <strong>into</strong> the folder you have: the recipes you
+   made on the camera (<code>OMKIT/RECIPES/CAMERA.TXT</code>) and <code>OMKIT/STORE/</code> stay. If you made your own <code>OMKIT/RECIPES/IMPORT.TXT</code> in LookLab, leave out the new one. On a Mac, do not choose <strong>Replace</strong> for a folder.
    Coming from v0.3.0-alpha1, read <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-NEXT.md#before-you-update-from-v030-alpha1">the release notes</a> first:
    recipes from it do not come across.</li>
 </ol>
@@ -186,7 +186,7 @@ adds:</p>
 <tr>
 <td></td>
 <td><code>raw_studio = off</code></td>
-<td>on a RAW in Play (<strong>RAW Data Edit</strong>, <strong>Current</strong>) the dials change the recipe at once, without Studio's screens over the preview (after v0.3.0-alpha1, CADCOLOR 0.86; not camera-tested)</td>
+<td>on a RAW in Play (<strong>RAW Data Edit</strong>) the first entry is the camera's Current again and the dials change the recipe at once, without Studio's screens over the preview (after v0.3.0-alpha1, CADCOLOR 0.86; not camera-tested)</td>
 </tr>
 <tr>
 <td></td>
@@ -298,7 +298,7 @@ adds:</p>
 </section>
 <section class="card">
 <h2 id="your-own-recipes">Your own recipes</h2>
-<p>One file, <code>OMKIT/CADCOLOR/RECIPES.TXT</code>, for the camera and <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>: <a href="../recipes/">Your recipes</a>.</p>
+<p>In <code>OMKIT/RECIPES</code>: <code>IMPORT.TXT</code> has those you load, from a release or from <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, and <code>CAMERA.TXT</code> those you make on the camera. <a href="../recipes/">Your recipes</a>.</p>
 </section>
 <section class="card">
 <h2 id="updating">Updating</h2>

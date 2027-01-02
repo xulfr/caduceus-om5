@@ -169,7 +169,7 @@ struct studio_style {
     const char *photo_note;                 /* what the photo on the screen is made from, 0 nothing to say */
     const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };
-/* Where an item comes from: with Studio (the starters), another camera's file, the card's film presets; or your own */
+/* Where an item comes from: another camera's file, the card's film presets; or your own */
 enum { LS_STARTER = 1, LS_YOURS = 2, LS_OM3 = 4, LS_EP7 = 8, LS_FILM = 16 };
 /* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
    changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L

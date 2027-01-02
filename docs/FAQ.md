@@ -10,7 +10,7 @@ These answers are for the release after **v0.3.0-alpha1** ([what is new](RELEASE
 
 **How do I open Studio?** **OK** (control panel), **Picture Mode**, **OK**. [Using it](USING-OMKIT.md).
 
-**How do I add my own recipes from a computer?** Open the card's `OMKIT/CADCOLOR/RECIPES.TXT` in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), add or change recipes and save it back: [Your recipes](RECIPES.md). (v0.3.0-alpha1 reads `OMKIT/CADCOLOR/STUDIO.BIN` instead.)
+**How do I add my own recipes from a computer?** Open the card's `OMKIT/RECIPES/IMPORT.TXT` in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), add or change recipes and save it back: [Your recipes](RECIPES.md). (v0.3.0-alpha1 reads `OMKIT/CADCOLOR/STUDIO.BIN` instead.)
 
 **What is the difference between a film and a recipe?** A film is what you start from and never changes. A recipe is what you make.
 

@@ -50,7 +50,7 @@ CADCOLOR reads it with the same checks ([omkit/README.md](../omkit/README.md)).
 
 Studio reads the look files of the other two Caduceus projects, unchanged and where those cameras keep them, `C:\OM3MOD` and
 `C:\EP7MOD`, so that one card serves more than one camera. It lists their looks under **Add recipes** (since CADCOLOR 0.78, D271, D290; not
-camera-tested): one that is used or edited becomes a recipe in `RECIPES.TXT`. The folders are never written to.
+camera-tested): one that is used or edited becomes a recipe in `CAMERA.TXT`. The folders are never written to.
 
 | File | Magic | From | Looks |
 |---|---|---|---|
@@ -120,10 +120,24 @@ it, and LookLab says that the photo holds more than it knows. The order of what 
 - Black and white recipes write no note. Another picture mode's photo has the line of the recipe in the profile, so a reader that can should compare the mode.
 - Apps and sites that write a photo again often drop the comment.
 
-### RECIPES.TXT
+### Recipe files
 
-Every recipe of the photographer's, colour and black and white, in one text file in `OMKIT\CADCOLOR` that Studio and LookLab both read and write
-(CADCOLOR 0.78, D270; not camera-tested). Beside it Studio keeps its own safety copy, `RECIPES.BAK`, in the same format.
+Two text files in `OMKIT\RECIPES`, with the same lines (CADCOLOR 0.95, D270, D463; not camera-tested):
+
+| File | What | Written by |
+|---|---|---|
+| `IMPORT.TXT` | the loaded recipes: a release's, or a list from LookLab | LookLab; Studio only reads it |
+| `CAMERA.TXT` | every recipe made or changed in the camera, whole, with the films they are made on, the groups, and what was taken off the lists | Studio |
+
+Studio shows one list: the loaded ones in their order, then the others. A recipe of `CAMERA.TXT` with the name and kind (colour, or black and white) of a loaded one stands in its
+place; Restore takes it out of `CAMERA.TXT`. If that loaded one is gone, it is a recipe like any other. Groups and favourites of `IMPORT.TXT` count only while there is no `CAMERA.TXT`. Studio reads the
+files when the camera starts.
+
+Beside them are `CAMERA.BAK`, Studio's safety copy, and for the moment of a save `CAMERA.NEW`: with it there, a missing `CAMERA.TXT` is a save that was cut short; without it the
+photographer has deleted it, and the safety copy has no say.
+
+**A card from before** has one file, `OMKIT\CADCOLOR\RECIPES.TXT`, and its `RECIPES.BAK`. While there is no `CAMERA.TXT`, its recipes are read as the camera's own; those that are
+the same as a loaded one count as loaded. The first save writes `CAMERA.TXT`, then leaves the one line `# Moved to OMKIT/RECIPES/CAMERA.TXT` in the old file.
 
     # Caduceus recipes 2, save 41
     # Film Teal look: <code>
@@ -141,7 +155,6 @@ Every recipe of the photographer's, colour and black and white, in one text file
 | `+ CODE` | what Studio mixed the colour recipe above from. Studio's alone: keep it as it is, drop it when the recipe changes |
 | `# Favourites`, `# Group NAME` | a group of Studio's (CADCOLOR 0.88, D430; not camera-tested): then for each thing in it a tab and `Recipe: NAME`, `Film: NAME`, `Mono: NAME` or `Mode: NAME`. Up to six with a name, 200 things in all |
 | `# Off the lists`, `# Edited films` | the same make: films removed from Studio's lists, and films whose place a recipe of the same name has taken |
-| `# As it came Caduceus NAME: CODE` | a recipe that brought its film, before it was changed in the camera: what Restore goes back to |
 | in front of a recipe | the number of the save it was last changed in, then `*` for a favourite, then a space. All of it may be missing |
 | `# End: N recipes` | the number of recipes. Missing, or more than were read: the file was cut short |
 
@@ -167,20 +180,16 @@ A row: 2 bits, how many times differences were taken (3: the row before again); 
 a zero, then its k low bits; fifteen ones: 17 plain bits. One film is 0.9 to 1.5 KB. `looklab/filmpack.js` writes it, `film.c` reads it, and a film whose tables do not
 give its number is not used. Up to 24 films and 28 KB of them; with more the recipes are read only.
 
-Studio keeps every film of the file when it saves. LookLab keeps those that its recipes use, and the file's others while there is room, since Studio's custom modes may use
+Studio saves the films that the recipes in its file are made on, and those its custom modes use. LookLab keeps those that its recipes use, and the file's others while there is room, since Studio's custom modes may use
 them. A Studio from before this only reads a file of format 2, and shows its recipes without the film.
 
 **Reading.** A file that is whole (every line good, none missing) is used. Else the safety copy, if that is whole. If neither is, or if the format is a later one or
 there are too many recipes, what can be read is shown and nothing is ever written over it.
 If the safety copy is used, or a `+` line of a whole file could not be read, Studio says so and the next save first keeps the file as it is as `DAMAGED1.TXT` (the first free number
-up to 9; none free: read only). A file that is only the beginning of the safety copy is a save of the camera's that was cut short: nothing is lost, so nothing is kept (D333). With no file at all Studio has its starters (`starters.h`).
+up to 9; none free: read only). A file that is only the beginning of the safety copy is a save of the camera's that was cut short: nothing is lost, so nothing is kept (D333). A bad line of `IMPORT.TXT` is left out, and the rest is used.
 
-**Saving.** First `RECIPES.BAK`, read back; then `RECIPES.TXT`, read back. One of the two is whole at every moment. Studio does not save over a file that
+**Saving.** First `CAMERA.BAK`, read back; then `CAMERA.NEW`; then `CAMERA.TXT`, read back; then `CAMERA.NEW` goes. One of the two is whole at every moment. Studio does not save over a file that
 changed since it was read.
-
-**A file from a computer** is one that is whole and is not the safety copy. If the safety copy has recipes with a save number above the file's N that are not in it, they were
-made or changed on the camera after the file was copied off: Studio asks whether to add them. Until it is answered a save writes `RECIPES.TXT` alone, with the
-file's own N, so the safety copy keeps them and the question comes back at the next start. If there is no room for all of them, none is added and it is asked again later (D331).
 
 ## Where a look lives in the camera
 

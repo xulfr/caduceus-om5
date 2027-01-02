@@ -1,4 +1,4 @@
-/* What a recipe can be added from beside the card's film presets: the starters, in Studio itself, and the look files of the
+/* What a recipe can be added from beside the card's film presets: the look files of the
  * other Caduceus cameras (docs/FORMATS.md "Looks from other cameras"):
  *   OM-3 (androidfanman/caduceus-om3): LOOKS.BIN "OM3P", with CURVES.BIN and FILMISO.BIN beside it, or all
  *   in one FILMS.BIN "OMFS"

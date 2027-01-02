@@ -8,7 +8,7 @@
  * UserComment's 117 are core's own (" RAWFX=ok"). A part that is all 0 takes one bit.
  *
  * Behind them (D240) the rest of the recipe, which no table is made from, so that the photo passes the whole of it on: LookLab
- * opens it, and RECIPES.TXT is made of such lines (recfile.h). A reader from before D240 stops in front of it. The
+ * opens it, and a recipe file is made of such lines (recfile.h). A reader from before D240 stops in front of it. The
  * values of the tables always fit; the rest is shortened, and says so, where the text would grow past PN_MAX (pn_whole).
  * New fields: another group at the end of pn_part and of looklab/photocode.js's table, 0 = off; never one in between.
  * docs/FORMATS.md, "The recipe in a photo".
@@ -24,7 +24,7 @@
 
 #define PN_FIELD 117                        /* UserComment's characters after its 8 byte code */
 #define PN_MAX 108
-#define PN_LINE 128                         /* a line of RECIPES.TXT: nothing has to be left out there */
+#define PN_LINE 128                         /* a line of a recipe file: nothing has to be left out there */
 #define PN_TAG "Caduceus"
 
 enum pn_whole {
@@ -58,7 +58,7 @@ struct pn_note {
 /* The text for n, ended with 0: its length; 0 - a value out of its range, or more set than there is room for what the tables
  * are made from (no text: a photo that says too little would be undone wrongly) */
 int pn_write(const struct pn_note *n, char out[PN_MAX + 1]);
-/* The same for a line of RECIPES.TXT: the whole recipe always */
+/* The same for a line of a recipe file: the whole recipe always */
 int pn_line(const struct pn_note *n, char out[PN_LINE + 1]);
 /* The text t[0..len-1] (of a photo's field: PN_MAX of it) back: 1 - a whole one of ours; 0 - not (n is then all 0) */
 int pn_read(const char *t, u32 len, struct pn_note *n);
