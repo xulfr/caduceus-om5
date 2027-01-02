@@ -252,7 +252,7 @@ def looks():
     c('wait:2000', visit=0, state='0x108')
     yield c
 
-    c = Case('gen-add', 'Add recipes, from the options (D290), and back: a starter used becomes a recipe, once; one that is edited too; a black and white one goes to Mono')
+    c = Case('gen-add', 'Add recipes, from the options (D290), and back: a look of the other camera\'s file used becomes a recipe, once; one that is edited too', looks='om3')
     c('sub+3', kind=0, item=0)
     c('item+1', item=1)
     c('main+1', sub=6)
@@ -293,15 +293,6 @@ def looks():
     c('wait:3000')
     c('info', kind=0, item=5, copies=2, dirty=0, job=0)
     c('info', sub=0)
-    c('main+1', sub=6)
-    c('on:act,5', grid=5)
-    c('ok', sub=0, place=0, kind=0, item=1000)
-    c('item+30', kind=1, item=1105)
-    c('ok', visit=0)
-    c('wait:3000', state='0x108')
-    c('ok', state='0x403')
-    c('ok', state='0x418', visit=4)
-    c('wait:900', kind=1, item='<1000', job=0)
     c('menu', visit=0)
     yield c
 

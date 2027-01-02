@@ -1,8 +1,8 @@
 # One card, one list (2 January 2027)
 
-Card `0088-653cc12c-studio`. It takes the place of every earlier card, and this list of every earlier list.
-**New since `0088-cd6766b6-busy-fix`**: Photo in Studio no longer says "Not enough memory" (test M), the new Base (test B), the Play button hides Studio (test P). Nothing else changed, and your recipes work as before.
-An **interim card**, to try these early: how recipe files are kept changes on the next one.
+Card `0089-BUILDID-recipe-files`, the last one planned before the release. It takes the place of every earlier card, and this list of every earlier list.
+**New since `0088-653cc12c-studio`**: your recipes are in two files (test F). Nothing else changed.
+**New since `0088-cd6766b6-busy-fix`**: Photo in Studio no longer says "Not enough memory" (test M), the new Base (test B), the Play button hides Studio (test P).
 **New since `0088-9036477e-studio-in-play`**: **Update preview** on a RAW in Play no longer freezes the camera at "Busy" (test R). Nothing else changed.
 **New since `0088-da806c0f-groups` and `-b5d601f3`**: on a RAW in Play, **RAW Data Edit** now has an entry **Studio** that opens it by itself (test R), and one tap is enough when your finger moves a little (test T).
 **New since `0088-fa09e763-raw-studio`**: your groups, films among the recipes, the seven larger tools (tests G and T), and two faults of GitHub issue 39 (test G, last point).
@@ -15,16 +15,23 @@ Birds no longer switching itself off, and its icons there sooner (test 4), names
 
 **Put it on**
 1. Move the `OMKIT` folder from your present card to your computer: it is your way back. Put this card's `OMKIT` folder on in its place.
-2. Keep the old card's `RECIPES.TXT` on your computer as well: this card adds your groups to the file, and an older card drops them again when it saves.
-   To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder into the new one. (Only the cards named `0083-` and later have that file.)
+2. To keep your recipes, copy `OMKIT/CADCOLOR/RECIPES.TXT` from the old folder to the same place in the new one. Studio moves them by itself (test F).
+   Keep the old folder on your computer: an older card cannot read the new files.
 3. After a copy over USB: lever off, wait 10 seconds, on, twice. P mode, RAW+JPEG, Image Aspect 4:3.
 
 "Off and on" means lever off, wait 10 seconds, on. **Stop** at a restart, a freeze, a black screen that stays or wrong colours, and send `OMKIT/LOG/CORE.LOG` with the
 number of the test. If that happens with Birds on, do not choose Birds again.
 
-**Short of time? Do M, B and P: they are all that is new since your last card.** Then A, G and 1 to 7, if not yet done. What you have already seen work on an earlier card need not be done again.
+**Short of time? Do F first, then M, B and P if you have not done them on the card before.** Then A, G and 1 to 7, if not yet done. What you have already seen work on an earlier card need not be done again.
 
 ## New on this card
+
+F. **Two recipe files.** In `OMKIT/RECIPES`: `IMPORT.TXT` is what comes with the card (16 starters) or from LookLab, `CAMERA.TXT` is yours, and the camera makes it with the first save.
+   - Open Studio. Are the starters and your own recipes from the last card there, and your groups? A recipe that both have is there once, as yours.
+   - Change a starter (Down, a tool) and wait until it is saved. It has a small pencil. Off and on: still changed? Front dial to **Restore**: is it as it came?
+   - Take a starter off with **Remove**, and bring it back with **Add recipes**.
+   - On the computer: is `CAMERA.TXT` there? Open `IMPORT.TXT` in `looklab-next-alpha.html`, change one recipe, add one, Save, put it back. Off and on: are both there, and your own untouched?
+   - If you like: take `IMPORT.TXT` away. Off and on: are only your own there? Put it back afterwards.
 
 M. **Photo in Studio.** Subject Detection on **Birds**, as on your last card. Studio over Live View, front dial to the picture sign (Photo), OK. Is your photo there, with no "Not enough memory"?
    - Turn through a few recipes, press the red record button, go to another photo, and leave. Then the same once more, and once with a photo that has a RAW.
@@ -41,8 +48,6 @@ P. **The Play button hides Studio** (D460). Press **Play** in Studio over Live V
    - Hidden, press INFO or tap the picture: Studio comes back, and nothing else happens.
    - **MENU** from the recipes, and a half-press: each leaves Studio. After that, does Play open your photos as always?
    - The same in Play: a RAW, RAW Data Edit, Studio. Play, short and held. After letting go, are you still on that photo?
-
-U. **The card over USB**, if it gets stuck again: what does the camera's screen say, is the card light on, was the camera switched on with the cable already in, and did you choose Storage? Then lever off, wait 10 seconds, and send the log. The last log does not show why.
 
 ## From the card before
 
@@ -114,8 +119,7 @@ Real birds if you can: a monitor's fine stripes hide them. **OK** for the contro
 
 ## Once, when it suits you
 
-13. **LookLab.** Copy `RECIPES.TXT` from the card to your computer as a spare. Open it in `looklab-next-alpha.html`, change a recipe, Save, put it back on the card: Studio shows the change. Make a new recipe
-    on the camera, then put the spare back: Studio asks "Add 1 newer recipe?", and Add brings it back. Recipe from a photo with one of your new JPEGs shows its recipe.
+13. **LookLab.** Recipe from a photo with one of your new JPEGs: does it show its recipe? (Opening and saving `IMPORT.TXT` is in test F.)
 14. **Night and tripod.** Star Light 5 on a white and a warm lamp: thin rays in each lamp's colour. Clarity -5 alone: no pink round the white lamp. Focus stacking, 5 shots, with a lens that could not do it
     before: are the edges soft or doubled?
 
